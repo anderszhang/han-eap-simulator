@@ -3,10 +3,10 @@
     <el-card>
       <template #header>
         <div class="card-header">
-          <span>AutoReplay - 自动回复配置</span>
+          <span>AutoReplay - Auto Response Configuration</span>
         </div>
       </template>
-      <p>自动回复配置页面 - 待开发</p>
+      <p>Auto response configuration page - Under development</p>
     </el-card>
   </div>
 </template>

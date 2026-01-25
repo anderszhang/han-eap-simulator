@@ -3,19 +3,498 @@
     <el-card>
       <template #header>
         <div class="card-header">
-          <span>Engine - 机台信息配置</span>
+          <span>Engine - Equipment Configuration</span>
+          <el-button type="primary" @click="handleAdd">
+            <el-icon><Plus /></el-icon>
+            Add Equipment
+          </el-button>
         </div>
       </template>
-      <p>机台信息配置页面 - 待开发</p>
+
+      <!-- Search Form -->
+      <el-form :model="searchForm" inline class="search-form">
+        <el-form-item label="Comm Mode">
+          <el-select v-model="searchForm.mode" placeholder="Select Mode" clearable>
+            <el-option label="Active" value="active" />
+            <el-option label="Passive" value="passive" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="EQP Name">
+          <el-input v-model="searchForm.eqpName" placeholder="Enter EQP Name" clearable />
+        </el-form-item>
+        <el-form-item label="IP">
+          <el-input v-model="searchForm.ip" placeholder="Enter IP" clearable />
+        </el-form-item>
+        <el-form-item label="Device ID">
+          <el-input-number v-model="searchForm.deviceId" placeholder="Device ID" :min="0" :max="9999" clearable />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="handleSearch">
+            <el-icon><Search /></el-icon>
+            Search
+          </el-button>
+          <el-button @click="handleReset">
+            <el-icon><Refresh /></el-icon>
+            Reset
+          </el-button>
+        </el-form-item>
+      </el-form>
+
+      <!-- Equipment Table -->
+      <el-table :data="tableData" border style="width: 100%" v-loading="loading">
+        <el-table-column prop="mode" label="Comm Mode" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.mode === 'active' ? 'success' : 'warning'">
+              {{ row.mode === 'active' ? 'Active' : 'Passive' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="eqpName" label="EQP Name" width="120" />
+        <el-table-column prop="ip" label="IP" width="120" />
+        <el-table-column prop="port" label="Port" width="80" />
+        <el-table-column prop="t3" label="T3" width="60" />
+        <el-table-column prop="t5" label="T5" width="60" />
+        <el-table-column prop="t6" label="T6" width="60" />
+        <el-table-column prop="t7" label="T7" width="60" />
+        <el-table-column prop="t8" label="T8" width="60" />
+        <el-table-column prop="deviceId" label="Device ID" width="80" />
+        <el-table-column prop="description" label="Description" />
+        <el-table-column prop="createTime" label="Created" width="140" />
+        <el-table-column label="Operations" width="100" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" type="primary" @click="handleEdit(row)" circle>
+              <el-icon><Edit /></el-icon>
+            </el-button>
+            <el-button size="small" type="danger" @click="handleDelete(row)" circle>
+              <el-icon><Delete /></el-icon>
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <!-- Pagination -->
+      <div class="pagination">
+        <el-pagination
+          v-model:current-page="pagination.currentPage"
+          v-model:page-size="pagination.pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="pagination.total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
     </el-card>
+
+    <!-- Add/Edit Dialog -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="isEdit ? 'Edit Equipment' : 'Add Equipment'"
+      width="500px"
+      @close="handleDialogClose"
+    >
+       <el-form
+         ref="formRef"
+         :model="formData"
+         :rules="formRules"
+         label-width="120px"
+       >
+         <el-row :gutter="20">
+           <el-col :span="12">
+             <el-form-item label="EQP Name" prop="eqpName">
+               <el-input v-model="formData.eqpName" placeholder="Enter EQP Name" />
+             </el-form-item>
+           </el-col>
+           <el-col :span="12">
+             <el-form-item label="Comm Mode" prop="mode">
+               <el-select v-model="formData.mode" placeholder="Select Mode">
+                 <el-option label="Active" value="active" />
+                 <el-option label="Passive" value="passive" />
+               </el-select>
+             </el-form-item>
+           </el-col>
+         </el-row>
+
+         <el-row :gutter="20">
+           <el-col :span="12">
+             <el-form-item label="IP" prop="ip">
+               <el-input 
+                 v-model="formData.ip" 
+                 placeholder="Enter IP" 
+                 :disabled="formData.mode === 'passive'"
+               />
+             </el-form-item>
+           </el-col>
+           <el-col :span="12">
+             <el-form-item label="Port" prop="port">
+               <el-input-number v-model="formData.port" :min="1" :max="65535" />
+             </el-form-item>
+           </el-col>
+         </el-row>
+
+         <el-row :gutter="20">
+           <el-col :span="12">
+             <el-form-item label="T3" prop="t3">
+               <el-input-number v-model="formData.t3" :min="0" :max="9999" />
+             </el-form-item>
+           </el-col>
+           <el-col :span="12">
+             <el-form-item label="T5" prop="t5">
+               <el-input-number v-model="formData.t5" :min="0" :max="9999" />
+             </el-form-item>
+           </el-col>
+         </el-row>
+
+         <el-row :gutter="20">
+           <el-col :span="12">
+             <el-form-item label="T6" prop="t6">
+               <el-input-number v-model="formData.t6" :min="0" :max="9999" />
+             </el-form-item>
+           </el-col>
+           <el-col :span="12">
+             <el-form-item label="T7" prop="t7">
+               <el-input-number v-model="formData.t7" :min="0" :max="9999" />
+             </el-form-item>
+           </el-col>
+         </el-row>
+
+         <el-row :gutter="20">
+           <el-col :span="12">
+             <el-form-item label="T8" prop="t8">
+               <el-input-number v-model="formData.t8" :min="0" :max="9999" />
+             </el-form-item>
+           </el-col>
+           <el-col :span="12">
+             <el-form-item label="Device ID" prop="deviceId">
+               <el-input-number v-model="formData.deviceId" :min="0" :max="9999" />
+             </el-form-item>
+           </el-col>
+         </el-row>
+
+         <el-form-item label="Description">
+           <el-input
+             v-model="formData.description"
+             type="textarea"
+             placeholder="Enter Description"
+             :rows="3"
+           />
+         </el-form-item>
+       </el-form>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="dialogVisible = false">Cancel</el-button>
+          <el-button type="primary" @click="handleSubmit">Confirm</el-button>
+        </span>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
+import { ref, reactive, onMounted, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { equipmentApi } from '../api/equipment.js'
+
+
+
+// Reactive data
+const loading = ref(false)
+const dialogVisible = ref(false)
+const isEdit = ref(false)
+const formRef = ref()
+
+// Search form
+const searchForm = reactive({
+  mode: '',
+  eqpName: '',
+  ip: '',
+  deviceId: null
+})
+
+// Form data
+const formData = reactive({
+  id: null,
+  mode: 'active',
+  eqpName: '',
+  ip: '',
+  port: 5000,
+  t3: 45,
+  t5: 10,
+  t6: 60,
+  t7: 20,
+  t8: 10,
+  deviceId: 0,
+  description: ''
+})
+
+// Pagination
+const pagination = reactive({
+  currentPage: 1,
+  pageSize: 10,
+  total: 0
+})
+
+// Table data
+const tableData = ref([])
+
+// Form validation rules
+const formRules = {
+  mode: [
+    { required: true, message: 'Please select communication mode', trigger: 'change' }
+  ],
+  eqpName: [
+    { required: true, message: 'Please enter equipment name', trigger: 'blur' },
+    { min: 3, max: 20, message: 'Length should be 3 to 20 characters', trigger: 'blur' }
+  ],
+  ip: [
+    { 
+      required: true, 
+      validator: (rule, value, callback) => {
+        if (formData.mode === 'active' && !value) {
+          callback(new Error('Please enter IP address for Active mode'))
+        } else if (value && !/^(\d{1,3}\.){3}\d{1,3}$/.test(value)) {
+          callback(new Error('Invalid IP address format'))
+        } else {
+          callback()
+        }
+      }, 
+      trigger: 'blur' 
+    }
+  ],
+  port: [
+    { required: true, message: 'Please enter port number', trigger: 'blur' },
+    { type: 'number', min: 1, max: 65535, message: 'Port should be between 1 and 65535', trigger: 'blur' }
+  ],
+  t3: [
+    { type: 'number', min: 0, max: 9999, message: 'T3 should be between 0 and 9999', trigger: 'blur' }
+  ],
+  t5: [
+    { type: 'number', min: 0, max: 9999, message: 'T5 should be between 0 and 9999', trigger: 'blur' }
+  ],
+  t6: [
+    { type: 'number', min: 0, max: 9999, message: 'T6 should be between 0 and 9999', trigger: 'blur' }
+  ],
+  t7: [
+    { type: 'number', min: 0, max: 9999, message: 'T7 should be between 0 and 9999', trigger: 'blur' }
+  ],
+  t8: [
+    { type: 'number', min: 0, max: 9999, message: 'T8 should be between 0 and 9999', trigger: 'blur' }
+  ],
+  deviceId: [
+    { type: 'number', min: 0, max: 9999, message: 'Device ID should be between 0 and 9999', trigger: 'blur' }
+  ]
+}
+
+// Filter and paginate data
+const filterData = async () => {
+  loading.value = true
+  
+  try {
+    const params = {
+      page: pagination.currentPage,
+      pageSize: pagination.pageSize,
+      mode: searchForm.mode || undefined,
+      eqpName: searchForm.eqpName || undefined,
+      ip: searchForm.ip || undefined,
+    }
+    
+    if (searchForm.deviceId !== null && searchForm.deviceId !== undefined) {
+      params.deviceId = searchForm.deviceId
+    }
+
+    const response = await equipmentApi.getEquipments(params)
+    
+    if (response.data) {
+      tableData.value = response.data.data
+      pagination.total = response.data.total
+    }
+  } catch (error) {
+    console.error('Failed to fetch equipment data:', error)
+    ElMessage.error('Failed to load equipment data')
+  } finally {
+    loading.value = false
+  }
+}
+
+// Search and reset
+const handleSearch = () => {
+  pagination.currentPage = 1
+  filterData()
+}
+
+const handleReset = () => {
+  searchForm.mode = ''
+  searchForm.eqpName = ''
+  searchForm.ip = ''
+  searchForm.deviceId = null
+  pagination.currentPage = 1
+  filterData()
+}
+
+// Pagination handlers
+const handleSizeChange = (size) => {
+  pagination.pageSize = size
+  filterData()
+}
+
+const handleCurrentChange = (page) => {
+  pagination.currentPage = page
+  filterData()
+}
+
+// Add equipment
+const handleAdd = () => {
+  isEdit.value = false
+  formData.id = null
+  formData.mode = 'active'
+  formData.eqpName = ''
+  formData.ip = ''
+  formData.port = 5000
+  formData.t3 = 45
+  formData.t5 = 10
+  formData.t6 = 60
+  formData.t7 = 20
+  formData.t8 = 10
+  formData.deviceId = 0
+  formData.description = ''
+  dialogVisible.value = true
+}
+
+// Edit equipment
+const handleEdit = (row) => {
+  isEdit.value = true
+  formData.id = row.id
+  formData.mode = row.mode
+  formData.eqpName = row.eqpName
+  formData.ip = row.ip
+  formData.port = row.port
+  formData.t3 = row.t3
+  formData.t5 = row.t5
+  formData.t6 = row.t6
+  formData.t7 = row.t7
+  formData.t8 = row.t8
+  formData.deviceId = row.deviceId
+  formData.description = row.description
+  dialogVisible.value = true
+}
+
+// Delete equipment
+const handleDelete = (row) => {
+  ElMessageBox.confirm(
+    `Are you sure to delete equipment "${row.eqpName}"?`,
+    'Confirm Delete',
+    {
+      confirmButtonText: 'Delete',
+      cancelButtonText: 'Cancel',
+      type: 'warning',
+    }
+  ).then(async () => {
+    try {
+      await equipmentApi.deleteEquipment(row.id)
+      ElMessage.success('Delete successful')
+      filterData()
+    } catch (error) {
+      console.error('Delete failed:', error)
+      ElMessage.error('Delete failed: ' + (error.response?.data?.error || error.message))
+    }
+  }).catch(() => {
+    ElMessage.info('Delete canceled')
+  })
+}
+
+// Submit form
+const handleSubmit = async () => {
+  try {
+    await formRef.value.validate()
+    
+    const requestData = {
+      mode: formData.mode,
+      eqpName: formData.eqpName,
+      ip: formData.mode === 'active' ? formData.ip : '',
+      port: formData.port,
+      t3: formData.t3,
+      t5: formData.t5,
+      t6: formData.t6,
+      t7: formData.t7,
+      t8: formData.t8,
+      deviceId: formData.deviceId,
+      description: formData.description
+    }
+    
+    if (isEdit.value) {
+      await equipmentApi.updateEquipment(formData.id, requestData)
+      ElMessage.success('Update successful')
+    } else {
+      await equipmentApi.createEquipment(requestData)
+      ElMessage.success('Add successful')
+    }
+    
+    dialogVisible.value = false
+    filterData()
+  } catch (error) {
+    console.error('Submit failed:', error)
+    if (error.response?.data?.error) {
+      ElMessage.error('Operation failed: ' + error.response.data.error)
+    } else {
+      ElMessage.error('Operation failed: ' + error.message)
+    }
+  }
+}
+
+// Dialog close handler
+const handleDialogClose = () => {
+  if (formRef.value) {
+    formRef.value.resetFields()
+  }
+}
+
+// Watch for mode changes to handle IP field
+watch(() => formData.mode, (newMode) => {
+  if (newMode === 'passive') {
+    formData.ip = ''
+  }
+})
+
+// Initialize data
+onMounted(() => {
+  filterData()
+})
 </script>
 
 <style scoped>
 .engine-page {
   padding: 20px;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.search-form {
+  margin-bottom: 20px;
+  padding: 20px;
+  background-color: #f5f5f5;
+  border-radius: 4px;
+}
+
+.pagination {
+  margin-top: 20px;
+  text-align: right;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+:deep(.el-table .cell) {
+  white-space: nowrap;
+}
+
+:deep(.el-form-item) {
+  margin-bottom: 18px;
 }
 </style>

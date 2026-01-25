@@ -12,6 +12,14 @@
         text-color="#bfcbd9"
         active-text-color="#409EFF"
       >
+        <el-menu-item index="/equipment">
+          <el-icon><Monitor /></el-icon>
+          <span>Equipment</span>
+        </el-menu-item>
+        <el-menu-item index="/roles">
+          <el-icon><User /></el-icon>
+          <span>Role Management</span>
+        </el-menu-item>
         <el-menu-item index="/engine">
           <el-icon><Setting /></el-icon>
           <span>Engine</span>
@@ -26,7 +34,7 @@
         </el-menu-item>
         <el-menu-item index="/communication">
           <el-icon><Connection /></el-icon>
-          <span>通信页面</span>
+          <span>Communication</span>
         </el-menu-item>
       </el-menu>
     </el-aside>
@@ -44,7 +52,7 @@
             </span>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+                <el-dropdown-item command="logout">Logout</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -58,25 +66,29 @@
   </el-container>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+
 
 const router = useRouter()
-const user = ref({ username: 'admin' })
+const route = useRoute()
+const user = ref({ username: '', roleId: 1, roleName: 'admin' })
 
 const getPageTitle = () => {
-  const path = router.currentRoute.value.path
-  const titles = {
-    '/engine': 'Engine - 机台信息配置',
-    '/autoreplay': 'AutoReplay - 自动回复配置',
-    '/sml': 'SML - SECS报文编辑',
-    '/communication': '通信页面 - 通信过程显示'
+  const path = route.path
+  const titles: Record<string, string> = {
+    '/equipment': 'Equipment Management - Role-based Data Access',
+    '/roles': 'Role Management - User and Role Administration',
+    '/engine': 'Engine - Equipment Configuration',
+    '/autoreplay': 'AutoReplay - Auto Response Configuration',
+    '/sml': 'SML - SECS Message Editor',
+    '/communication': 'Communication - Communication Process Display'
   }
   return titles[path] || 'EAP Simulator'
 }
 
-const handleCommand = (command) => {
+const handleCommand = (command: string): void => {
   if (command === 'logout') {
     localStorage.removeItem('user')
     router.push('/')

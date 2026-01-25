@@ -3,10 +3,10 @@
     <el-card>
       <template #header>
         <div class="card-header">
-          <span>通信页面 - 通信过程显示</span>
+          <span>Communication - Communication Process Display</span>
         </div>
       </template>
-      <p>通信过程显示页面 - 待开发</p>
+      <p>Communication process display page - Under development</p>
     </el-card>
   </div>
 </template>

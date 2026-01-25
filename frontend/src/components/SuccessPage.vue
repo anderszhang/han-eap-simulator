@@ -75,7 +75,7 @@ const updateUptime = () => {
 }
 
 const goToDashboard = () => {
-  router.push('/dashboard')
+  router.push('/communication')
 }
 
 const logout = () => {

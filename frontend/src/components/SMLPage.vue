@@ -3,10 +3,10 @@
     <el-card>
       <template #header>
         <div class="card-header">
-          <span>SML - SECS报文编辑</span>
+          <span>SML - SECS Message Editor</span>
         </div>
       </template>
-      <p>SECS报文编辑页面 - 待开发</p>
+      <p>SECS message editor page - Under development</p>
     </el-card>
   </div>
 </template>

@@ -39,40 +39,45 @@
       </form>
       
       <div class="login-footer">
-        <p>默认账号: admin / 123456</p>
+        <p>测试账号:</p>
+        <p>admin / 123456 (管理员)</p>
+        <p>operator1 / 123456 (操作员)</p>
+        <p>operator2 / 123456 (操作员)</p>
+        <p>viewer1 / 123456 (查看者)</p>
       </div>
     </div>
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import axios from 'axios'
+import api from '../utils/api'
+import type { LoginForm } from '../types'
 
 const router = useRouter()
 
-const loginForm = ref({
+const loginForm = ref<LoginForm>({
   username: '',
   password: ''
 })
 
-const loading = ref(false)
-const error = ref('')
+const loading = ref<boolean>(false)
+const error = ref<string>('')
 
-const handleLogin = async () => {
+const handleLogin = async (): Promise<void> => {
   loading.value = true
   error.value = ''
   
   try {
-    const response = await axios.post('/api/login', loginForm.value)
+    const response = await api.post('/api/login', loginForm.value)
     
     if (response.data.message === 'Login successful') {
       // Store user info (in real app, use proper session/token)
-      localStorage.setItem('user', JSON.stringify(response.data.user))
-      router.push('/success')
+      localStorage.setItem('user', JSON.stringify(response.data.data.user))
+      router.push('/equipment')
     }
-  } catch (err) {
+  } catch (err: any) {
     if (err.response && err.response.data.error) {
       error.value = err.response.data.error
     } else {

@@ -11,26 +11,24 @@ import EnginePage from './components/EnginePage.vue'
 import AutoReplayPage from './components/AutoReplayPage.vue'
 import SMLPage from './components/SMLPage.vue'
 import CommunicationPage from './components/CommunicationPage.vue'
+import RoleManagement from './components/RoleManagement.vue'
+import EquipmentManagement from './components/EquipmentManagement.vue'
 
 const routes = [
   { path: '/', component: LoginPage },
   { path: '/success', component: SuccessPage },
   {
-    path: '/dashboard',
+    path: '/',
     component: Layout,
     children: [
-      { path: '', redirect: '/dashboard/engine' },
+      { path: 'equipment', component: EquipmentManagement },
+      { path: 'roles', component: RoleManagement },
       { path: 'engine', component: EnginePage },
       { path: 'autoreplay', component: AutoReplayPage },
       { path: 'sml', component: SMLPage },
       { path: 'communication', component: CommunicationPage }
     ]
-  },
-  // Redirect old routes to dashboard
-  { path: '/engine', redirect: '/dashboard/engine' },
-  { path: '/autoreplay', redirect: '/dashboard/autoreplay' },
-  { path: '/sml', redirect: '/dashboard/sml' },
-  { path: '/communication', redirect: '/dashboard/communication' }
+  }
 ]
 
 const router = createRouter({
