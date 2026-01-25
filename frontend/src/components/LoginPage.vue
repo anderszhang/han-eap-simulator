@@ -71,11 +71,10 @@ const handleLogin = async (): Promise<void> => {
   
   try {
     const response = await api.post('/api/login', loginForm.value)
-    
-    if (response.data.message === 'Login successful') {
-      // Store user info (in real app, use proper session/token)
-      localStorage.setItem('user', JSON.stringify(response.data.data.user))
-      router.push('/equipment')
+
+    if (response.data.message === 'Success') {
+      localStorage.setItem('user', JSON.stringify(response.data.data))
+      router.push('/engine')
     }
   } catch (err: any) {
     if (err.response && err.response.data.error) {

@@ -1,0 +1,208 @@
+package repository
+
+import (
+	"database/sql"
+	"fmt"
+	"time"
+
+	"eap-simulator/models"
+)
+
+type SMLRepository struct {
+	*BaseRepository
+}
+
+func NewSMLRepository(db *sql.DB) *SMLRepository {
+	return &SMLRepository{BaseRepository: NewBaseRepository(db)}
+}
+
+func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
+	query := `
+		SELECT n.id, n.type, n.name, n.parent_id, n.content, n.user_id, u.username, n.create_time, n.update_time
+		FROM sml_nodes n
+		LEFT JOIN users u ON n.user_id = u.id
+		WHERE n.user_id = ?
+		ORDER BY n.type DESC, n.name ASC`
+
+	rows, err := r.Query(query, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	nodes := make(map[int]*models.SMLNode)
+	var rootNodes []models.SMLNode
+
+	for rows.Next() {
+		var n models.SMLNode
+		var parentID sql.NullInt64
+		n.Children = []models.SMLNode{}
+		err := rows.Scan(&n.ID, &n.Type, &n.Name, &parentID, &n.Content, &n.UserID, &n.Username, &n.CreateTime, &n.UpdateTime)
+		if err != nil {
+			return nil, err
+		}
+
+		if parentID.Valid {
+			pid := int(parentID.Int64)
+			n.ParentID = &pid
+		}
+
+		nodes[n.ID] = &n
+	}
+
+	for _, node := range nodes {
+		if node.ParentID != nil {
+			pid := *node.ParentID
+			if parent, exists := nodes[pid]; exists {
+				parent.Children = append(parent.Children, *node)
+			}
+		}
+	}
+
+	for _, node := range nodes {
+		if node.ParentID == nil {
+			rootNodes = append(rootNodes, *node)
+		}
+	}
+
+	return rootNodes, nil
+}
+
+func (r *SMLRepository) GetByID(id, userID int) (*models.SMLNode, error) {
+	var n models.SMLNode
+	query := `
+		SELECT n.id, n.type, n.name, n.parent_id, n.content, n.user_id, u.username, n.create_time, n.update_time
+		FROM sml_nodes n
+		LEFT JOIN users u ON n.user_id = u.id
+		WHERE n.id = ? AND n.user_id = ?`
+
+	var parentID sql.NullInt64
+	err := r.QueryRow(query, id, userID).Scan(&n.ID, &n.Type, &n.Name, &parentID, &n.Content, &n.UserID, &n.Username, &n.CreateTime, &n.UpdateTime)
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, sql.ErrNoRows
+		}
+		return nil, err
+	}
+
+	if parentID.Valid {
+		pid := int(parentID.Int64)
+		n.ParentID = &pid
+	}
+
+	return &n, nil
+}
+
+func (r *SMLRepository) Create(userID int, req *models.SMLNodeRequest) (int64, error) {
+	if req.Type == "folder" && req.Content != "" {
+		return 0, fmt.Errorf("folder type cannot have content")
+	}
+
+	if req.Type == "sml" && req.Content == "" {
+		return 0, fmt.Errorf("sml file must have content")
+	}
+
+	if req.ParentID != nil {
+		var parentType string
+		checkQuery := "SELECT type FROM sml_nodes WHERE id = ? AND user_id = ?"
+		err := r.QueryRow(checkQuery, *req.ParentID, userID).Scan(&parentType)
+		if err != nil {
+			return 0, err
+		}
+
+		if parentType == "sml" {
+			return 0, fmt.Errorf("cannot create child under sml file")
+		}
+	}
+
+	createTime := time.Now().Format("2006-01-02 15:04:05")
+	query := `INSERT INTO sml_nodes (type, name, parent_id, content, user_id, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?)`
+
+	result, err := r.Exec(query, req.Type, req.Name, req.ParentID, req.Content, userID, createTime, createTime)
+	if err != nil {
+		return 0, err
+	}
+
+	id, _ := result.LastInsertId()
+	return id, nil
+}
+
+func (r *SMLRepository) Update(id, userID int, req *models.SMLNodeRequest) error {
+	var nodeType string
+	checkQuery := "SELECT type FROM sml_nodes WHERE id = ? AND user_id = ?"
+	err := r.QueryRow(checkQuery, id, userID).Scan(&nodeType)
+	if err != nil {
+		return err
+	}
+
+	if req.Type != nodeType {
+		return fmt.Errorf("cannot change node type")
+	}
+
+	if req.Type == "folder" && req.Content != "" {
+		return fmt.Errorf("folder type cannot have content")
+	}
+
+	if req.Type == "sml" && req.Content == "" {
+		return fmt.Errorf("sml file must have content")
+	}
+
+	if req.ParentID != nil {
+		var parentType string
+		checkParentQuery := "SELECT type FROM sml_nodes WHERE id = ? AND user_id = ?"
+		err := r.QueryRow(checkParentQuery, *req.ParentID, userID).Scan(&parentType)
+		if err != nil {
+			return err
+		}
+
+		if parentType == "sml" {
+			return fmt.Errorf("cannot move sml file under another sml file")
+		}
+
+		if *req.ParentID == id {
+			return fmt.Errorf("cannot set parent to self")
+		}
+	}
+
+	updateTime := time.Now().Format("2006-01-02 15:04:05")
+	query := `UPDATE sml_nodes SET name = ?, parent_id = ?, content = ?, update_time = ? WHERE id = ? AND user_id = ?`
+
+	_, err = r.Exec(query, req.Name, req.ParentID, req.Content, updateTime, id, userID)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *SMLRepository) Delete(id, userID int) error {
+	var childCount int
+	checkQuery := "SELECT COUNT(*) FROM sml_nodes WHERE parent_id = ?"
+	err := r.QueryRow(checkQuery, id).Scan(&childCount)
+	if err != nil {
+		return err
+	}
+
+	if childCount > 0 {
+		return fmt.Errorf("cannot delete node with children")
+	}
+
+	query := "DELETE FROM sml_nodes WHERE id = ? AND user_id = ?"
+	_, err = r.Exec(query, id, userID)
+	return err
+}
+
+func (r *SMLRepository) CountChildren(id int) (int, error) {
+	var count int
+	query := "SELECT COUNT(*) FROM sml_nodes WHERE parent_id = ?"
+	err := r.QueryRow(query, id).Scan(&count)
+	return count, err
+}
+
+func (r *SMLRepository) GetParentType(id, userID int) (string, error) {
+	var parentType string
+	query := "SELECT type FROM sml_nodes WHERE id = ? AND user_id = ?"
+	err := r.QueryRow(query, id, userID).Scan(&parentType)
+	return parentType, err
+}

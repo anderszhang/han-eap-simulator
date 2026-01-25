@@ -17,7 +17,7 @@ go run main.go
 PORT=9090 go run main.go
 ```
 
-### Frontend (Vue.js)
+### Frontend (Vue.js + TypeScript)
 ```bash
 # Navigate to frontend directory
 cd frontend
@@ -28,7 +28,7 @@ npm install
 # Development server (http://localhost:3000)
 npm run dev
 
-# Build for production
+# Build for production (TypeScript compilation + build)
 npm run build
 
 # Preview production build
@@ -47,6 +47,22 @@ go test -run TestFunctionName
 cd frontend && npm test
 ```
 
+### TypeScript Configuration
+```json
+// tsconfig.json
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "node",
+    "lib": ["ES2020", "DOM"],
+    "jsx": "preserve",
+    "skipLibCheck": true
+  }
+}
+```
+
 ## Code Style Guidelines
 
 ### Go Backend
@@ -57,18 +73,25 @@ cd frontend && npm test
 - **API**: Follow RESTful conventions, return consistent JSON responses
 - **Logging**: Use standard log package, include timestamps and context
 
-### Vue.js Frontend (Composition API)
-- **Component Structure**: Use `<script setup>` syntax for all components
+### Vue.js + TypeScript Frontend (Composition API)
+- **TypeScript**: Use TypeScript for all new code
+- **File Extensions**: Use `.ts` and `.vue` extensions
+- **Type Definitions**: Centralize types in `src/types/index.ts`
+- **Interface Usage**: Define interfaces for API requests/responses, props, and data models
+- **Component Structure**: Use `<script setup lang="ts">` syntax for all components
 - **Component Naming**: PascalCase for component files and definitions
-- **Reactive Data**: Use `ref()` for primitive values, `reactive()` for objects
-- **Props**: Use camelCase in components, kebab-case in templates
+- **Reactive Data**: Use `ref<T>()` for primitive values, `reactive<T>()` for objects with generic types
+- **Props**: Define props with TypeScript interfaces, use camelCase in components, kebab-case in templates
 - **Event Handling**: Use descriptive event names, avoid HTML event names
-- **Imports**: Order: Vue ecosystem, third-party libraries, local components
-- **Composition Functions**: Extract reusable logic into composables
+- **Form Elements**: Set appropriate width for Select components (e.g., `style="width: 240px"`) for better UI appearance
+- **Imports**: Order: Vue ecosystem, third-party libraries, local components, types
+- **Composition Functions**: Extract reusable logic into composables with proper typing
 - **Lifecycle Hooks**: Use `onMounted()`, `onUnmounted()`, etc. from Vue
 - **Router**: Use `useRouter()` and `useRoute()` for navigation
 - **Styling**: Use scoped styles, follow BEM methodology for class names
-- **State Management**: Prefer reactive refs, avoid direct mutations
+- **State Management**: Prefer reactive refs with proper typing, avoid direct mutations
+- **API Client**: Use typed axios instances with proper error handling
+- **Any Type Avoidance**: Avoid using `any`, use proper types or `unknown` where appropriate
 
 ### Database Schema
 - **Table Naming**: Plural nouns, snake_case
@@ -93,15 +116,31 @@ eap_simulator/
 ├── database/            # Database operations and migrations
 ├── middleware/          # HTTP middleware (auth, CORS, etc.)
 ├── utils/               # Utility functions
-├── frontend/            # Vue.js application
+ ├── frontend/            # Vue.js + TypeScript application
 │   ├── src/
-│   │   ├── components/  # Vue components
-│   │   ├── views/       # Page components
-│   │   ├── router/      # Vue Router config
-│   │   ├── stores/      # State management
-│   │   └── utils/       # Frontend utilities
+│   │   ├── components/  # Vue components (TypeScript)
+│   │   │   ├── Layout.vue           # Main layout with navigation
+│   │   │   ├── LoginPage.vue        # Login page
+│   │   │   ├── SuccessPage.vue       # Success page after login
+│   │   │   ├── EnginePage.vue        # Engine/Equipment Configuration (TypeScript)
+│   │   │   ├── RoleManagement.vue     # Role management (TypeScript)
+│   │   │   ├── AutoReplayPage.vue   # Auto replay configuration
+│   │   │   ├── SMLPage.vue           # SML editor (TypeScript)
+│   │   │   └── CommunicationPage.vue # Communication process display
+│   │   ├── api/         # API clients (TypeScript)
+│   │   │   ├── equipment.ts  # Equipment API (TypeScript)
+│   │   │   ├── sml.ts          # SML API (TypeScript)
+│   │   │   └── user.ts         # User API (TypeScript)
+│   │   ├── types/       # TypeScript type definitions
+│   │   ├── utils/       # Frontend utilities (TypeScript)
+│   │   ├── main.ts      # Application entry point (TypeScript)
+│   │   ├── env.d.ts     # TypeScript environment declarations
+│   │   └── App.vue
 │   ├── public/          # Static assets
-│   └── dist/            # Build output
+│   ├── index.html       # Main HTML entry
+│   ├── dist/            # Build output
+│   ├── vite.config.ts  # Vite configuration
+│   └── tsconfig.json    # TypeScript configuration
 └── docs/                # Documentation
 ```
 
@@ -127,6 +166,7 @@ eap_simulator/
 - **Database**: SQLite for development, configurable for production
 - **Ports**: Backend: 8080, Frontend dev: 3000
 - **Logging**: Different log levels for development vs production
+- **TypeScript**: Enable strict mode in tsconfig.json for better type safety
 
 ### Common Patterns
 - **Error Responses**: `{"error": "descriptive message"}`
@@ -134,6 +174,8 @@ eap_simulator/
 - **Pagination**: Use `limit` and `offset` query parameters
 - **Filtering**: Use query parameters for data filtering
 - **Versioning**: Include API version in URL path (/api/v1/)
+- **TypeScript**: Always define proper types for API responses and data models
+- **Generics**: Use generic types `ref<T>()` and `reactive<T>()` for type safety
 
 ### Performance Considerations
 - **Database**: Use connection pooling for high-load scenarios
@@ -151,10 +193,10 @@ If frontend assets return 404 errors:
 3. Run `./test-static.sh` to verify configuration
 4. Ensure static routes are defined before API routes in Go server
 
-#### Frontend Development
-- Frontend dev server runs on port 3000 with proxy to backend
-- Production builds serve static files from Go server on port 8080
-- Vite config: assets use absolute paths `/assets/` in production
+#### Frontend Architecture Note
+- Equipment API (frontend/src/api/equipment.ts) is retained for EnginePage.vue usage
+- EnginePage.vue provides equipment configuration functionality
+- EquipmentManagement component has been removed to avoid duplication
 
 #### Database Issues
 - SQLite database file `eap.db` is created automatically on first run

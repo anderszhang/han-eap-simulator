@@ -12,7 +12,6 @@ import AutoReplayPage from './components/AutoReplayPage.vue'
 import SMLPage from './components/SMLPage.vue'
 import CommunicationPage from './components/CommunicationPage.vue'
 import RoleManagement from './components/RoleManagement.vue'
-import EquipmentManagement from './components/EquipmentManagement.vue'
 
 const routes = [
   { path: '/', component: LoginPage },
@@ -21,7 +20,6 @@ const routes = [
     path: '/',
     component: Layout,
     children: [
-      { path: 'equipment', component: EquipmentManagement },
       { path: 'roles', component: RoleManagement },
       { path: 'engine', component: EnginePage },
       { path: 'autoreplay', component: AutoReplayPage },

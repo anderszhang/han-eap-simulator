@@ -1,24 +1,26 @@
-import axios from 'axios'
+import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig, AxiosHeaders } from 'axios'
 
-// Create axios instance
-const api = axios.create({
-  baseURL: '',  // In development, this will use relative URLs
+const api: AxiosInstance = axios.create({
+  baseURL: '',
   timeout: 10000
 })
 
-// Add request interceptor to include basic auth
 api.interceptors.request.use(
-  (config: any) => {
-    // Skip auth for login endpoint
-    if (!config.url?.includes('/api/login')) {
+  (config: InternalAxiosRequestConfig) => {
+    const configUrl = config.url as string | undefined
+    if (configUrl && !configUrl.includes('/api/login')) {
       const userData = localStorage.getItem('user')
       if (userData) {
         const user = JSON.parse(userData)
-        const authCredentials = btoa(`${user.username}:123456`) // In production, use proper token
-        ;(config as any).headers = {
-          ...(config as any).headers,
-          Authorization: `Basic ${authCredentials}`
+        const authCredentials = btoa(`${user.username}:123456`)
+        const headers = new AxiosHeaders()
+        headers.set('Authorization', `Basic ${authCredentials}`)
+        if (config.headers) {
+          Object.entries(config.headers).forEach(([key, value]) => {
+            headers.set(key, value as string)
+          })
         }
+        config.headers = headers
       }
     }
     return config
@@ -28,31 +30,33 @@ api.interceptors.request.use(
   }
 )
 
-// Add response interceptor to handle auth errors
 api.interceptors.response.use(
-  (response: any): any => {
+  (response: AxiosResponse) => {
     return response
   },
   (error: any) => {
+    if (error.response && error.response.status === 401) {
+      localStorage.removeItem('user')
+      window.location.href = '/'
+    }
     return Promise.reject(error)
   }
 )
 
-// API methods
-export const apiGet = (url: string, config?: any): Promise<any> => {
+export default api
+
+export const apiGet = (url: string, config?: AxiosRequestConfig): Promise<AxiosResponse> => {
   return api.get(url, config)
 }
 
-export const apiPost = (url: string, data?: any, config?: any): Promise<any> => {
+export const apiPost = (url: string, data?: any, config?: AxiosRequestConfig): Promise<AxiosResponse> => {
   return api.post(url, data, config)
 }
 
-export const apiPut = (url: string, data?: any, config?: any): Promise<any> => {
+export const apiPut = (url: string, data?: any, config?: AxiosRequestConfig): Promise<AxiosResponse> => {
   return api.put(url, data, config)
 }
 
-export const apiDelete = (url: string, config?: any): Promise<any> => {
+export const apiDelete = (url: string, config?: AxiosRequestConfig): Promise<AxiosResponse> => {
   return api.delete(url, config)
 }
-
-export default api

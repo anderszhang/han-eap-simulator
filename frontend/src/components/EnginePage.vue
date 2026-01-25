@@ -14,7 +14,7 @@
       <!-- Search Form -->
       <el-form :model="searchForm" inline class="search-form">
         <el-form-item label="Comm Mode">
-          <el-select v-model="searchForm.mode" placeholder="Select Mode" clearable>
+          <el-select v-model="searchForm.mode" placeholder="Select Mode" clearable style="width: 240px">
             <el-option label="Active" value="active" />
             <el-option label="Passive" value="passive" />
           </el-select>
@@ -106,12 +106,12 @@
              </el-form-item>
            </el-col>
            <el-col :span="12">
-             <el-form-item label="Comm Mode" prop="mode">
-               <el-select v-model="formData.mode" placeholder="Select Mode">
-                 <el-option label="Active" value="active" />
-                 <el-option label="Passive" value="passive" />
-               </el-select>
-             </el-form-item>
+              <el-form-item label="Comm Mode" prop="mode">
+                <el-select v-model="formData.mode" placeholder="Select Mode" style="width: 240px">
+                  <el-option label="Active" value="active" />
+                  <el-option label="Passive" value="passive" />
+                </el-select>
+              </el-form-item>
            </el-col>
          </el-row>
 
@@ -193,7 +193,7 @@
 <script setup>
 import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { equipmentApi } from '../api/equipment.js'
+import { equipmentApi } from '../api/equipment'
 
 
 

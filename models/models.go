@@ -1,0 +1,91 @@
+package models
+
+type User struct {
+	ID       int    `json:"id"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+	RoleID   int    `json:"roleId"`
+	RoleName string `json:"roleName"`
+}
+
+type Equipment struct {
+	ID          int    `json:"id"`
+	Mode        string `json:"mode"`
+	EqpName     string `json:"eqpName"`
+	IP          string `json:"ip"`
+	Port        int    `json:"port"`
+	T3          int    `json:"t3"`
+	T5          int    `json:"t5"`
+	T6          int    `json:"t6"`
+	T7          int    `json:"t7"`
+	T8          int    `json:"t8"`
+	DeviceID    int    `json:"deviceId"`
+	Description string `json:"description"`
+	UserID      int    `json:"userId"`
+	Username    string `json:"username"`
+	CreateTime  string `json:"createTime"`
+}
+
+type EquipmentRequest struct {
+	Mode        string `json:"mode" binding:"required"`
+	EqpName     string `json:"eqpName" binding:"required"`
+	IP          string `json:"ip"`
+	Port        int    `json:"port" binding:"required,min=1,max=65535"`
+	T3          int    `json:"t3" binding:"min=0,max=9999"`
+	T5          int    `json:"t5" binding:"min=0,max=9999"`
+	T6          int    `json:"t6" binding:"min=0,max=9999"`
+	T7          int    `json:"t7" binding:"min=0,max=9999"`
+	T8          int    `json:"t8" binding:"min=0,max=9999"`
+	DeviceID    int    `json:"deviceId" binding:"min=0,max=9999"`
+	Description string `json:"description"`
+}
+
+type EquipmentQuery struct {
+	Page     int    `form:"page"`
+	PageSize int    `form:"pageSize"`
+	Mode     string `form:"mode"`
+	EqpName  string `form:"eqpName"`
+	IP       string `form:"ip"`
+	DeviceID *int   `form:"deviceId"`
+}
+
+type EquipmentListResponse struct {
+	Data       []Equipment `json:"data"`
+	Total      int         `json:"total"`
+	Page       int         `json:"page"`
+	PageSize   int         `json:"pageSize"`
+	TotalPages int         `json:"totalPages"`
+}
+
+type Role struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	CreateTime  string `json:"createTime"`
+}
+
+type RoleUser struct {
+	ID     int `json:"id"`
+	UserID int `json:"userId"`
+	RoleID int `json:"roleId"`
+}
+
+type SMLNode struct {
+	ID         int       `json:"id"`
+	Type       string    `json:"type"`
+	Name       string    `json:"name"`
+	ParentID   *int      `json:"parentId"`
+	Content    string    `json:"content"`
+	UserID     int       `json:"userId"`
+	Username   string    `json:"username"`
+	CreateTime string    `json:"createTime"`
+	UpdateTime string    `json:"updateTime"`
+	Children   []SMLNode `json:"children,omitempty"`
+}
+
+type SMLNodeRequest struct {
+	Type     string `json:"type" binding:"required,oneof=folder sml"`
+	Name     string `json:"name" binding:"required,max=30"`
+	ParentID *int   `json:"parentId"`
+	Content  string `json:"content"`
+}

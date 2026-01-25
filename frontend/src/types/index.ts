@@ -82,6 +82,27 @@ export interface RoleUser {
   roleId: number
 }
 
+// SML related types
+export interface SMLNode {
+  id: number
+  type: 'folder' | 'sml'
+  name: string
+  parentId?: number
+  content?: string
+  userId: number
+  username: string
+  createTime: string
+  updateTime: string
+  children?: SMLNode[]
+}
+
+export interface SMLNodeRequest {
+  type: 'folder' | 'sml'
+  name: string
+  parentId?: number
+  content?: string
+}
+
 // API response types
 export interface ApiResponse<T = any> {
   message: string

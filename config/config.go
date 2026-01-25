@@ -1,0 +1,92 @@
+package config
+
+import (
+	"database/sql"
+	"fmt"
+	"log"
+	"os"
+	"time"
+
+	_ "github.com/mattn/go-sqlite3"
+)
+
+type Config struct {
+	Server   ServerConfig
+	Database DatabaseConfig
+	CORS     CORSConfig
+}
+
+type ServerConfig struct {
+	Port         string
+	ReadTimeout  time.Duration
+	WriteTimeout time.Duration
+}
+
+type DatabaseConfig struct {
+	DSN          string
+	MaxOpenConns int
+	MaxIdleConns int
+}
+
+type CORSConfig struct {
+	AllowOrigins []string
+	AllowMethods []string
+	AllowHeaders []string
+}
+
+func Load() *Config {
+	return &Config{
+		Server: ServerConfig{
+			Port:         getEnv("PORT", ":8080"),
+			ReadTimeout:  15 * time.Second,
+			WriteTimeout: 15 * time.Second,
+		},
+		Database: DatabaseConfig{
+			DSN:          getEnv("DB_PATH", "./database/eap.db"),
+			MaxOpenConns: getEnvInt("MAX_OPEN_CONNS", 25),
+			MaxIdleConns: getEnvInt("MAX_IDLE_CONNS", 10),
+		},
+		CORS: CORSConfig{
+			AllowOrigins: []string{"http://localhost:3000", "http://127.0.0.1:3000"},
+			AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+			AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization"},
+		},
+	}
+}
+
+func NewDB(cfg *DatabaseConfig) (*sql.DB, error) {
+	db, err := sql.Open("sqlite3", cfg.DSN)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open database: %w", err)
+	}
+
+	if err = db.Ping(); err != nil {
+		return nil, fmt.Errorf("failed to ping database: %w", err)
+	}
+
+	db.SetMaxOpenConns(cfg.MaxOpenConns)
+	db.SetMaxIdleConns(cfg.MaxIdleConns)
+
+	log.Printf("Database connected to: %s", cfg.DSN)
+	return db, nil
+}
+
+func getEnv(key, defaultValue string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultValue
+}
+
+func getEnvInt(key string, defaultValue int) int {
+	valueStr := getEnv(key, "")
+	if valueStr == "" {
+		return defaultValue
+	}
+
+	var value int
+	if _, err := fmt.Sscanf(valueStr, "%d", &value); err != nil {
+		return defaultValue
+	}
+	return value
+}

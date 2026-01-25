@@ -11,8 +11,10 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",
+    "@monaco-editor/loader": "^1.7.0",
     "axios": "^1.4.0",
     "element-plus": "^2.13.1",
+    "monaco-editor": "^0.55.1",
     "vue": "^3.3.4",
     "vue-router": "^4.2.4"
   },
