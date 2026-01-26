@@ -1,0 +1,53 @@
+#!/bin/bash
+
+MODE=${1:-"prod"}
+
+if [ "$MODE" = "dev" ]; then
+    echo "=== EAP Simulator 启动脚本 (Dev 模式) ==="
+    echo
+
+    echo "🚀 启动后端开发服务器..."
+    cd backend
+    DB_PATH=./database/eap.db go run main.go &
+    BACKEND_PID=$!
+    cd ..
+
+    echo "⏳ 等待后端启动..."
+    sleep 2
+
+    echo "🚀 启动前端开发服务器..."
+    cd frontend
+    npm run dev
+    cd ..
+
+    kill $BACKEND_PID 2>/dev/null
+
+else
+    echo "=== EAP Simulator 启动脚本 (生产模式) ==="
+    echo
+
+    if [ ! -f "out/eap-simulator" ]; then
+        echo "❌ 错误: 未找到编译产物"
+        echo "请先运行 ./build.sh 进行编译"
+        exit 1
+    fi
+
+    if [ ! -d "out/frontend/dist" ]; then
+        echo "❌ 错误: 未找到前端构建产物"
+        echo "请先运行 ./build.sh 进行编译"
+        exit 1
+    fi
+
+    echo "✅ 检查通过，开始启动..."
+    echo
+    echo "🚀 启动 EAP Simulator..."
+    echo "访问地址: http://localhost:8080"
+    echo "默认账号: admin/123456"
+    echo
+    echo "💡 提示: 如果看到404错误，请检查assets文件是否正确加载"
+    echo "按 Ctrl+C 停止服务"
+    echo
+
+    cd out
+    DB_PATH=../backend/database/eap.db ./eap-simulator
+fi

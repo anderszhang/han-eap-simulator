@@ -26,30 +26,30 @@
 
 ## 快速开始
 
-### 1. 启动后端服务
+### 1. 构建和启动
+
+#### 生产模式（推荐用于部署）
 
 ```bash
-# 方法1: 使用启动脚本（推荐）
-./start.sh
+# 步骤1: 构建前后端
+./build.sh
 
-# 方法2: 直接运行Go服务器
-go run main.go
+# 步骤2: 启动应用（使用编译好的静态文件）
+./run.sh
 ```
 
-服务器启动后会自动打开浏览器访问 `http://localhost:8080`
-
-### 2. 如果遇到静态文件404错误
+#### 开发模式（用于前端调试）
 
 ```bash
-# 重新构建前端
-cd frontend && npm run build
-
-# 重新构建后端
-go build -o eap-simulator .
-
-# 测试静态文件配置
-./test-static.sh
+# 启动开发模式（支持热更新和调试）
+./run.sh dev
 ```
+
+开发模式下：
+- 后端运行在 `http://localhost:8080`
+- 前端开发服务器运行在 `http://localhost:3000`
+- 支持 Vue DevTools 调试
+- 代码修改后自动热更新
 
 ### 2. 开发前端（可选）
 
@@ -73,19 +73,43 @@ npm run build
 
 ```
 eap_simulator/
-├── main.go              # Go后端主程序
-├── go.mod              # Go模块配置
-├── go.sum              # Go依赖锁定文件
-├── eap.db              # SQLite数据库文件（运行后自动生成）
-└── frontend/           # Vue前端
+├── build.sh            # 构建脚本
+├── run.sh              # 启动脚本
+├── out/                # 构建输出目录
+│   ├── eap-simulator   # 后端可执行文件
+│   └── frontend/
+│       └── dist/      # 前端构建产物
+├── backend/            # Go后端
+│   ├── main.go         # Go后端主程序
+│   ├── go.mod          # Go模块配置
+│   ├── go.sum          # Go依赖锁定文件
+│   ├── database/       # 数据库操作和数据库文件
+│   │   └── eap.db    # SQLite数据库文件（运行后自动生成）
+│   ├── handlers/       # HTTP处理器
+│   ├── models/         # 数据模型
+│   ├── middleware/     # 中间件
+│   ├── utils/          # 工具函数
+│   ├── repository/     # 数据仓库层
+│   ├── service/        # 业务逻辑层
+│   ├── migrations/     # 数据库迁移
+│   ├── config/         # 配置文件
+│   └── sml/          # SML相关逻辑
+└── frontend/          # Vue前端
     ├── package.json    # 前端依赖配置
-    ├── vite.config.js  # Vite构建配置
+    ├── vite.config.ts  # Vite构建配置
+    ├── tsconfig.json   # TypeScript配置
     ├── index.html      # HTML入口文件
     └── src/
-        ├── main.js     # Vue应用入口
+        ├── main.ts     # Vue应用入口
         └── components/
-            ├── LoginPage.vue     # 登录页面
-            └── SuccessPage.vue   # 成功页面
+            ├── Layout.vue           # 主布局
+            ├── LoginPage.vue        # 登录页面
+            ├── SuccessPage.vue      # 成功页面
+            ├── EnginePage.vue       # 设备配置页面
+            ├── RoleManagement.vue   # 角色管理页面
+            ├── AutoReplayPage.vue   # 自动回放配置
+            ├── SMLPage.vue          # SML编辑器
+            └── CommunicationPage.vue # 通信流程展示
 ```
 
 ## API接口
@@ -119,10 +143,10 @@ Content-Type: application/json
 
 ## 开发说明
 
-1. 后端运行在 `http://localhost:8080`
-2. 前端开发服务器运行在 `http://localhost:3000`
+1. 后端运行在 `http://localhost:8080`（从 backend/ 目录启动）
+2. 前端开发服务器运行在 `http://localhost:3000`（从 frontend/ 目录启动）
 3. 生产环境下前端静态文件由Go服务器提供
-4. 数据库文件会在首次运行时自动创建并初始化
+4. 数据库文件会在首次运行时自动创建并初始化（backend/eap.db）
 
 ## 扩展功能建议
 

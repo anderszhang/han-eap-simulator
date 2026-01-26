@@ -35,25 +35,33 @@ api.interceptors.response.use(
   }
 )
 
-export const equipmentApi = {
-  getEquipments: (params: Record<string, any> = {}): Promise<any> => {
-    return api.get('/equipments', { params })
+export const engineApi = {
+  getEngines: (params: Record<string, any> = {}): Promise<any> => {
+    return api.get('/engine', { params })
   },
 
-  getEquipment: (id: number): Promise<any> => {
-    return api.get(`/equipments/${id}`)
+  getEngine: (id: number): Promise<any> => {
+    return api.get(`/engine/${id}`)
   },
 
-  createEquipment: (data: any): Promise<any> => {
-    return api.post('/equipments', data)
+  createEngine: (data: any): Promise<any> => {
+    return api.post('/engine', data)
   },
 
-  updateEquipment: (id: number, data: any): Promise<any> => {
-    return api.put(`/equipments/${id}`, data)
+  updateEngine: (id: number, data: any): Promise<any> => {
+    return api.put(`/engine/${id}`, data)
   },
 
-  deleteEquipment: (id: number): Promise<any> => {
-    return api.delete(`/equipments/${id}`)
+  deleteEngine: (id: number): Promise<any> => {
+    return api.delete(`/engine/${id}`)
+  },
+
+  startEngine: (id: number): Promise<any> => {
+    return api.post(`/engine/${id}/start`)
+  },
+
+  stopEngine: (id: number): Promise<any> => {
+    return api.post(`/engine/${id}/stop`)
   }
 }
 

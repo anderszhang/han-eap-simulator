@@ -4,6 +4,9 @@
 
 ### Backend (Go)
 ```bash
+# Navigate to backend directory
+cd backend
+
 # Install dependencies
 go mod tidy
 
@@ -15,6 +18,18 @@ go run main.go
 
 # Run with specific port
 PORT=9090 go run main.go
+```
+
+### Quick Start (Build and Run)
+```bash
+# Build frontend and backend
+./build.sh
+
+# Run the application (production mode)
+./run.sh
+
+# Run in dev mode (with hot-reload and debugging)
+./run.sh dev
 ```
 
 ### Frontend (Vue.js + TypeScript)
@@ -38,9 +53,11 @@ npm run preview
 ### Testing
 ```bash
 # Run all tests (when available)
+cd backend
 go test ./...
 
 # Run specific test (when available)
+cd backend
 go test -run TestFunctionName
 
 # Frontend tests (when available)
@@ -110,38 +127,52 @@ cd frontend && npm test
 ### Project Structure
 ```
 eap_simulator/
-├── main.go              # Application entry point
-├── handlers/            # HTTP handlers
-├── models/              # Data models and structs
-├── database/            # Database operations and migrations
-├── middleware/          # HTTP middleware (auth, CORS, etc.)
-├── utils/               # Utility functions
- ├── frontend/            # Vue.js + TypeScript application
-│   ├── src/
-│   │   ├── components/  # Vue components (TypeScript)
-│   │   │   ├── Layout.vue           # Main layout with navigation
-│   │   │   ├── LoginPage.vue        # Login page
-│   │   │   ├── SuccessPage.vue       # Success page after login
-│   │   │   ├── EnginePage.vue        # Engine/Equipment Configuration (TypeScript)
-│   │   │   ├── RoleManagement.vue     # Role management (TypeScript)
-│   │   │   ├── AutoReplayPage.vue   # Auto replay configuration
-│   │   │   ├── SMLPage.vue           # SML editor (TypeScript)
-│   │   │   └── CommunicationPage.vue # Communication process display
-│   │   ├── api/         # API clients (TypeScript)
-│   │   │   ├── equipment.ts  # Equipment API (TypeScript)
-│   │   │   ├── sml.ts          # SML API (TypeScript)
-│   │   │   └── user.ts         # User API (TypeScript)
-│   │   ├── types/       # TypeScript type definitions
-│   │   ├── utils/       # Frontend utilities (TypeScript)
-│   │   ├── main.ts      # Application entry point (TypeScript)
-│   │   ├── env.d.ts     # TypeScript environment declarations
-│   │   └── App.vue
-│   ├── public/          # Static assets
-│   ├── index.html       # Main HTML entry
-│   ├── dist/            # Build output
-│   ├── vite.config.ts  # Vite configuration
-│   └── tsconfig.json    # TypeScript configuration
-└── docs/                # Documentation
+├── build.sh            # Build script
+├── run.sh              # Run script
+├── out/                # Build output directory
+│   ├── eap-simulator   # Backend executable
+│   └── frontend/
+│       └── dist/      # Frontend build output
+├── backend/            # Go Backend
+│   ├── main.go          # Application entry point
+│   ├── config/          # Configuration files
+│   ├── handlers/        # HTTP handlers
+│   ├── models/          # Data models and structs
+│   ├── database/        # Database operations
+│   ├── middleware/      # HTTP middleware (auth, CORS, etc.)
+│   ├── utils/           # Utility functions
+│   ├── repository/      # Data repository layer
+│   ├── service/         # Business logic layer
+│   ├── migrations/      # Database migrations
+│   ├── sml/             # SML-related logic
+│   ├── go.mod           # Go module configuration
+│   └── go.sum           # Go dependency lock file
+└── frontend/           # Vue.js + TypeScript application
+    ├── src/
+    │   ├── components/  # Vue components (TypeScript)
+    │   │   ├── Layout.vue           # Main layout with navigation
+    │   │   ├── LoginPage.vue        # Login page
+    │   │   ├── SuccessPage.vue      # Success page after login
+    │   │   ├── EnginePage.vue       # Engine/Equipment Configuration (TypeScript)
+    │   │   ├── RoleManagement.vue   # Role management (TypeScript)
+    │   │   ├── AutoReplayPage.vue   # Auto replay configuration
+    │   │   ├── SMLPage.vue          # SML editor (TypeScript)
+    │   │   └── CommunicationPage.vue # Communication process display
+    │   ├── api/         # API clients (TypeScript)
+    │   │   ├── equipment.ts  # Equipment API (TypeScript)
+    │   │   ├── sml.ts          # SML API (TypeScript)
+    │   │   └── user.ts         # User API (TypeScript)
+    │   ├── types/       # TypeScript type definitions
+    │   ├── utils/       # Frontend utilities (TypeScript)
+    │   ├── main.ts      # Application entry point (TypeScript)
+    │   ├── env.d.ts     # TypeScript environment declarations
+    │   └── App.vue
+    ├── public/          # Static assets
+    ├── index.html       # Main HTML entry
+    ├── dist/            # Build output
+    ├── package.json     # Node.js dependencies
+    ├── vite.config.ts   # Vite configuration
+    └── tsconfig.json    # TypeScript configuration
 ```
 
 ### Security Best Practices
@@ -188,9 +219,9 @@ eap_simulator/
 
 #### Static Files 404 Error
 If frontend assets return 404 errors:
-1. Check that frontend is built: `cd frontend && npm run build`
-2. Verify assets exist in `frontend/dist/assets/`
-3. Run `./test-static.sh` to verify configuration
+1. Check that frontend is built: `./build.sh`
+2. Verify assets exist in `out/frontend/dist/assets/`
+3. Run the application: `./run.sh` from project root
 4. Ensure static routes are defined before API routes in Go server
 
 #### Frontend Architecture Note
@@ -199,9 +230,9 @@ If frontend assets return 404 errors:
 - EquipmentManagement component has been removed to avoid duplication
 
 #### Database Issues
-- SQLite database file `eap.db` is created automatically on first run
+- SQLite database file `backend/database/eap.db` is created automatically on first run
 - Default admin user (admin/123456) is inserted automatically
-- Database schema is in `main.go` initDB() function
+- Database schema is in `backend/main.go` initDB() function
 
 #### CORS Configuration
 - Backend accepts requests from `http://localhost:3000` for development

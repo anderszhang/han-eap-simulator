@@ -3,10 +3,10 @@
     <el-card>
       <template #header>
         <div class="card-header">
-          <span>Engine - Equipment Configuration</span>
+          <span>Engine Configuration</span>
           <el-button type="primary" @click="handleAdd">
             <el-icon><Plus /></el-icon>
-            Add Equipment
+            Add Engine
           </el-button>
         </div>
       </template>
@@ -19,8 +19,8 @@
             <el-option label="Passive" value="passive" />
           </el-select>
         </el-form-item>
-        <el-form-item label="EQP Name">
-          <el-input v-model="searchForm.eqpName" placeholder="Enter EQP Name" clearable />
+        <el-form-item label="Engine Name">
+          <el-input v-model="searchForm.engineName" placeholder="Enter Engine Name" clearable />
         </el-form-item>
         <el-form-item label="IP">
           <el-input v-model="searchForm.ip" placeholder="Enter IP" clearable />
@@ -40,7 +40,7 @@
         </el-form-item>
       </el-form>
 
-      <!-- Equipment Table -->
+      <!-- Engine Table -->
       <el-table :data="tableData" border style="width: 100%" v-loading="loading">
         <el-table-column prop="mode" label="Comm Mode" width="100">
           <template #default="{ row }">
@@ -49,7 +49,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="eqpName" label="EQP Name" width="120" />
+        <el-table-column prop="engineName" label="Engine Name" width="120" />
         <el-table-column prop="ip" label="IP" width="120" />
         <el-table-column prop="port" label="Port" width="80" />
         <el-table-column prop="t3" label="T3" width="60" />
@@ -60,8 +60,27 @@
         <el-table-column prop="deviceId" label="Device ID" width="80" />
         <el-table-column prop="description" label="Description" />
         <el-table-column prop="createTime" label="Created" width="140" />
-        <el-table-column label="Operations" width="100" fixed="right">
+        <el-table-column label="Status" width="100">
           <template #default="{ row }">
+            <el-tag :type="getStatusTagType(row.status)">
+              {{ getStatusText(row.status) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="Operations" width="180" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              size="small"
+              :type="row.status === 'running' ? 'danger' : 'success'"
+              :disabled="row.status === 'starting'"
+              @click="handleStartStop(row)"
+              circle
+            >
+              <el-icon>
+                <VideoPlay v-if="row.status !== 'running'" />
+                <VideoPause v-else />
+              </el-icon>
+            </el-button>
             <el-button size="small" type="primary" @click="handleEdit(row)" circle>
               <el-icon><Edit /></el-icon>
             </el-button>
@@ -89,7 +108,7 @@
     <!-- Add/Edit Dialog -->
     <el-dialog
       v-model="dialogVisible"
-      :title="isEdit ? 'Edit Equipment' : 'Add Equipment'"
+      :title="isEdit ? 'Edit Engine' : 'Add Engine'"
       width="500px"
       @close="handleDialogClose"
     >
@@ -101,9 +120,9 @@
        >
          <el-row :gutter="20">
            <el-col :span="12">
-             <el-form-item label="EQP Name" prop="eqpName">
-               <el-input v-model="formData.eqpName" placeholder="Enter EQP Name" />
-             </el-form-item>
+              <el-form-item label="Engine Name" prop="engineName">
+                <el-input v-model="formData.engineName" placeholder="Enter Engine Name" />
+              </el-form-item>
            </el-col>
            <el-col :span="12">
               <el-form-item label="Comm Mode" prop="mode">
@@ -190,11 +209,12 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { equipmentApi } from '../api/equipment'
-
+import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause } from '@element-plus/icons-vue'
+import { engineApi } from '../api/engine'
+import { Engine } from '../types'
 
 
 // Reactive data
@@ -206,16 +226,16 @@ const formRef = ref()
 // Search form
 const searchForm = reactive({
   mode: '',
-  eqpName: '',
+  engineName: '',
   ip: '',
   deviceId: null
 })
 
 // Form data
 const formData = reactive({
-  id: null,
+  id: null as number | null,
   mode: 'active',
-  eqpName: '',
+  engineName: '',
   ip: '',
   port: 5000,
   t3: 45,
@@ -242,14 +262,14 @@ const formRules = {
   mode: [
     { required: true, message: 'Please select communication mode', trigger: 'change' }
   ],
-  eqpName: [
-    { required: true, message: 'Please enter equipment name', trigger: 'blur' },
+  engineName: [
+    { required: true, message: 'Please enter engine name', trigger: 'blur' },
     { min: 3, max: 20, message: 'Length should be 3 to 20 characters', trigger: 'blur' }
   ],
   ip: [
     { 
-      required: true, 
-      validator: (rule, value, callback) => {
+      required: true,
+      validator: (_rule: any, value: string, callback: any) => {
         if (formData.mode === 'active' && !value) {
           callback(new Error('Please enter IP address for Active mode'))
         } else if (value && !/^(\d{1,3}\.){3}\d{1,3}$/.test(value)) {
@@ -257,8 +277,8 @@ const formRules = {
         } else {
           callback()
         }
-      }, 
-      trigger: 'blur' 
+      },
+      trigger: 'blur'
     }
   ],
   port: [
@@ -290,27 +310,27 @@ const filterData = async () => {
   loading.value = true
   
   try {
-    const params = {
+    const params: any = {
       page: pagination.currentPage,
       pageSize: pagination.pageSize,
       mode: searchForm.mode || undefined,
-      eqpName: searchForm.eqpName || undefined,
+      engineName: searchForm.engineName || undefined,
       ip: searchForm.ip || undefined,
     }
-    
+
     if (searchForm.deviceId !== null && searchForm.deviceId !== undefined) {
       params.deviceId = searchForm.deviceId
     }
 
-    const response = await equipmentApi.getEquipments(params)
+    const response = await engineApi.getEngines(params)
     
     if (response.data) {
       tableData.value = response.data.data
       pagination.total = response.data.total
     }
   } catch (error) {
-    console.error('Failed to fetch equipment data:', error)
-    ElMessage.error('Failed to load equipment data')
+    console.error('Failed to fetch engine data:', error)
+    ElMessage.error('Failed to load engine data')
   } finally {
     loading.value = false
   }
@@ -324,7 +344,7 @@ const handleSearch = () => {
 
 const handleReset = () => {
   searchForm.mode = ''
-  searchForm.eqpName = ''
+  searchForm.engineName = ''
   searchForm.ip = ''
   searchForm.deviceId = null
   pagination.currentPage = 1
@@ -332,22 +352,22 @@ const handleReset = () => {
 }
 
 // Pagination handlers
-const handleSizeChange = (size) => {
+const handleSizeChange = (size: number) => {
   pagination.pageSize = size
   filterData()
 }
 
-const handleCurrentChange = (page) => {
+const handleCurrentChange = (page: number) => {
   pagination.currentPage = page
   filterData()
 }
 
-// Add equipment
+// Add engine
 const handleAdd = () => {
   isEdit.value = false
   formData.id = null
   formData.mode = 'active'
-  formData.eqpName = ''
+  formData.engineName = ''
   formData.ip = ''
   formData.port = 5000
   formData.t3 = 45
@@ -360,12 +380,12 @@ const handleAdd = () => {
   dialogVisible.value = true
 }
 
-// Edit equipment
-const handleEdit = (row) => {
+// Edit engine
+const handleEdit = (row: Engine) => {
   isEdit.value = true
   formData.id = row.id
   formData.mode = row.mode
-  formData.eqpName = row.eqpName
+  formData.engineName = row.engineName
   formData.ip = row.ip
   formData.port = row.port
   formData.t3 = row.t3
@@ -378,10 +398,10 @@ const handleEdit = (row) => {
   dialogVisible.value = true
 }
 
-// Delete equipment
-const handleDelete = (row) => {
+// Delete engine
+const handleDelete = (row: Engine) => {
   ElMessageBox.confirm(
-    `Are you sure to delete equipment "${row.eqpName}"?`,
+    `Are you sure to delete engine "${row.engineName}"?`,
     'Confirm Delete',
     {
       confirmButtonText: 'Delete',
@@ -390,16 +410,58 @@ const handleDelete = (row) => {
     }
   ).then(async () => {
     try {
-      await equipmentApi.deleteEquipment(row.id)
+      await engineApi.deleteEngine(row.id)
       ElMessage.success('Delete successful')
       filterData()
-    } catch (error) {
+    } catch (error: any) {
       console.error('Delete failed:', error)
       ElMessage.error('Delete failed: ' + (error.response?.data?.error || error.message))
     }
-  }).catch(() => {
-    ElMessage.info('Delete canceled')
-  })
+    }).catch(() => {
+      ElMessage.info('Delete canceled')
+    })
+}
+
+const handleStartStop = async (row: Engine) => {
+  try {
+    if (row.status === 'running') {
+      await engineApi.stopEngine(row.id)
+      ElMessage.success('Engine stopped')
+    } else {
+      await engineApi.startEngine(row.id)
+      ElMessage.success('Engine starting')
+    }
+    filterData()
+  } catch (error: any) {
+    console.error('Start/Stop failed:', error)
+    ElMessage.error('Operation failed: ' + (error.response?.data?.error || error.message))
+  }
+}
+
+const getStatusText = (status: string | undefined): string => {
+  switch (status) {
+    case 'starting':
+      return 'Starting'
+    case 'running':
+      return 'Running'
+    case 'error':
+      return 'Error'
+    default:
+      return 'Stopped'
+  }
+}
+
+const getStatusTagType = (status: string | undefined): string => {
+  switch (status) {
+    case 'starting':
+      return 'warning'
+    case 'running':
+      return 'success'
+    case 'error':
+      return 'danger'
+    default:
+      return 'info'
+  }
 }
 
 // Submit form
@@ -409,7 +471,7 @@ const handleSubmit = async () => {
     
     const requestData = {
       mode: formData.mode,
-      eqpName: formData.eqpName,
+      engineName: formData.engineName,
       ip: formData.mode === 'active' ? formData.ip : '',
       port: formData.port,
       t3: formData.t3,
@@ -422,16 +484,16 @@ const handleSubmit = async () => {
     }
     
     if (isEdit.value) {
-      await equipmentApi.updateEquipment(formData.id, requestData)
+      await engineApi.updateEngine(formData.id!, requestData)
       ElMessage.success('Update successful')
     } else {
-      await equipmentApi.createEquipment(requestData)
+      await engineApi.createEngine(requestData)
       ElMessage.success('Add successful')
     }
     
     dialogVisible.value = false
     filterData()
-  } catch (error) {
+  } catch (error: any) {
     console.error('Submit failed:', error)
     if (error.response?.data?.error) {
       ElMessage.error('Operation failed: ' + error.response.data.error)

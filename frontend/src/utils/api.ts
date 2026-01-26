@@ -1,7 +1,7 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig, AxiosHeaders } from 'axios'
 
 const api: AxiosInstance = axios.create({
-  baseURL: '',
+  baseURL: 'http://localhost:8080/api',
   timeout: 10000
 })
 
@@ -9,12 +9,10 @@ api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     const configUrl = config.url as string | undefined
     if (configUrl && !configUrl.includes('/api/login')) {
-      const userData = localStorage.getItem('user')
-      if (userData) {
-        const user = JSON.parse(userData)
-        const authCredentials = btoa(`${user.username}:123456`)
+      const token = localStorage.getItem('token')
+      if (token) {
         const headers = new AxiosHeaders()
-        headers.set('Authorization', `Basic ${authCredentials}`)
+        headers.set('Authorization', `Bearer ${token}`)
         if (config.headers) {
           Object.entries(config.headers).forEach(([key, value]) => {
             headers.set(key, value as string)

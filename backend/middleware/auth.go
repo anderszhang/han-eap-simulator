@@ -1,15 +1,17 @@
 package middleware
 
 import (
-	"database/sql"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"eap-simulator/utils"
 )
 
-func AuthMiddleware(db *sql.DB) gin.HandlerFunc {
+func AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
 		if path == "/api/login" || path == "/" || path == "/favicon.ico" || path == "/assets/" {
@@ -22,26 +24,26 @@ func AuthMiddleware(db *sql.DB) gin.HandlerFunc {
 			return
 		}
 
-		username, password, hasAuth := c.Request.BasicAuth()
-		if !hasAuth {
-			c.Header("WWW-Authenticate", `Basic realm="Restricted"`)
-			c.AbortWithStatus(http.StatusUnauthorized)
+		authHeader := c.GetHeader("Authorization")
+		if authHeader == "" {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Authorization header required"})
 			return
 		}
 
-		var userID, roleID int
-		err := db.QueryRow(
-			"SELECT id, role_id FROM users WHERE username = ? AND password = ?",
-			username, password,
-		).Scan(&userID, &roleID)
+		tokenString := strings.TrimPrefix(authHeader, "Bearer ")
+		if tokenString == authHeader {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Bearer token required"})
+			return
+		}
 
+		claims, err := utils.ParseToken(tokenString)
 		if err != nil {
-			c.AbortWithStatus(http.StatusUnauthorized)
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired token"})
 			return
 		}
 
-		c.Set("userID", userID)
-		c.Set("roleID", roleID)
+		c.Set("userID", claims.UserID)
+		c.Set("roleID", claims.RoleID)
 		c.Next()
 	}
 }

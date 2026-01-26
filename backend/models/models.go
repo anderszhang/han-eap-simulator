@@ -8,10 +8,10 @@ type User struct {
 	RoleName string `json:"roleName"`
 }
 
-type Equipment struct {
+type Engine struct {
 	ID          int    `json:"id"`
 	Mode        string `json:"mode"`
-	EqpName     string `json:"eqpName"`
+	EngineName  string `json:"engineName"`
 	IP          string `json:"ip"`
 	Port        int    `json:"port"`
 	T3          int    `json:"t3"`
@@ -26,9 +26,9 @@ type Equipment struct {
 	CreateTime  string `json:"createTime"`
 }
 
-type EquipmentRequest struct {
+type EngineRequest struct {
 	Mode        string `json:"mode" binding:"required"`
-	EqpName     string `json:"eqpName" binding:"required"`
+	EngineName  string `json:"engineName" binding:"required"`
 	IP          string `json:"ip"`
 	Port        int    `json:"port" binding:"required,min=1,max=65535"`
 	T3          int    `json:"t3" binding:"min=0,max=9999"`
@@ -40,21 +40,21 @@ type EquipmentRequest struct {
 	Description string `json:"description"`
 }
 
-type EquipmentQuery struct {
-	Page     int    `form:"page"`
-	PageSize int    `form:"pageSize"`
-	Mode     string `form:"mode"`
-	EqpName  string `form:"eqpName"`
-	IP       string `form:"ip"`
-	DeviceID *int   `form:"deviceId"`
+type EngineQuery struct {
+	Page       int    `form:"page"`
+	PageSize   int    `form:"pageSize"`
+	Mode       string `form:"mode"`
+	EngineName string `form:"engineName"`
+	IP         string `form:"ip"`
+	DeviceID   *int   `form:"deviceId"`
 }
 
-type EquipmentListResponse struct {
-	Data       []Equipment `json:"data"`
-	Total      int         `json:"total"`
-	Page       int         `json:"page"`
-	PageSize   int         `json:"pageSize"`
-	TotalPages int         `json:"totalPages"`
+type EngineListResponse struct {
+	Data       []Engine `json:"data"`
+	Total      int      `json:"total"`
+	Page       int      `json:"page"`
+	PageSize   int      `json:"pageSize"`
+	TotalPages int      `json:"totalPages"`
 }
 
 type Role struct {

@@ -5,6 +5,7 @@ frontend/node_modules/
 # 构建输出
 dist/
 frontend/dist/
+out/
 
 # 数据库文件
 *.db

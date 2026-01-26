@@ -6,22 +6,23 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"eap-simulator/models"
+	"eap-simulator/secs"
 	"eap-simulator/service"
 	"eap-simulator/utils"
 )
 
-type EquipmentHandler struct {
-	equipmentService *service.EquipmentService
+type EngineHandler struct {
+	engineService *service.EngineService
 }
 
-func NewEquipmentHandler(equipmentService *service.EquipmentService) *EquipmentHandler {
-	return &EquipmentHandler{
-		equipmentService: equipmentService,
+func NewEngineHandler(engineService *service.EngineService) *EngineHandler {
+	return &EngineHandler{
+		engineService: engineService,
 	}
 }
 
-func (h *EquipmentHandler) GetAll(c *gin.Context) {
-	var query models.EquipmentQuery
+func (h *EngineHandler) GetAll(c *gin.Context) {
+	var query models.EngineQuery
 	if err := c.ShouldBindQuery(&query); err != nil {
 		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
 		return
@@ -42,7 +43,7 @@ func (h *EquipmentHandler) GetAll(c *gin.Context) {
 		query.PageSize = 10
 	}
 
-	equipments, total, err := h.equipmentService.GetAll(userID, query)
+	engines, total, err := h.engineService.GetAll(userID, query)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "Database error")
 		return
@@ -50,8 +51,8 @@ func (h *EquipmentHandler) GetAll(c *gin.Context) {
 
 	totalPages := (total + query.PageSize - 1) / query.PageSize
 
-	response := models.EquipmentListResponse{
-		Data:       equipments,
+	response := models.EngineListResponse{
+		Data:       engines,
 		Total:      total,
 		Page:       query.Page,
 		PageSize:   query.PageSize,
@@ -61,7 +62,7 @@ func (h *EquipmentHandler) GetAll(c *gin.Context) {
 	utils.SuccessResponse(c, http.StatusOK, response)
 }
 
-func (h *EquipmentHandler) GetByID(c *gin.Context) {
+func (h *EngineHandler) GetByID(c *gin.Context) {
 	roleID, exists := c.Get("roleID")
 	if !exists {
 		utils.ErrorResponse(c, http.StatusUnauthorized, "User role not found")
@@ -70,17 +71,17 @@ func (h *EquipmentHandler) GetByID(c *gin.Context) {
 
 	userID := roleID.(int)
 
-	equipment, err := h.equipmentService.GetByID(utils.ParseInt(c.Param("id")), userID)
+	engine, err := h.engineService.GetByID(utils.ParseInt(c.Param("id")), userID)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, err.Error())
 		return
 	}
 
-	utils.SuccessResponse(c, http.StatusOK, equipment)
+	utils.SuccessResponse(c, http.StatusOK, engine)
 }
 
-func (h *EquipmentHandler) Create(c *gin.Context) {
-	var req models.EquipmentRequest
+func (h *EngineHandler) Create(c *gin.Context) {
+	var req models.EngineRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
 		return
@@ -92,7 +93,7 @@ func (h *EquipmentHandler) Create(c *gin.Context) {
 		return
 	}
 
-	id, err := h.equipmentService.Create(&req, userID.(int))
+	id, err := h.engineService.Create(&req, userID.(int))
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
@@ -101,8 +102,8 @@ func (h *EquipmentHandler) Create(c *gin.Context) {
 	utils.SuccessResponse(c, http.StatusCreated, gin.H{"id": id})
 }
 
-func (h *EquipmentHandler) Update(c *gin.Context) {
-	var req models.EquipmentRequest
+func (h *EngineHandler) Update(c *gin.Context) {
+	var req models.EngineRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
 		return
@@ -116,7 +117,7 @@ func (h *EquipmentHandler) Update(c *gin.Context) {
 
 	userID := roleID.(int)
 
-	err := h.equipmentService.Update(utils.ParseInt(c.Param("id")), &req, userID)
+	err := h.engineService.Update(utils.ParseInt(c.Param("id")), &req, userID)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
@@ -125,7 +126,7 @@ func (h *EquipmentHandler) Update(c *gin.Context) {
 	utils.SuccessResponse(c, http.StatusOK, nil)
 }
 
-func (h *EquipmentHandler) Delete(c *gin.Context) {
+func (h *EngineHandler) Delete(c *gin.Context) {
 	roleID, exists := c.Get("roleID")
 	if !exists {
 		utils.ErrorResponse(c, http.StatusUnauthorized, "User role not found")
@@ -134,11 +135,51 @@ func (h *EquipmentHandler) Delete(c *gin.Context) {
 
 	userID := roleID.(int)
 
-	err := h.equipmentService.Delete(utils.ParseInt(c.Param("id")), userID)
+	err := h.engineService.Delete(utils.ParseInt(c.Param("id")), userID)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 
 	utils.SuccessResponse(c, http.StatusOK, nil)
+}
+
+func (h *EngineHandler) Start(c *gin.Context) {
+	roleID, exists := c.Get("roleID")
+	if !exists {
+		utils.ErrorResponse(c, http.StatusUnauthorized, "User role not found")
+		return
+	}
+
+	engine, err := h.engineService.GetByID(utils.ParseInt(c.Param("id")), roleID.(int))
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusNotFound, err.Error())
+		return
+	}
+
+	secsMgr := secs.GetManager()
+	if err := secsMgr.StartEngine(engine); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	utils.SuccessResponse(c, http.StatusOK, gin.H{"status": "starting"})
+}
+
+func (h *EngineHandler) Stop(c *gin.Context) {
+	_, exists := c.Get("roleID")
+	if !exists {
+		utils.ErrorResponse(c, http.StatusUnauthorized, "User role not found")
+		return
+	}
+
+	engineID := utils.ParseInt(c.Param("id"))
+
+	secsMgr := secs.GetManager()
+	if err := secsMgr.StopEngine(engineID); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	utils.SuccessResponse(c, http.StatusOK, gin.H{"status": "stopped"})
 }

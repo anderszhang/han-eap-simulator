@@ -73,13 +73,13 @@ const user = ref({ username: '', roleId: 1, roleName: 'admin' })
 
  const getPageTitle = () => {
    const path = route.path
-   const titles: Record<string, string> = {
-     '/roles': 'Role Management - User and Role Administration',
-     '/engine': 'Engine - Equipment Configuration',
-     '/autoreplay': 'AutoReplay - Auto Response Configuration',
-     '/sml': 'SML - SECS Message Editor',
-     '/communication': 'Communication - Communication Process Display'
-   }
+    const titles: Record<string, string> = {
+      '/roles': 'Role Management - User and Role Administration',
+      '/engine': 'Engine Configuration',
+      '/autoreplay': 'AutoReplay - Auto Response Configuration',
+      '/sml': 'SML - SECS Message Editor',
+      '/communication': 'Communication - Communication Process Display'
+    }
    return titles[path] || 'EAP Simulator'
  }
 

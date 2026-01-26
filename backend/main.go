@@ -42,13 +42,13 @@ func main() {
 		MaxAge:           12 * 60 * 60,
 	}))
 
-	r.Use(middleware.AuthMiddleware(db))
+	r.Use(middleware.AuthMiddleware())
 
 	userService := service.NewUserService(db)
 	userHandler := handlers.NewUserHandler(userService)
 
-	equipmentService := service.NewEquipmentService(db)
-	equipmentHandler := handlers.NewEquipmentHandler(equipmentService)
+	engineService := service.NewEngineService(db)
+	engineHandler := handlers.NewEngineHandler(engineService)
 
 	smlService := service.NewSMLService(db)
 	smlHandler := handlers.NewSMLHandler(smlService)
@@ -64,11 +64,13 @@ func main() {
 		api.GET("/roles/:roleId/users", roleHandler.GetUsersByRoleID)
 		api.GET("/users", roleHandler.GetAllUsers)
 
-		api.GET("/equipment", equipmentHandler.GetAll)
-		api.GET("/equipment/:id", equipmentHandler.GetByID)
-		api.POST("/equipment", equipmentHandler.Create)
-		api.PUT("/equipment/:id", equipmentHandler.Update)
-		api.DELETE("/equipment/:id", equipmentHandler.Delete)
+		api.GET("/engine", engineHandler.GetAll)
+		api.GET("/engine/:id", engineHandler.GetByID)
+		api.POST("/engine", engineHandler.Create)
+		api.PUT("/engine/:id", engineHandler.Update)
+		api.DELETE("/engine/:id", engineHandler.Delete)
+		api.POST("/engine/:id/start", engineHandler.Start)
+		api.POST("/engine/:id/stop", engineHandler.Stop)
 
 		api.GET("/sml/tree", smlHandler.GetTree)
 		api.POST("/sml", smlHandler.Create)
@@ -81,8 +83,8 @@ func main() {
 	r.Use(middleware.Logger())
 	r.Use(middleware.ErrorHandler())
 
-	r.Static("/assets", "./frontend/dist/assets")
-	r.StaticFile("/", "./frontend/dist/index.html")
+	r.Static("/assets", "/home/anders/playground/eap_simulator/out/frontend/dist/assets")
+	r.StaticFile("/", "/home/anders/playground/eap_simulator/out/frontend/dist/index.html")
 	r.NoRoute(func(c *gin.Context) {
 		c.File("./frontend/dist/index.html")
 	})
@@ -130,10 +132,10 @@ func runMigrations(db *sql.DB) error {
 			"role_id" INTEGER NOT NULL DEFAULT 1,
 			FOREIGN KEY (role_id) REFERENCES roles (id)
 		);`,
-		`CREATE TABLE IF NOT EXISTS equipment (
+		`CREATE TABLE IF NOT EXISTS engine (
 			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
 			"mode" TEXT NOT NULL CHECK(mode IN ('active', 'passive')),
-			"eqp_name" TEXT NOT NULL,
+			"engine_name" TEXT NOT NULL,
 			"ip" TEXT,
 			"port" INTEGER NOT NULL CHECK(port > 0 AND port <= 65535),
 			"t3" INTEGER NOT NULL DEFAULT 45 CHECK(t3 >= 0 AND t3 <= 9999),
@@ -169,7 +171,7 @@ func runMigrations(db *sql.DB) error {
 
 	seedData := [][]interface{}{
 		{1, "admin", "Administrator role with full access"},
-		{2, "operator", "Operator role for equipment management"},
+		{2, "operator", "Operator role for engine management"},
 		{3, "viewer", "Viewer role with read-only access"},
 		{"admin", "123456", 1},
 		{"operator1", "123456", 2},

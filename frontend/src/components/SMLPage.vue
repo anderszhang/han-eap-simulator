@@ -321,7 +321,7 @@ const initEditor = async () => {
 
   editor = monaco.editor.create(editorContainer.value!, {
     value: formData.content,
-    theme: 'vs-dark',
+    theme: 'vs',
     language: 'xml',
     automaticLayout: true,
     fontSize: 14,
@@ -497,10 +497,10 @@ watch(() => formData.content, () => {
 
 .editor-header {
   padding: 8px 12px;
-  background-color: #1e1e1e;
-  color: #ffffff;
+  background-color: #f5f7fa;
+  color: #303133;
   font-size: 12px;
   font-weight: bold;
-  border-bottom: 1px solid #3e3e42;
+  border-bottom: 1px solid #dcdfe6;
 }
 </style>

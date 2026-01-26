@@ -36,10 +36,17 @@ func (h *UserHandler) Login(c *gin.Context) {
 		return
 	}
 
+	token, err := utils.GenerateToken(user.ID, user.RoleID, user.Username)
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "Failed to generate token")
+		return
+	}
+
 	utils.SuccessResponse(c, http.StatusOK, gin.H{
 		"id":       user.ID,
 		"username": user.Username,
 		"roleId":   user.RoleID,
 		"roleName": user.RoleName,
+		"token":    token,
 	})
 }

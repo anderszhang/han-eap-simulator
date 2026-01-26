@@ -17,11 +17,11 @@ export interface LoginResponse {
   user: User
 }
 
-// Equipment related types
-export interface Equipment {
+// Engine related types
+export interface Engine {
   id: number
   mode: 'active' | 'passive'
-  eqpName: string
+  engineName: string
   ip: string
   port: number
   t3: number
@@ -34,12 +34,13 @@ export interface Equipment {
   userId: number
   username: string
   createTime: string
+  status: 'stopped' | 'starting' | 'running' | 'error'
 }
 
-export interface EquipmentRequest {
+export interface EngineRequest {
   id?: number
   mode: 'active' | 'passive'
-  eqpName: string
+  engineName: string
   ip: string
   port: number
   t3: number
@@ -51,17 +52,17 @@ export interface EquipmentRequest {
   description: string
 }
 
-export interface EquipmentQuery {
+export interface EngineQuery {
   page?: number
   pageSize?: number
   mode?: string
-  eqpName?: string
+  engineName?: string
   ip?: string
   deviceId?: number | null
 }
 
-export interface EquipmentListResponse {
-  data: Equipment[]
+export interface EngineListResponse {
+  data: Engine[]
   total: number
   page: number
   pageSize: number
