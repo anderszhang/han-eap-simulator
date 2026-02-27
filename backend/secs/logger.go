@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -91,8 +92,26 @@ func (l *CommLogger) Log(direction, content string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
+	// 使用 ISO 格式时间戳（空格分隔）
 	timestamp := time.Now().Format("2006-01-02 15:04:05.000")
-	logLine := fmt.Sprintf("%s %-8s %s\n", timestamp, direction, content)
+
+	// 方向描述
+	var dirLabel string
+	if direction == "send" {
+		dirLabel = "Send HSMS-SS-Message"
+	} else {
+		dirLabel = "Receive HSMS-SS-Message"
+	}
+
+	// 判断是否为单行格式（控制消息）
+	var logLine string
+	if strings.Contains(content, "\n") {
+		// 多行格式（数据消息）
+		logLine = fmt.Sprintf("%s   %s\n%s\n", timestamp, dirLabel, content)
+	} else {
+		// 单行格式（控制消息），使用多个空格分隔
+		logLine = fmt.Sprintf("%s   %s   %s\n", timestamp, dirLabel, content)
+	}
 
 	_, err := l.file.WriteString(logLine)
 	return err

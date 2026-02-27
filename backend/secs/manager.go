@@ -31,6 +31,8 @@ type EngineConnection struct {
 	Status     EngineStatus
 	Error      error
 	Logger     *CommLogger
+	ctx        context.Context
+	cancel     context.CancelFunc
 }
 
 type Manager struct {
@@ -67,34 +69,29 @@ func (m *Manager) StartEngine(engine *models.Engine) error {
 	conn = &EngineConnection{
 		ID:     engine.ID,
 		Engine: engine,
-		Status: StatusStarting,
+		Status: StatusStopped,
 		Logger: logger,
 	}
 	m.connections[engine.ID] = conn
 
-	go m.startEngineAsync(conn)
-
-	return nil
+	// 同步启动
+	return m.startEngineSync(conn)
 }
 
-func (m *Manager) startEngineAsync(conn *EngineConnection) {
-	defer func() {
-		m.mu.Lock()
-		if conn.Error != nil {
-			conn.Status = StatusError
-		} else if conn.Status == StatusStarting {
-			conn.Status = StatusStopped
-		}
-		m.mu.Unlock()
-	}()
-
+func (m *Manager) startEngineSync(conn *EngineConnection) error {
 	eng := conn.Engine
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
 	var opts []hsmsss.ConnOption
 
 	opts = append(opts, hsmsss.WithT3Timeout(time.Duration(eng.T3)*time.Second))
+
+	// 启用流量追踪以记录所有通信报文（包括 linktest）
+	opts = append(opts, hsmsss.WithTraceTraffic(true))
+
+	// 使用自定义 logger 捕获 trace 日志
+	traceLogger := NewTraceLogger(eng.ID)
+	opts = append(opts, hsmsss.WithLogger(traceLogger))
 
 	if eng.Mode == "active" {
 		opts = append(opts,
@@ -115,19 +112,22 @@ func (m *Manager) startEngineAsync(conn *EngineConnection) {
 	connCfg, err := hsmsss.NewConnectionConfig(eng.IP, eng.Port, opts...)
 	if err != nil {
 		log.Printf("Failed to create HSMS connection config for engine %d: %v", eng.ID, err)
+		conn.Status = StatusError
 		conn.Error = err
 		m.logAndBroadcast(conn.ID, "send", fmt.Sprintf("Connection config error: %v", err))
-		return
+		broadcast.BroadcastStatus(eng.ID, string(StatusError))
+		return err
 	}
 
 	hsmsConn, err := hsmsss.NewConnection(ctx, connCfg)
 	if err != nil {
 		log.Printf("Failed to create HSMS connection for engine %d: %v", eng.ID, err)
+		conn.Status = StatusError
 		conn.Error = err
 		m.logAndBroadcast(conn.ID, "send", fmt.Sprintf("Connection create error: %v", err))
-		return
+		broadcast.BroadcastStatus(eng.ID, string(StatusError))
+		return err
 	}
-	defer hsmsConn.Close()
 
 	session := hsmsConn.AddSession(uint16(eng.DeviceID))
 	session.AddDataMessageHandler(m.handleMessage)
@@ -135,16 +135,20 @@ func (m *Manager) startEngineAsync(conn *EngineConnection) {
 	err = hsmsConn.Open(true)
 	if err != nil {
 		log.Printf("Failed to open HSMS connection for engine %d: %v", eng.ID, err)
+		conn.Status = StatusError
 		conn.Error = err
 		m.logAndBroadcast(conn.ID, "send", fmt.Sprintf("Connection open error: %v", err))
-		return
+		broadcast.BroadcastStatus(eng.ID, string(StatusError))
+		hsmsConn.Close()
+		return err
 	}
 
-	m.mu.Lock()
+	// 保存连接信息
 	conn.Connection = hsmsConn
 	conn.Session = session
 	conn.Status = StatusRunning
-	m.mu.Unlock()
+	conn.ctx = ctx
+	conn.cancel = cancel
 
 	log.Printf("Engine %d (%s) started successfully on port %d", eng.ID, eng.EngineName, eng.Port)
 	m.logAndBroadcast(eng.ID, "send", fmt.Sprintf("Engine %s connected to %s:%d", eng.EngineName, eng.IP, eng.Port))
@@ -152,7 +156,15 @@ func (m *Manager) startEngineAsync(conn *EngineConnection) {
 	// 广播状态变更
 	broadcast.BroadcastStatus(eng.ID, string(StatusRunning))
 
-	<-ctx.Done()
+	// 启动后台协程保持连接
+	go m.keepConnection(conn)
+
+	return nil
+}
+
+// keepConnection 保持连接运行
+func (m *Manager) keepConnection(conn *EngineConnection) {
+	<-conn.ctx.Done()
 }
 
 // handleMessage 处理接收到的消息

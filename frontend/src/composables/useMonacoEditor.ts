@@ -106,8 +106,8 @@ export function useMonacoEditor() {
   const addLogMessage = (message: string) => {
     if (!logEditor.value) return
 
-    const timestamp = new Date().toISOString()
-    const formattedMessage = `[${timestamp}] ${message}\n`
+    // 消息已经包含时间戳，直接添加换行符
+    const formattedMessage = message + '\n'
     
     // 添加到队列
     messageQueue.push(formattedMessage)

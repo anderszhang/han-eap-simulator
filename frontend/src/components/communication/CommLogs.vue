@@ -9,7 +9,7 @@
       </span>
     </div>
     <div class="log-container">
-      <textarea 
+      <textarea
         ref="logArea"
         class="log-textarea"
         readonly
@@ -38,10 +38,7 @@ const logArea = ref<HTMLTextAreaElement | null>(null)
 const maxLogLines = 2000
 
 const addLogMessage = (message: string) => {
-  const timestamp = new Date().toISOString()
-  const newLine = `[${timestamp}] ${message}\n`
-  
-  logContent.value += newLine
+  logContent.value += message + '\n'
   
   // 限制行数
   const lines = logContent.value.split('\n')

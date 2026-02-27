@@ -53,20 +53,20 @@ export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
         try {
           const data: WSMessage = JSON.parse(event.data)
           if (data.type === 'log') {
-            // 格式化日志消息显示
-            const formattedMessage = `[${data.direction.toUpperCase()}] ${data.content}`
+            // 格式化日志消息显示，包含时间戳
+            const dirLabel = data.direction === 'send' ? 'Send' : 'Receive'
+            const formattedMessage = `${data.timestamp}   ${dirLabel}   ${data.content}`
             callbacks?.onMessage?.(engine.id, formattedMessage)
           } else if (data.type === 'status') {
             // 状态变更
             callbacks?.onStatus?.(engine.id, data.content)
-            callbacks?.onMessage?.(engine.id, `[STATUS] ${data.content}`)
+            callbacks?.onMessage?.(engine.id, `${data.timestamp}   STATUS   ${data.content}`)
           }
         } catch {
           // 如果不是JSON，直接显示原始消息
           callbacks?.onMessage?.(engine.id, event.data)
         }
       }
-
       ws.onclose = () => {
         activeLogEngineId.value = null
         websocket.value = null
