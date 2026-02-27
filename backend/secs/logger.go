@@ -1,0 +1,140 @@
+package secs
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+// CommLogger 通信日志记录器
+type CommLogger struct {
+	engineName  string
+	logDir      string
+	file        *os.File
+	currentDate string
+	mu          sync.Mutex
+}
+
+// LogEntry 日志条目
+type LogEntry struct {
+	Timestamp string `json:"timestamp"`
+	Direction string `json:"direction"` // "send" or "receive"
+	Content   string `json:"content"`
+}
+
+// globalLoggers 全局日志记录器管理
+var globalLoggers = struct {
+	sync.RWMutex
+	loggers map[int]*CommLogger
+}{loggers: make(map[int]*CommLogger)}
+
+// NewCommLogger 创建通信日志记录器
+func NewCommLogger(engineID int, engineName string) *CommLogger {
+	logger := &CommLogger{
+		engineName: engineName,
+		logDir:     "logs",
+	}
+
+	globalLoggers.Lock()
+	globalLoggers.loggers[engineID] = logger
+	globalLoggers.Unlock()
+
+	return logger
+}
+
+// getLogFilePath 获取日志文件路径
+func (l *CommLogger) getLogFilePath() string {
+	date := time.Now().Format("20060102")
+	filename := fmt.Sprintf("%s_%s.log", l.engineName, date)
+	return filepath.Join(l.logDir, filename)
+}
+
+// openFile 打开日志文件
+func (l *CommLogger) openFile() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	currentDate := time.Now().Format("20060102")
+
+	// 如果日期变化或文件未打开，需要重新打开文件
+	if l.currentDate != currentDate || l.file == nil {
+		if l.file != nil {
+			l.file.Close()
+		}
+
+		// 确保日志目录存在
+		if err := os.MkdirAll(l.logDir, 0755); err != nil {
+			return fmt.Errorf("failed to create log directory: %w", err)
+		}
+
+		logPath := l.getLogFilePath()
+		file, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		if err != nil {
+			return fmt.Errorf("failed to open log file: %w", err)
+		}
+
+		l.file = file
+		l.currentDate = currentDate
+	}
+
+	return nil
+}
+
+// Log 记录日志
+func (l *CommLogger) Log(direction, content string) error {
+	if err := l.openFile(); err != nil {
+		return err
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	timestamp := time.Now().Format("2006-01-02 15:04:05.000")
+	logLine := fmt.Sprintf("%s %-8s %s\n", timestamp, direction, content)
+
+	_, err := l.file.WriteString(logLine)
+	return err
+}
+
+// LogSend 记录发送日志
+func (l *CommLogger) LogSend(content string) error {
+	return l.Log("send", content)
+}
+
+// LogReceive 记录接收日志
+func (l *CommLogger) LogReceive(content string) error {
+	return l.Log("receive", content)
+}
+
+// Close 关闭日志文件
+func (l *CommLogger) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if l.file != nil {
+		err := l.file.Close()
+		l.file = nil
+		return err
+	}
+	return nil
+}
+
+// GetLogger 获取指定引擎的日志记录器
+func GetLogger(engineID int) *CommLogger {
+	globalLoggers.RLock()
+	defer globalLoggers.RUnlock()
+	return globalLoggers.loggers[engineID]
+}
+
+// RemoveLogger 移除指定引擎的日志记录器
+func RemoveLogger(engineID int) {
+	globalLoggers.Lock()
+	defer globalLoggers.Unlock()
+
+	if logger, exists := globalLoggers.loggers[engineID]; exists {
+		logger.Close()
+		delete(globalLoggers.loggers, engineID)
+	}
+}
