@@ -1,13 +1,6 @@
 <template>
   <div class="role-management">
-    <h2>Role Management</h2>
-    
     <el-card class="mb-4">
-      <template #header>
-        <div class="card-header">
-          <span>Roles</span>
-        </div>
-      </template>
       
       <el-table :data="roles" style="width: 100%">
         <el-table-column prop="id" label="ID" width="80" />
@@ -23,11 +16,6 @@
     </el-card>
 
     <el-card>
-      <template #header>
-        <div class="card-header">
-          <span>Users by Role</span>
-        </div>
-      </template>
       
       <el-table :data="users" style="width: 100%">
         <el-table-column prop="id" label="ID" width="80" />

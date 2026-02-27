@@ -1,15 +1,13 @@
 <template>
   <div class="engine-page">
     <el-card>
-      <template #header>
-        <div class="card-header">
-          <span>Engine Configuration</span>
-          <el-button type="primary" @click="handleAdd">
-            <el-icon><Plus /></el-icon>
-            Add Engine
-          </el-button>
-        </div>
-      </template>
+      <div class="card-header-actions">
+        <el-button type="primary" @click="handleAdd">
+          <el-icon><Plus /></el-icon>
+          Add Engine
+        </el-button>
+      </div>
+
 
       <!-- Search Form -->
       <el-form :model="searchForm" inline class="search-form">
@@ -528,10 +526,10 @@ onMounted(() => {
   padding: 20px;
 }
 
-.card-header {
+.card-header-actions {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 16px;
 }
 
 .search-form {

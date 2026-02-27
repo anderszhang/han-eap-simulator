@@ -1,11 +1,6 @@
 <template>
   <div class="sml-page">
     <el-card>
-      <template #header>
-        <div class="card-header">
-          <span>SML - SECS Message Editor</span>
-        </div>
-      </template>
 
       <div class="sml-layout">
         <div class="left-panel">
