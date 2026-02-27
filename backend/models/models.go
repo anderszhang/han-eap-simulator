@@ -24,6 +24,7 @@ type Engine struct {
 	UserID      int    `json:"userId"`
 	Username    string `json:"username"`
 	CreateTime  string `json:"createTime"`
+	Status      string `json:"status"` // running, stopped, starting, error
 }
 
 type EngineRequest struct {

@@ -10,6 +10,7 @@ import (
 	"github.com/arloliu/go-secs/hsms"
 	"github.com/arloliu/go-secs/hsmsss"
 
+	"eap-simulator/broadcast"
 	"eap-simulator/models"
 )
 
@@ -29,6 +30,7 @@ type EngineConnection struct {
 	Session    hsms.Session
 	Status     EngineStatus
 	Error      error
+	Logger     *CommLogger
 }
 
 type Manager struct {
@@ -59,10 +61,14 @@ func (m *Manager) StartEngine(engine *models.Engine) error {
 		}
 	}
 
+	// 创建日志记录器
+	logger := NewCommLogger(engine.ID, engine.EngineName)
+
 	conn = &EngineConnection{
 		ID:     engine.ID,
 		Engine: engine,
 		Status: StatusStarting,
+		Logger: logger,
 	}
 	m.connections[engine.ID] = conn
 
@@ -110,6 +116,7 @@ func (m *Manager) startEngineAsync(conn *EngineConnection) {
 	if err != nil {
 		log.Printf("Failed to create HSMS connection config for engine %d: %v", eng.ID, err)
 		conn.Error = err
+		m.logAndBroadcast(conn.ID, "send", fmt.Sprintf("Connection config error: %v", err))
 		return
 	}
 
@@ -117,6 +124,7 @@ func (m *Manager) startEngineAsync(conn *EngineConnection) {
 	if err != nil {
 		log.Printf("Failed to create HSMS connection for engine %d: %v", eng.ID, err)
 		conn.Error = err
+		m.logAndBroadcast(conn.ID, "send", fmt.Sprintf("Connection create error: %v", err))
 		return
 	}
 	defer hsmsConn.Close()
@@ -128,6 +136,7 @@ func (m *Manager) startEngineAsync(conn *EngineConnection) {
 	if err != nil {
 		log.Printf("Failed to open HSMS connection for engine %d: %v", eng.ID, err)
 		conn.Error = err
+		m.logAndBroadcast(conn.ID, "send", fmt.Sprintf("Connection open error: %v", err))
 		return
 	}
 
@@ -138,13 +147,36 @@ func (m *Manager) startEngineAsync(conn *EngineConnection) {
 	m.mu.Unlock()
 
 	log.Printf("Engine %d (%s) started successfully on port %d", eng.ID, eng.EngineName, eng.Port)
+	m.logAndBroadcast(eng.ID, "send", fmt.Sprintf("Engine %s connected to %s:%d", eng.EngineName, eng.IP, eng.Port))
+
+	// 广播状态变更
+	broadcast.BroadcastStatus(eng.ID, string(StatusRunning))
 
 	<-ctx.Done()
 }
 
+// handleMessage 处理接收到的消息
 func (m *Manager) handleMessage(msg *hsms.DataMessage, session hsms.Session) {
 	engineID := m.getCurrentEngineID(session)
-	log.Printf("Engine %d received SECS message: S%dF%d", engineID, msg.StreamCode(), msg.FunctionCode())
+	content := msg.ToSML()
+
+	log.Printf("Engine %d received SECS message:\n%s", engineID, content)
+	m.logAndBroadcast(engineID, "receive", content)
+}
+
+// logAndBroadcast 记录日志并广播到WebSocket
+func (m *Manager) logAndBroadcast(engineID int, direction string, content string) {
+	// 记录到文件
+	if logger := GetLogger(engineID); logger != nil {
+		if direction == "send" {
+			logger.LogSend(content)
+		} else {
+			logger.LogReceive(content)
+		}
+	}
+
+	// 广播到WebSocket
+	broadcast.BroadcastLog(engineID, direction, content)
 }
 
 func (m *Manager) getCurrentEngineID(session hsms.Session) int {
@@ -168,12 +200,24 @@ func (m *Manager) StopEngine(engineID int) error {
 		return fmt.Errorf("engine %d is not running", engineID)
 	}
 
+	// 记录停止日志
+	m.logAndBroadcast(engineID, "send", fmt.Sprintf("Engine %s disconnected", conn.Engine.EngineName))
+
 	if conn.Connection != nil {
 		conn.Connection.Close()
 	}
 
+	// 关闭日志记录器
+	if conn.Logger != nil {
+		conn.Logger.Close()
+	}
+	RemoveLogger(engineID)
+
 	conn.Status = StatusStopped
 	delete(m.connections, engineID)
+
+	// 广播状态变更
+	broadcast.BroadcastStatus(engineID, string(StatusStopped))
 
 	log.Printf("Engine %d stopped", engineID)
 

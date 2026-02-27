@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"log"
+	"net/http"
 	"os/exec"
 	"runtime"
 
@@ -11,6 +12,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 
 	"eap-simulator/config"
+	"eap-simulator/broadcast"
 	"eap-simulator/handlers"
 	"eap-simulator/middleware"
 	"eap-simulator/service"
@@ -42,8 +44,6 @@ func main() {
 		MaxAge:           12 * 60 * 60,
 	}))
 
-	r.Use(middleware.AuthMiddleware())
-
 	userService := service.NewUserService(db)
 	userHandler := handlers.NewUserHandler(userService)
 
@@ -56,28 +56,39 @@ func main() {
 	roleService := service.NewRoleService(db)
 	roleHandler := handlers.NewRoleHandler(roleService)
 
+	// Initialize WebSocket handler and start hub
+	wsHandler := handlers.NewWebSocketHandler()
+	broadcast.StartHub()
 	api := r.Group("/api")
 	{
 		api.POST("/login", userHandler.Login)
 
-		api.GET("/roles", roleHandler.GetAll)
-		api.GET("/roles/:roleId/users", roleHandler.GetUsersByRoleID)
-		api.GET("/users", roleHandler.GetAllUsers)
+		// Apply auth middleware to all routes except login
+		apiAuthorized := api.Group("")
+		apiAuthorized.Use(middleware.AuthMiddleware())
+		{
+			apiAuthorized.GET("/roles", roleHandler.GetAll)
+			apiAuthorized.GET("/roles/:roleId/users", roleHandler.GetUsersByRoleID)
+			apiAuthorized.GET("/users", roleHandler.GetAllUsers)
 
-		api.GET("/engine", engineHandler.GetAll)
-		api.GET("/engine/:id", engineHandler.GetByID)
-		api.POST("/engine", engineHandler.Create)
-		api.PUT("/engine/:id", engineHandler.Update)
-		api.DELETE("/engine/:id", engineHandler.Delete)
-		api.POST("/engine/:id/start", engineHandler.Start)
-		api.POST("/engine/:id/stop", engineHandler.Stop)
+			apiAuthorized.GET("/engine", engineHandler.GetAll)
+			apiAuthorized.GET("/engine/:id", engineHandler.GetByID)
+			apiAuthorized.POST("/engine", engineHandler.Create)
+			apiAuthorized.PUT("/engine/:id", engineHandler.Update)
+			apiAuthorized.DELETE("/engine/:id", engineHandler.Delete)
+			apiAuthorized.POST("/engine/:id/start", engineHandler.Start)
+			apiAuthorized.POST("/engine/:id/stop", engineHandler.Stop)
 
-		api.GET("/sml/tree", smlHandler.GetTree)
-		api.POST("/sml", smlHandler.Create)
-		api.GET("/sml/:id", smlHandler.GetByID)
-		api.PUT("/sml/:id", smlHandler.Update)
-		api.DELETE("/sml/:id", smlHandler.Delete)
-		api.GET("/sml/:id/children", smlHandler.CountChildren)
+			apiAuthorized.GET("/sml/tree", smlHandler.GetTree)
+			apiAuthorized.POST("/sml", smlHandler.Create)
+			apiAuthorized.GET("/sml/:id", smlHandler.GetByID)
+			apiAuthorized.PUT("/sml/:id", smlHandler.Update)
+			apiAuthorized.DELETE("/sml/:id", smlHandler.Delete)
+			apiAuthorized.GET("/sml/:id/children", smlHandler.CountChildren)
+		}
+
+		// WebSocket routes (no auth required for WebSocket)
+		api.GET("/ws/engine/:id", wsHandler.HandleEngineWS)
 	}
 
 	r.Use(middleware.Logger())
@@ -86,6 +97,12 @@ func main() {
 	r.Static("/assets", "/home/anders/playground/eap_simulator/out/frontend/dist/assets")
 	r.StaticFile("/", "/home/anders/playground/eap_simulator/out/frontend/dist/index.html")
 	r.NoRoute(func(c *gin.Context) {
+		// If it's an API route, return 404 JSON
+		if len(c.Request.URL.Path) >= 4 && c.Request.URL.Path[:4] == "/api" {
+			c.JSON(http.StatusNotFound, gin.H{"error": "API endpoint not found"})
+			return
+		}
+		// For frontend routes, serve index.html
 		c.File("./frontend/dist/index.html")
 	})
 

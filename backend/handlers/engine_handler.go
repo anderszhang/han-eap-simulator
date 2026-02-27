@@ -49,6 +49,19 @@ func (h *EngineHandler) GetAll(c *gin.Context) {
 		return
 	}
 
+	// 获取所有engine的运行状态
+	secsMgr := secs.GetManager()
+	allStatus := secsMgr.GetAllStatus()
+
+	// 为每个engine添加运行状态
+	for i := range engines {
+		if status, ok := allStatus[engines[i].ID]; ok {
+			engines[i].Status = string(status)
+		} else {
+			engines[i].Status = "stopped"
+		}
+	}
+
 	totalPages := (total + query.PageSize - 1) / query.PageSize
 
 	response := models.EngineListResponse{
