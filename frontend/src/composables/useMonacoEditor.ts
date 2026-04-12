@@ -46,14 +46,12 @@ export function useMonacoEditor() {
     smlEditor.value = monacoInstance.editor.create(options.container.value, {
       value: options.initialContent || '',
       theme: 'vs-dark',
-      language: 'xml',
+      language: 'plaintext',
       automaticLayout: true,
       fontSize: 14,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
-      wordWrap: 'on',
-      formatOnPaste: true,
-      formatOnType: true
+      wordWrap: 'on'
     })
   }
 

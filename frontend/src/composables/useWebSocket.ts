@@ -39,7 +39,8 @@ export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
 
     try {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const wsUrl = `${protocol}//${window.location.host}/api/ws/engine/${engine.id}`
+      const host = import.meta.env.DEV ? 'localhost:8080' : window.location.host
+      const wsUrl = `${protocol}//${host}/api/ws/engine/${engine.id}`
       const ws = new WebSocket(wsUrl)
 
       ws.onopen = () => {
