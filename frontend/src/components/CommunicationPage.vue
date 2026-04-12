@@ -367,7 +367,7 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 }
 
 .panel-title {
-  padding: 8px 10px;
+  padding: 12px;
   background-color: #f5f7fa;
   border-bottom: 1px solid #dcdfe6;
   font-weight: bold;
