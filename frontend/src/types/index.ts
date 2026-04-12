@@ -104,6 +104,48 @@ export interface SMLNodeRequest {
   content?: string
 }
 
+// AutoReply related types
+export interface AutoReply {
+  id: number
+  sxFy: string
+  match: string
+  engineId: number | null
+  engineName: string
+  variables: string
+  smlId: number | null
+  smlName: string
+  reply: string
+  userId: number
+  username: string
+  createTime: string
+  updateTime: string
+}
+
+export interface AutoReplyRequest {
+  sxFy: string
+  match?: string
+  engineId?: number | null
+  variables?: string
+  smlId?: number | null
+  reply?: string
+}
+
+export interface AutoReplyQuery {
+  page?: number
+  pageSize?: number
+  sxFy?: string
+  engineId?: number | null
+  username?: string
+}
+
+export interface AutoReplyListResponse {
+  data: AutoReply[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
+
 // API response types
 export interface ApiResponse<T = any> {
   message: string
