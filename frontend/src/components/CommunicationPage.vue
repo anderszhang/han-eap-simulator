@@ -6,44 +6,36 @@
         <div
           class="left-panel"
           :class="{ collapsed: leftCollapsed }"
-          :style="{ width: leftCollapsed ? undefined : leftWidth + 'px' }"
+          :style="leftCollapsed ? {} : { width: leftWidth + 'px' }"
         >
-          <div class="panel-header">
-            <span v-if="!leftCollapsed">Engine / SML</span>
-            <el-button size="small" circle @click="leftCollapsed = !leftCollapsed" :title="leftCollapsed ? 'Expand' : 'Collapse'">
-              <el-icon><DArrowRight v-if="leftCollapsed" /><DArrowLeft v-else /></el-icon>
-            </el-button>
-          </div>
-          <template v-if="!leftCollapsed">
-            <EngineList
-              :engines="engines"
-              :selected-engine-id="selectedEngineId"
-              :loading="loading"
-              :log-active-engine-id="activeLogEngineId"
-              :operating-engines="operatingEngines"
-              @select-engine="handleSelectEngine"
-              @toggle-engine="handleToggleEngine"
-              @toggle-log="handleToggleLog"
-              @refresh="refreshData"
-            />
+          <EngineList
+            :engines="engines"
+            :selected-engine-id="selectedEngineId"
+            :loading="loading"
+            :log-active-engine-id="activeLogEngineId"
+            :operating-engines="operatingEngines"
+            @select-engine="handleSelectEngine"
+            @toggle-engine="handleToggleEngine"
+            @toggle-log="handleToggleLog"
+            @refresh="refreshData"
+          />
 
-            <SmlTree
-              :tree-data="smlTreeData"
-              :selected-file="selectedSmlFile"
-              :expanded-keys="expandedKeys"
-              @node-click="handleSmlNodeClick"
-              @node-dblclick="handleSmlDblClick"
-              @refresh="loadSmlTree"
-            />
-          </template>
+          <SmlTree
+            :tree-data="smlTreeData"
+            :selected-file="selectedSmlFile"
+            :expanded-keys="expandedKeys"
+            @node-click="handleSmlNodeClick"
+            @node-dblclick="handleSmlDblClick"
+            @refresh="loadSmlTree"
+          />
         </div>
 
         <!-- Left Resizer -->
-        <div
-          v-if="!leftCollapsed"
-          class="resizer resizer-left"
-          @mousedown="startResize('left', $event)"
-        />
+        <div class="resizer" :class="{ 'resizer-collapsed': leftCollapsed }" @mousedown.left="onResizerDown('left', $event)">
+          <div class="resizer-btn" @mousedown.stop @click="leftCollapsed = !leftCollapsed">
+            <el-icon :size="12"><DArrowRight v-if="leftCollapsed" /><DArrowLeft v-else /></el-icon>
+          </div>
+        </div>
 
         <!-- Center Panel -->
         <CommLogs
@@ -53,32 +45,24 @@
         />
 
         <!-- Right Resizer -->
-        <div
-          v-if="!rightCollapsed"
-          class="resizer resizer-right"
-          @mousedown="startResize('right', $event)"
-        />
+        <div class="resizer" :class="{ 'resizer-collapsed': rightCollapsed }" @mousedown.left="onResizerDown('right', $event)">
+          <div class="resizer-btn" @mousedown.stop @click="rightCollapsed = !rightCollapsed">
+            <el-icon :size="12"><DArrowLeft v-if="rightCollapsed" /><DArrowRight v-else /></el-icon>
+          </div>
+        </div>
 
         <!-- Right Panel -->
         <div
           class="right-panel"
           :class="{ collapsed: rightCollapsed }"
-          :style="{ width: rightCollapsed ? undefined : rightWidth + 'px' }"
+          :style="rightCollapsed ? {} : { width: rightWidth + 'px' }"
         >
-          <div class="panel-header">
-            <el-button size="small" circle @click="rightCollapsed = !rightCollapsed" :title="rightCollapsed ? 'Expand' : 'Collapse'">
-              <el-icon><DArrowLeft v-if="rightCollapsed" /><DArrowRight v-else /></el-icon>
-            </el-button>
-            <span v-if="!rightCollapsed">{{ selectedSmlFile ? selectedSmlFile.name : 'SML Content' }}</span>
-          </div>
-          <template v-if="!rightCollapsed">
-            <SmlEditorInner
-              ref="smlEditorRef"
-              :selected-file="selectedSmlFile"
-              :connected-engine-id="activeLogEngineId"
-              @save="handleSaveSml"
-            />
-          </template>
+          <SmlEditorInner
+            ref="smlEditorRef"
+            :selected-file="selectedSmlFile"
+            :connected-engine-id="activeLogEngineId"
+            @save="handleSaveSml"
+          />
         </div>
       </div>
     </el-card>
@@ -169,7 +153,9 @@ let resizing: 'left' | 'right' | null = null
 let startX = 0
 let startWidth = 0
 
-const startResize = (side: 'left' | 'right', e: MouseEvent) => {
+const onResizerDown = (side: 'left' | 'right', e: MouseEvent) => {
+  const collapsed = side === 'left' ? leftCollapsed.value : rightCollapsed.value
+  if (collapsed) return
   e.preventDefault()
   resizing = side
   startX = e.clientX
@@ -343,55 +329,20 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
   flex: 1;
   overflow: hidden;
   min-height: 0;
-  position: relative;
 }
 
 .left-panel {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #dcdfe6;
   background-color: #fafafa;
+  overflow: hidden;
   transition: width 0.2s ease;
 }
 
 .left-panel.collapsed {
-  width: 44px;
-  transition: width 0.2s ease;
-}
-
-.left-panel.collapsed .panel-header {
-  justify-content: center;
-}
-
-.right-panel {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid #dcdfe6;
-  background-color: #fafafa;
-  transition: width 0.2s ease;
-}
-
-.right-panel.collapsed {
-  width: 44px;
-  transition: width 0.2s ease;
-}
-
-.right-panel.collapsed .panel-header {
-  justify-content: center;
-}
-
-.panel-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 8px;
-  background-color: #f5f7fa;
-  border-bottom: 1px solid #dcdfe6;
-  font-weight: bold;
-  font-size: 13px;
-  white-space: nowrap;
+  width: 0 !important;
+  border: none;
 }
 
 .left-panel :deep(.panel-section) {
@@ -402,17 +353,73 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
   min-height: 0;
 }
 
-.resizer {
-  width: 5px;
+.right-panel {
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: #fafafa;
+  overflow: hidden;
+  transition: width 0.2s ease;
+}
+
+.right-panel.collapsed {
+  width: 0 !important;
+  border: none;
+}
+
+.resizer {
+  width: 7px;
+  flex-shrink: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: col-resize;
   background: transparent;
-  transition: background-color 0.15s;
   z-index: 1;
 }
 
-.resizer:hover,
-.resizer:active {
-  background-color: #409eff;
+.resizer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background-color: #dcdfe6;
+}
+
+.resizer:hover::before,
+.resizer.resizer-collapsed::before {
+  background-color: transparent;
+}
+
+.resizer.resizer-collapsed {
+  cursor: default;
+}
+
+.resizer-btn {
+  position: relative;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: #e4e7ed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, background-color 0.15s;
+}
+
+.resizer:hover .resizer-btn,
+.resizer.resizer-collapsed .resizer-btn {
+  opacity: 1;
+}
+
+.resizer-btn:hover {
+  background: #409eff;
+  color: #fff;
 }
 </style>
