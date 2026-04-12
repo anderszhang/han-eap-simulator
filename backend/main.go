@@ -4,15 +4,20 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"runtime"
+	"strings"
+	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	_ "github.com/mattn/go-sqlite3"
 
-	"eap-simulator/config"
 	"eap-simulator/broadcast"
+	"eap-simulator/config"
 	"eap-simulator/handlers"
 	"eap-simulator/middleware"
 	"eap-simulator/service"
@@ -31,7 +36,12 @@ func main() {
 		log.Fatalf("Failed to run migrations: %v", err)
 	}
 
-	gin.SetMode(gin.ReleaseMode)
+	isDev := os.Getenv("DEV_MODE") != ""
+	if isDev {
+		gin.SetMode(gin.DebugMode)
+	} else {
+		gin.SetMode(gin.ReleaseMode)
+	}
 
 	r := gin.Default()
 
@@ -78,6 +88,7 @@ func main() {
 			apiAuthorized.DELETE("/engine/:id", engineHandler.Delete)
 			apiAuthorized.POST("/engine/:id/start", engineHandler.Start)
 			apiAuthorized.POST("/engine/:id/stop", engineHandler.Stop)
+			apiAuthorized.POST("/engine/:id/send", engineHandler.SendSML)
 
 			apiAuthorized.GET("/sml/tree", smlHandler.GetTree)
 			apiAuthorized.POST("/sml", smlHandler.Create)
@@ -109,7 +120,11 @@ func main() {
 	addr := cfg.Server.Port
 	log.Printf("Server starting on %s", addr)
 
-	openBrowser("http://localhost" + addr)
+	browserURL := "http://localhost" + addr
+	if isDev {
+		browserURL = "http://localhost:3000"
+	}
+	openBrowser(browserURL)
 
 	if err := r.Run(addr); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
@@ -169,7 +184,7 @@ func runMigrations(db *sql.DB) error {
 		`CREATE TABLE IF NOT EXISTS sml_nodes (
 			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
 			"type" TEXT NOT NULL CHECK(type IN ('folder', 'sml')),
-			"name" TEXT NOT NULL CHECK(length(name) <= 30),
+			"name" TEXT NOT NULL CHECK(length(name) <= 100),
 			"parent_id" INTEGER,
 			"content" TEXT,
 			"user_id" INTEGER NOT NULL DEFAULT 1,
@@ -207,5 +222,100 @@ func runMigrations(db *sql.DB) error {
 		}
 	}
 
+	// Seed test engines: one passive (listener) + one active (connector) for local testing
+	var testEngineCount int
+	db.QueryRow("SELECT COUNT(*) FROM engine WHERE engine_name = 'Test-Active'").Scan(&testEngineCount)
+	if testEngineCount == 0 {
+		db.Exec("INSERT INTO engine (mode, engine_name, ip, port, t3, t5, t6, t7, t8, device_id, description, user_id, create_time) VALUES ('passive', 'Test-Passive', '0.0.0.0', 5000, 45, 10, 60, 20, 10, 0, 'Test passive engine (listener)', 1, CURRENT_TIMESTAMP)")
+		db.Exec("INSERT INTO engine (mode, engine_name, ip, port, t3, t5, t6, t7, t8, device_id, description, user_id, create_time) VALUES ('active', 'Test-Active', '127.0.0.1', 5000, 45, 10, 60, 20, 10, 0, 'Test active engine (connector) - connects to Test-Passive', 1, CURRENT_TIMESTAMP)")
+	}
+
+	// Seed SML demo files from backend/sml/
+	var smlDemoCount int
+	db.QueryRow("SELECT COUNT(*) FROM sml_nodes WHERE name = 'SML demo' AND parent_id IS NULL").Scan(&smlDemoCount)
+	if smlDemoCount == 0 {
+		log.Printf("Seeding SML demo files from backend/sml/")
+		seedSMLDemoFiles(db)
+		var totalSML int
+		db.QueryRow("SELECT COUNT(*) FROM sml_nodes").Scan(&totalSML)
+		log.Printf("SML seed complete: %d total nodes in sml_nodes", totalSML)
+	}
+
 	return nil
+}
+
+func seedSMLDemoFiles(db *sql.DB) {
+	smlDir := filepath.Join(".", "sml")
+	if _, err := os.Stat(smlDir); os.IsNotExist(err) {
+		return
+	}
+
+	now := time.Now().Format("2006-01-02 15:04:05")
+
+	var rootID int64
+	err := db.QueryRow(
+		"INSERT INTO sml_nodes (type, name, parent_id, content, user_id, create_time, update_time) VALUES ('folder', 'SML demo', NULL, '', 1, ?, ?) RETURNING id",
+		now, now,
+	).Scan(&rootID)
+	if err != nil {
+		log.Printf("Failed to create SML demo root folder: %v", err)
+		return
+	}
+
+	entries, err := os.ReadDir(smlDir)
+	if err != nil {
+		return
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			folderName := regexp.MustCompile(`^\d+\.`).ReplaceAllString(entry.Name(), "")
+			if folderName == "" {
+				folderName = entry.Name()
+			}
+			seedSMLSubFolder(db, rootID, folderName, filepath.Join(smlDir, entry.Name()), now)
+		} else if strings.HasSuffix(entry.Name(), ".sml") {
+			seedSMLFile(db, rootID, strings.TrimSuffix(entry.Name(), ".sml"), filepath.Join(smlDir, entry.Name()), now)
+		}
+	}
+}
+
+func seedSMLSubFolder(db *sql.DB, parentID int64, folderName, dirPath, now string) {
+	var folderID int64
+	err := db.QueryRow(
+		"INSERT INTO sml_nodes (type, name, parent_id, content, user_id, create_time, update_time) VALUES ('folder', ?, ?, '', 1, ?, ?) RETURNING id",
+		folderName, parentID, now, now,
+	).Scan(&folderID)
+	if err != nil {
+		log.Printf("Failed to create SML folder %s: %v", folderName, err)
+		return
+	}
+
+	entries, err := os.ReadDir(dirPath)
+	if err != nil {
+		return
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name()))
+		seedSMLFile(db, folderID, name, filepath.Join(dirPath, entry.Name()), now)
+	}
+}
+
+func seedSMLFile(db *sql.DB, parentID int64, name, filePath, now string) {
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return
+	}
+
+	_, err = db.Exec(
+		"INSERT INTO sml_nodes (type, name, parent_id, content, user_id, create_time, update_time) VALUES ('sml', ?, ?, ?, 1, ?, ?)",
+		name, parentID, string(content), now, now,
+	)
+	if err != nil {
+		log.Printf("Failed to insert SML file %s: %v", name, err)
+	}
 }

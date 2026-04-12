@@ -9,6 +9,7 @@ import (
 
 	"github.com/arloliu/go-secs/hsms"
 	"github.com/arloliu/go-secs/hsmsss"
+	"github.com/arloliu/go-secs/sml"
 
 	"eap-simulator/broadcast"
 	"eap-simulator/models"
@@ -258,4 +259,40 @@ func (m *Manager) GetAllStatus() map[int]EngineStatus {
 	}
 
 	return result
+}
+
+func (m *Manager) SendSML(engineID int, smlContent string) error {
+	m.mu.RLock()
+	conn, exists := m.connections[engineID]
+	m.mu.RUnlock()
+
+	if !exists || conn.Status != StatusRunning || conn.Session == nil {
+		return fmt.Errorf("engine %d is not running", engineID)
+	}
+
+	messages, errs := sml.ParseHSMSSlow(smlContent)
+	if len(errs) > 0 {
+		return fmt.Errorf("SML parse error: %v", errs[0])
+	}
+	if len(messages) == 0 {
+		return fmt.Errorf("no valid message parsed from SML")
+	}
+
+	for _, msg := range messages {
+		content := msg.ToSML()
+		m.logAndBroadcast(engineID, "send", content)
+
+		go func(msg *hsms.DataMessage) {
+			reply, err := conn.Session.SendDataMessage(msg.StreamCode(), msg.FunctionCode(), msg.WaitBit(), msg.Item())
+			if err != nil {
+				m.logAndBroadcast(engineID, "send", fmt.Sprintf("Send error: %v", err))
+				return
+			}
+			if reply != nil {
+				m.logAndBroadcast(engineID, "receive", reply.ToSML())
+			}
+		}(msg)
+	}
+
+	return nil
 }

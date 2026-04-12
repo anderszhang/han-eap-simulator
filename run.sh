@@ -8,7 +8,7 @@ if [ "$MODE" = "dev" ]; then
 
     echo "🚀 启动后端开发服务器..."
     cd backend
-    DB_PATH=./database/eap.db go run main.go &
+    DB_PATH=./database/eap.db DEV_MODE=1 go run main.go &
     BACKEND_PID=$!
     cd ..
 

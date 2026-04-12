@@ -86,7 +86,7 @@ type SMLNode struct {
 
 type SMLNodeRequest struct {
 	Type     string `json:"type" binding:"required,oneof=folder sml"`
-	Name     string `json:"name" binding:"required,max=30"`
+	Name     string `json:"name" binding:"required,max=100"`
 	ParentID *int   `json:"parentId"`
 	Content  string `json:"content"`
 }

@@ -196,3 +196,23 @@ func (h *EngineHandler) Stop(c *gin.Context) {
 
 	utils.SuccessResponse(c, http.StatusOK, gin.H{"status": "stopped"})
 }
+
+func (h *EngineHandler) SendSML(c *gin.Context) {
+	var req struct {
+		Content string `json:"content" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, "content is required")
+		return
+	}
+
+	engineID := utils.ParseInt(c.Param("id"))
+
+	secsMgr := secs.GetManager()
+	if err := secsMgr.SendSML(engineID, req.Content); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	utils.SuccessResponse(c, http.StatusOK, gin.H{"status": "sent"})
+}

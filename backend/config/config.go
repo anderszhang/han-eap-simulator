@@ -55,7 +55,7 @@ func Load() *Config {
 }
 
 func NewDB(cfg *DatabaseConfig) (*sql.DB, error) {
-	db, err := sql.Open("sqlite3", cfg.DSN)
+	db, err := sql.Open("sqlite3", cfg.DSN+"?_journal_mode=WAL&_busy_timeout=5000")
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
@@ -64,8 +64,8 @@ func NewDB(cfg *DatabaseConfig) (*sql.DB, error) {
 		return nil, fmt.Errorf("failed to ping database: %w", err)
 	}
 
-	db.SetMaxOpenConns(cfg.MaxOpenConns)
-	db.SetMaxIdleConns(cfg.MaxIdleConns)
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 
 	log.Printf("Database connected to: %s", cfg.DSN)
 	return db, nil
