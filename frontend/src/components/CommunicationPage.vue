@@ -368,6 +368,7 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 
 .panel-title {
   display: flex;
+  justify-content: space-between;
   align-items: center;
   padding: 12px;
   background-color: #f5f7fa;
