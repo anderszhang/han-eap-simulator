@@ -2,6 +2,9 @@
   <div class="engine-section panel-section">
     <div class="section-header">
       <span>Engines</span>
+      <el-button size="small" circle @click="emit('refresh')" title="Refresh">
+        <el-icon><Refresh /></el-icon>
+      </el-button>
     </div>
     <div class="engine-list" v-loading="loading">
       <div
@@ -65,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { VideoPlay, VideoPause, Monitor, View } from '@element-plus/icons-vue'
+import { Refresh, VideoPlay, VideoPause, Monitor, View } from '@element-plus/icons-vue'
 
 export interface EngineItem {
   id: number
@@ -90,6 +93,7 @@ interface Emits {
   (e: 'select-engine', id: number): void
   (e: 'toggle-engine', engine: EngineItem): void
   (e: 'toggle-log', engine: EngineItem): void
+  (e: 'refresh'): void
 }
 
 const props = withDefaults(defineProps<Props>(), {

@@ -1,17 +1,6 @@
 <template>
   <div class="communication-page">
     <el-card>
-      <div class="card-header-actions">
-        <el-button size="small" @click="refreshData">
-          <el-icon><Refresh /></el-icon>
-          Refresh
-        </el-button>
-        <el-button size="small" @click="handleClearLogs">
-          <el-icon><Delete /></el-icon>
-          Clear Logs
-        </el-button>
-      </div>
-
       <div class="comm-layout">
         <!-- Left Panel -->
         <div class="left-panel">
@@ -24,6 +13,7 @@
             @select-engine="handleSelectEngine"
             @toggle-engine="handleToggleEngine"
             @toggle-log="handleToggleLog"
+            @refresh="refreshData"
           />
 
           <SmlTree
@@ -31,6 +21,7 @@
             :selected-file="selectedSmlFile"
             :expanded-keys="expandedKeys"
             @node-click="handleSmlNodeClick"
+            @node-dblclick="handleSmlDblClick"
             @refresh="loadSmlTree"
           />
         </div>
@@ -44,7 +35,9 @@
 
         <!-- Right Panel -->
         <SmlEditor
+          ref="smlEditorRef"
           :selected-file="selectedSmlFile"
+          :connected-engine-id="activeLogEngineId"
           @save="handleSaveSml"
         />
       </div>
@@ -55,10 +48,10 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Refresh, Delete } from '@element-plus/icons-vue'
 import { useEngines, type EngineItem } from '../composables/useEngines'
 import { useWebSocket, type EngineInfo } from '../composables/useWebSocket'
 import { smlApi } from '../api/sml'
+import { engineApi } from '../api/engine'
 import type { SMLNode } from '../types'
 import EngineList from './communication/EngineList.vue'
 import SmlTree from './communication/SmlTree.vue'
@@ -118,6 +111,7 @@ const selectedSmlFile = ref<SMLNode | null>(null)
 const expandedKeys = ref<number[]>([])
 
 const commLogsRef = ref<InstanceType<typeof CommLogs>>()
+const smlEditorRef = ref<InstanceType<typeof SmlEditor>>()
 
 const loadSmlTree = async () => {
   try {
@@ -172,6 +166,27 @@ const handleSmlNodeClick = (data: SMLNode) => {
   }
 }
 
+const handleSmlDblClick = async (data: SMLNode) => {
+  selectedSmlFile.value = data
+
+  if (!activeLogEngineId.value) {
+    ElMessage.warning('Subscribe to an engine log stream first, then double-click to send.')
+    return
+  }
+
+  if (!data.content?.trim()) {
+    ElMessage.warning('SML file has no content')
+    return
+  }
+
+  try {
+    await engineApi.sendSML(activeLogEngineId.value, data.content)
+    ElMessage.success(`Sent "${data.name}" to engine`)
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.error || 'Failed to send SML')
+  }
+}
+
 const handleClearLogs = () => {
   if (commLogsRef.value) {
     commLogsRef.value.clearLogs()
@@ -209,11 +224,11 @@ onUnmounted(() => {
 .communication-page {
   height: 100%;
   box-sizing: border-box;
-  padding: 20px;
+  padding: 8px;
 }
 
 .communication-page :deep(.el-card) {
-  height: calc(100vh - 140px);
+  height: calc(100vh - 24px);
   min-height: 500px;
 }
 
@@ -222,13 +237,6 @@ onUnmounted(() => {
   padding: 0;
   display: flex;
   flex-direction: column;
-}
-
-.card-header-actions {
-  display: flex;
-  gap: 10px;
-  padding: 10px;
-  flex-shrink: 0;
 }
 
 .comm-layout {

@@ -6,21 +6,19 @@
         <el-tag :type="connected ? 'success' : 'danger'" size="small">
           {{ connected ? 'Connected' : 'Disconnected' }}
         </el-tag>
+        <el-button size="small" circle @click="clearLogs" title="Clear Logs">
+          <el-icon><Delete /></el-icon>
+        </el-button>
       </span>
     </div>
-    <div class="log-container">
-      <textarea
-        ref="logArea"
-        class="log-textarea"
-        readonly
-        :value="logContent"
-      ></textarea>
-    </div>
+    <div class="log-container" ref="containerRef"></div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted } from 'vue'
+import { Delete } from '@element-plus/icons-vue'
+import * as monaco from 'monaco-editor'
 
 interface Props {
   connected: boolean
@@ -33,36 +31,98 @@ interface Emits {
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
-const logContent = ref('')
-const logArea = ref<HTMLTextAreaElement | null>(null)
+const containerRef = ref<HTMLElement>()
+let editor: monaco.editor.IStandaloneCodeEditor | null = null
+
 const maxLogLines = 2000
+let logLines: string[] = []
+let pendingLines: string[] = []
+let flushTimer: number | null = null
+
+const doFlush = () => {
+  flushTimer = null
+  if (!editor || pendingLines.length === 0) return
+
+  logLines.push(...pendingLines)
+  pendingLines = []
+
+  if (logLines.length > maxLogLines) {
+    logLines = logLines.slice(-maxLogLines)
+  }
+
+  editor.setValue(logLines.join('\n'))
+  editor.revealLine(editor.getModel()!.getLineCount())
+}
+
+const scheduleFlush = () => {
+  if (flushTimer !== null) return
+  flushTimer = window.setTimeout(doFlush, 100)
+}
 
 const addLogMessage = (message: string) => {
-  logContent.value += message + '\n'
-  
-  // 限制行数
-  const lines = logContent.value.split('\n')
-  if (lines.length > maxLogLines) {
-    logContent.value = lines.slice(-maxLogLines).join('\n')
-  }
-  
-  // 滚动到底部
-  nextTick(() => {
-    if (logArea.value) {
-      logArea.value.scrollTop = logArea.value.scrollHeight
-    }
-  })
+  if (!editor) return
+  pendingLines.push(message)
+  scheduleFlush()
 }
 
 const clearLogs = () => {
-  logContent.value = ''
+  logLines = []
+  pendingLines = []
+  if (flushTimer !== null) {
+    clearTimeout(flushTimer)
+    flushTimer = null
+  }
+  if (editor) {
+    editor.setValue('')
+  }
   emit('clear-logs')
 }
 
-defineExpose({
-  addLogMessage,
-  clearLogs
+onMounted(() => {
+  nextTick(() => {
+    if (!containerRef.value) return
+
+    const rect = containerRef.value.getBoundingClientRect()
+    console.log('[CommLogs] container rect:', rect.width, 'x', rect.height)
+
+    editor = monaco.editor.create(containerRef.value, {
+      value: '',
+      theme: 'vs',
+      language: 'plaintext',
+      automaticLayout: true,
+      fontSize: 13,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      wordWrap: 'on',
+      readOnly: true,
+      lineNumbers: 'off',
+      glyphMargin: false,
+      folding: false,
+      lineDecorationsWidth: 0,
+      lineNumbersMinChars: 0,
+      renderLineHighlight: 'none',
+      overviewRulerLanes: 0,
+      hideCursorInOverviewRuler: true,
+      overviewRulerBorder: false,
+      scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 }
+    })
+
+    console.log('[CommLogs] editor created, layout width:', editor.getLayoutInfo().width, 'height:', editor.getLayoutInfo().height)
+  })
 })
+
+onUnmounted(() => {
+  if (flushTimer !== null) {
+    clearTimeout(flushTimer)
+    flushTimer = null
+  }
+  if (editor) {
+    editor.dispose()
+    editor = null
+  }
+})
+
+defineExpose({ addLogMessage, clearLogs })
 </script>
 
 <style scoped>
@@ -86,29 +146,8 @@ defineExpose({
 
 .log-container {
   flex: 1;
+  min-height: 0;
   overflow: hidden;
-  display: flex;
-}
-
-.log-textarea {
-  flex: 1;
-  width: 100%;
-  height: 100%;
-  border: none;
-  outline: none;
-  resize: none;
-  padding: 10px;
-  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
-  font-size: 13px;
-  line-height: 1.5;
-  background-color: #1e1e1e;
-  color: #d4d4d4;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-}
-
-.log-textarea:focus {
-  outline: none;
 }
 
 .log-status {
