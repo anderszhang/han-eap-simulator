@@ -13,6 +13,7 @@ import (
 
 	"eap-simulator/broadcast"
 	"eap-simulator/models"
+	"eap-simulator/service"
 )
 
 type EngineStatus string
@@ -37,8 +38,9 @@ type EngineConnection struct {
 }
 
 type Manager struct {
-	connections map[int]*EngineConnection
-	mu          sync.RWMutex
+	connections      map[int]*EngineConnection
+	mu               sync.RWMutex
+	autoReplyService *service.AutoReplyService
 }
 
 var globalManager *Manager
@@ -163,18 +165,49 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 	return nil
 }
 
+func (m *Manager) SetAutoReplyService(svc *service.AutoReplyService) {
+	m.autoReplyService = svc
+}
+
 // keepConnection 保持连接运行
 func (m *Manager) keepConnection(conn *EngineConnection) {
 	<-conn.ctx.Done()
 }
 
-// handleMessage 处理接收到的消息
 func (m *Manager) handleMessage(msg *hsms.DataMessage, session hsms.Session) {
 	engineID := m.getCurrentEngineID(session)
-	content := msg.ToSML()
+	sxFy := fmt.Sprintf("S%dF%d", msg.StreamCode(), msg.FunctionCode())
+	log.Printf("Engine %d received SECS message: %s (wait=%v)", engineID, sxFy, msg.WaitBit())
 
-	log.Printf("Engine %d received SECS message:\n%s", engineID, content)
-	m.logAndBroadcast(engineID, "receive", content)
+	if m.autoReplyService != nil {
+		go m.tryAutoReply(engineID, msg, session)
+	}
+}
+
+func (m *Manager) tryAutoReply(engineID int, msg *hsms.DataMessage, session hsms.Session) {
+	replySML, err := m.autoReplyService.ProcessAutoReply(engineID, msg)
+	if err != nil {
+		log.Printf("Auto-reply error for engine %d: %v", engineID, err)
+		return
+	}
+	if replySML == "" {
+		return
+	}
+
+	messages, errs := sml.ParseHSMSSlow(replySML)
+	if len(errs) > 0 || len(messages) == 0 {
+		log.Printf("Auto-reply SML parse error for engine %d: %v", engineID, errs)
+		return
+	}
+
+	for _, replyMsg := range messages {
+		err := session.ReplyDataMessage(msg, replyMsg.Item())
+		if err != nil {
+			log.Printf("Auto-reply send error for engine %d: %v", engineID, err)
+		} else {
+			log.Printf("Auto-reply sent S%dF%d for engine %d", msg.StreamCode(), msg.FunctionCode()+1, engineID)
+		}
+	}
 }
 
 // logAndBroadcast 记录日志并广播到WebSocket
@@ -197,7 +230,15 @@ func (m *Manager) getCurrentEngineID(session hsms.Session) int {
 	defer m.mu.RUnlock()
 
 	for id, conn := range m.connections {
+		if conn.Session != nil && conn.Session == session {
+			return id
+		}
+	}
+
+	// Fallback: try Session.ID() comparison (may collide if DeviceIDs match)
+	for id, conn := range m.connections {
 		if conn.Session != nil && conn.Session.ID() == session.ID() {
+			log.Printf("WARNING: session pointer mismatch but ID matches for engine %d, session_id=%d", id, session.ID())
 			return id
 		}
 	}
@@ -279,17 +320,10 @@ func (m *Manager) SendSML(engineID int, smlContent string) error {
 	}
 
 	for _, msg := range messages {
-		content := msg.ToSML()
-		m.logAndBroadcast(engineID, "send", content)
-
 		go func(msg *hsms.DataMessage) {
-			reply, err := conn.Session.SendDataMessage(msg.StreamCode(), msg.FunctionCode(), msg.WaitBit(), msg.Item())
+			_, err := conn.Session.SendDataMessage(msg.StreamCode(), msg.FunctionCode(), msg.WaitBit(), msg.Item())
 			if err != nil {
 				m.logAndBroadcast(engineID, "send", fmt.Sprintf("Send error: %v", err))
-				return
-			}
-			if reply != nil {
-				m.logAndBroadcast(engineID, "receive", reply.ToSML())
 			}
 		}(msg)
 	}

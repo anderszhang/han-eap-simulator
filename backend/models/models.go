@@ -90,3 +90,36 @@ type SMLNodeRequest struct {
 	ParentID *int   `json:"parentId"`
 	Content  string `json:"content"`
 }
+
+type AutoReply struct {
+	ID         int    `json:"id"`
+	SxFy       string `json:"sxFy"`
+	Match      string `json:"match"`
+	EngineID   *int   `json:"engineId"`
+	EngineName string `json:"engineName"`
+	Variables  string `json:"variables"`
+	SmlID      *int   `json:"smlId"`
+	SmlName    string `json:"smlName"`
+	Reply      string `json:"reply"`
+	UserID     int    `json:"userId"`
+	Username   string `json:"username"`
+	CreateTime string `json:"createTime"`
+	UpdateTime string `json:"updateTime"`
+}
+
+type AutoReplyRequest struct {
+	SxFy      string `json:"sxFy" binding:"required"`
+	Match     string `json:"match"`
+	EngineID  *int   `json:"engineId"`
+	Variables string `json:"variables"`
+	SmlID     *int   `json:"smlId"`
+	Reply     string `json:"reply"`
+}
+
+type AutoReplyQuery struct {
+	Page     int    `form:"page"`
+	PageSize int    `form:"pageSize"`
+	SxFy     string `form:"sxFy"`
+	EngineID *int   `form:"engineId"`
+	Username string `form:"username"`
+}
