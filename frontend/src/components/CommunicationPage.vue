@@ -367,11 +367,12 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 }
 
 .panel-title {
+  display: flex;
+  align-items: center;
   padding: 12px;
   background-color: #f5f7fa;
   border-bottom: 1px solid #dcdfe6;
   font-weight: bold;
-  font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
