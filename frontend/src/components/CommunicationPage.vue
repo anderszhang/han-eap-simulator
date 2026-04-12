@@ -57,6 +57,7 @@
           :class="{ collapsed: rightCollapsed }"
           :style="rightCollapsed ? {} : { width: rightWidth + 'px' }"
         >
+          <div class="panel-title">{{ selectedSmlFile ? selectedSmlFile.name : 'SML Content' }}</div>
           <SmlEditorInner
             ref="smlEditorRef"
             :selected-file="selectedSmlFile"
@@ -363,6 +364,17 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 
 .right-panel.collapsed {
   width: 0 !important;
+}
+
+.panel-title {
+  padding: 8px 10px;
+  background-color: #f5f7fa;
+  border-bottom: 1px solid #dcdfe6;
+  font-weight: bold;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .resizer {
