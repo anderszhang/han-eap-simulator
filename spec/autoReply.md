@@ -1,5 +1,5 @@
 # autoReply 功能
-该功能
+该功能为自动回复功能的描述
 ## UI 功能
 此部分描述前端 页面和对应的后端接口功能
 ### 列表查询 功能
@@ -10,7 +10,7 @@
 2.  弹框表单有， SxFy（输入框，必填）， Match （输入框，可选条件 ），Engine （下拉框，为当前可用的engine），Variables（输入框，可选），SML （树形下拉框，支持筛选）， SML Tempalate（文本框，显示选择的SML内容，）， Reply（文本框）
 3.  操作按钮，保存，取消
 4.  表单项特殊说明，Match：提示文案为“index1, index2.... = Value, 多个条件用;分割"， Variables ：提示文案为“index1, index2 ...> Variables =  index1, index2, 多个条件用;分割"。SML Tempalate 字段仅根据SML 的值做显示，不做保存。
- ## 通信功能
+##  通信功能
 当engine受到Secs报文时，应检查该engien收到的消息SxFy在AutoReply 表中是否存在， 如存在，则进行进行自动回复功能，
 假设engine收到以下SML， 
      ```
@@ -60,5 +60,5 @@
    .
    ```
       {CarrierID} 被上一步取到的值替换
-
-
+## 测试
+修改完成，在两个engine间通信，测试自动回复功能是否可用
