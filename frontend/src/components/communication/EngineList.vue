@@ -16,16 +16,16 @@
           'log-active': logActiveEngineId === engine.id 
         }"
       >
+        <span
+          class="status-bar"
+          :class="{
+            'status-running': engine.status === 'running',
+            'status-starting': engine.status === 'starting',
+            'status-error': engine.status === 'error'
+          }"
+          :title="getStatusText(engine.status)"
+        />
         <div class="engine-info" @click="handleEngineClick(engine.id)">
-          <span
-            class="status-dot"
-            :class="{
-              'status-running': engine.status === 'running',
-              'status-starting': engine.status === 'starting',
-              'status-error': engine.status === 'error'
-            }"
-            :title="getStatusText(engine.status)"
-          />
           <span class="engine-name">{{ engine.engineName }}</span>
           <span class="engine-port">:{{ engine.port }}</span>
         </div>
@@ -154,11 +154,11 @@ const handleToggleLog = (engine: EngineItem) => {
 .engine-item {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: 10px;
+  align-items: stretch;
   border-radius: 4px;
   cursor: pointer;
   transition: background-color 0.2s;
+  overflow: hidden;
 }
 
 .engine-item:hover {
@@ -167,12 +167,35 @@ const handleToggleLog = (engine: EngineItem) => {
 
 .engine-item.active {
   background-color: #e6f7ff;
-  border: 1px solid #91d5ff;
 }
 
 .engine-item.log-active {
   background-color: #fff7e6;
-  border: 1px solid #ffd591;
+}
+
+.status-bar {
+  width: 3px;
+  flex-shrink: 0;
+  background-color: #c0c4cc;
+  align-self: stretch;
+}
+
+.status-bar.status-running {
+  background-color: #67c23a;
+}
+
+.status-bar.status-starting {
+  background-color: #e6a23c;
+  animation: pulse 1s infinite;
+}
+
+.status-bar.status-error {
+  background-color: #f56c6c;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
 }
 
 .engine-info {
@@ -181,32 +204,7 @@ const handleToggleLog = (engine: EngineItem) => {
   gap: 8px;
   flex: 1;
   min-width: 0;
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: #c0c4cc;
-  flex-shrink: 0;
-}
-
-.status-dot.status-running {
-  background-color: #67c23a;
-}
-
-.status-dot.status-starting {
-  background-color: #e6a23c;
-  animation: pulse 1s infinite;
-}
-
-.status-dot.status-error {
-  background-color: #f56c6c;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
+  padding: 10px 8px;
 }
 
 .engine-name {
@@ -226,6 +224,8 @@ const handleToggleLog = (engine: EngineItem) => {
   display: flex;
   gap: 4px;
   flex-shrink: 0;
+  align-items: center;
+  padding-right: 8px;
 }
 
 .empty-state {
