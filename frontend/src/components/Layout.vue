@@ -1,43 +1,49 @@
 <template>
   <el-container class="main-layout">
-    <el-aside width="200px" class="sidebar">
+    <el-aside :width="isCollapsed ? '64px' : '200px'" class="sidebar">
       <div class="logo">
-        <h2>EAP Simulator</h2>
+        <h2 v-if="!isCollapsed">EAP Simulator</h2>
+        <h2 v-else>EAP</h2>
       </div>
        <el-menu
          :default-active="$route.path"
+         :collapse="isCollapsed"
          router
          class="sidebar-menu"
          background-color="#304156"
          text-color="#bfcbd9"
          active-text-color="#409EFF"
        >
-         <el-menu-item index="/roles">
-           <el-icon><User /></el-icon>
-           <span>Role Management</span>
-         </el-menu-item>
-         <el-menu-item index="/engine">
-           <el-icon><Setting /></el-icon>
-           <span>Engine</span>
-         </el-menu-item>
-         <el-menu-item index="/autoreplay">
-           <el-icon><Refresh /></el-icon>
-           <span>AutoReplay</span>
-         </el-menu-item>
-         <el-menu-item index="/sml">
-           <el-icon><Document /></el-icon>
-           <span>SML</span>
-         </el-menu-item>
-         <el-menu-item index="/communication">
-           <el-icon><Connection /></el-icon>
-           <span>Communication</span>
-         </el-menu-item>
-       </el-menu>
-    </el-aside>
+          <el-menu-item index="/roles">
+            <el-icon><User /></el-icon>
+            <span>Role Management</span>
+          </el-menu-item>
+          <el-menu-item index="/engine">
+            <el-icon><Setting /></el-icon>
+            <span>Engine</span>
+          </el-menu-item>
+          <el-menu-item index="/autoreplay">
+            <el-icon><Refresh /></el-icon>
+            <span>AutoReplay</span>
+          </el-menu-item>
+          <el-menu-item index="/sml">
+            <el-icon><Document /></el-icon>
+            <span>SML</span>
+          </el-menu-item>
+          <el-menu-item index="/communication">
+            <el-icon><Connection /></el-icon>
+            <span>Communication</span>
+          </el-menu-item>
+        </el-menu>
+     </el-aside>
     
     <el-container>
       <el-header class="header">
         <div class="header-left">
+          <el-icon class="collapse-btn" @click="isCollapsed = !isCollapsed">
+            <Fold v-if="!isCollapsed" />
+            <Expand v-else />
+          </el-icon>
           <h3>{{ getPageTitle() }}</h3>
         </div>
         <div class="header-right">
@@ -70,6 +76,7 @@ import { useRouter, useRoute } from 'vue-router'
 const router = useRouter()
 const route = useRoute()
 const user = ref({ username: '', roleId: 1, roleName: 'admin' })
+const isCollapsed = ref(false)
 
  const getPageTitle = () => {
    const path = route.path
@@ -105,12 +112,16 @@ onMounted(() => {
 
 .sidebar {
   background-color: #304156;
+  transition: width 0.3s;
+  overflow: hidden;
 }
 
 .logo {
   padding: 20px;
   text-align: center;
   border-bottom: 1px solid #434a50;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .logo h2 {
@@ -122,6 +133,11 @@ onMounted(() => {
 
 .sidebar-menu {
   border-right: none;
+  transition: width 0.3s;
+}
+
+.sidebar-menu:not(.el-menu--collapse) {
+  width: 200px;
 }
 
 .header {
@@ -133,10 +149,27 @@ onMounted(() => {
   padding: 0 20px;
 }
 
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .header-left h3 {
   margin: 0;
   color: #303133;
   font-weight: 500;
+}
+
+.collapse-btn {
+  font-size: 20px;
+  cursor: pointer;
+  color: #606266;
+  transition: color 0.2s;
+}
+
+.collapse-btn:hover {
+  color: #409EFF;
 }
 
 .header-right {
