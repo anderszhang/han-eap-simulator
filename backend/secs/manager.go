@@ -105,6 +105,7 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 		opts = append(opts,
 			hsmsss.WithPassive(),
 			hsmsss.WithEquipRole(),
+			hsmsss.WithAutoLinktest(false),
 			hsmsss.WithT5Timeout(time.Duration(eng.T5)*time.Second),
 			hsmsss.WithT6Timeout(time.Duration(eng.T6)*time.Second),
 			hsmsss.WithT7Timeout(time.Duration(eng.T7)*time.Second),

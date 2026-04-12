@@ -132,7 +132,6 @@ defineExpose({ addLogMessage, clearLogs })
   min-width: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #dcdfe6;
 }
 
 .section-header {
