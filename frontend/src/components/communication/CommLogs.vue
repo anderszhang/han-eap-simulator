@@ -19,6 +19,7 @@
 import { ref, nextTick, onMounted, onUnmounted } from 'vue'
 import { Delete } from '@element-plus/icons-vue'
 import * as monaco from 'monaco-editor'
+import { registerSMLLanguage } from '../../utils/smlLanguage'
 
 interface Props {
   connected: boolean
@@ -82,13 +83,12 @@ onMounted(() => {
   nextTick(() => {
     if (!containerRef.value) return
 
-    const rect = containerRef.value.getBoundingClientRect()
-    console.log('[CommLogs] container rect:', rect.width, 'x', rect.height)
+    registerSMLLanguage()
 
     editor = monaco.editor.create(containerRef.value, {
       value: '',
-      theme: 'vs',
-      language: 'plaintext',
+      theme: 'sml-light',
+      language: 'sml',
       automaticLayout: true,
       fontSize: 13,
       minimap: { enabled: false },
@@ -106,8 +106,6 @@ onMounted(() => {
       overviewRulerBorder: false,
       scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 }
     })
-
-    console.log('[CommLogs] editor created, layout width:', editor.getLayoutInfo().width, 'height:', editor.getLayoutInfo().height)
   })
 })
 

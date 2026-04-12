@@ -1,0 +1,64 @@
+import * as monaco from 'monaco-editor'
+
+const SML_LANGUAGE_ID = 'sml'
+
+let registered = false
+
+export function registerSMLLanguage() {
+  if (registered) return
+  registered = true
+
+  monaco.languages.register({ id: SML_LANGUAGE_ID })
+
+  monaco.languages.setMonarchTokensProvider(SML_LANGUAGE_ID, {
+    ignoreCase: false,
+    tokenizer: {
+      root: [
+        // SxFx header: S1F1 W, S16F11 W
+        [/S\d+F\d+(\s+W)?/, 'keyword'],
+
+        // Control message types: LINKTEST.REQ, LINKTEST.RSP, SELECT.REQ, SELECT.RSP, DESELECT.REQ, DESELECT.RSP
+        [/\b(LINKTEST|SELECT|DESELECT)\.(REQ|RSP|IND|RSP)\b/, 'keyword'],
+
+        // Raw bytes: [00 00 0A FF ...]
+        [/\[[0-9A-Fa-f ]+\]/, 'number'],
+
+        // Data type tags: <L, <U4, <A, <B, <I4, <F4, etc. and closing >
+        [/<[A-Z]\d*\s*/, 'type'],
+        [/<\/?>/, 'type'],
+        [/>/, 'type'],
+
+        // Quoted strings: 'value'
+        [/'[^']*'/, 'string'],
+
+        // Numbers (integer, float, hex)
+        [/\b\d+\.\d+\b/, 'number'],
+        [/\b0x[0-9A-Fa-f]+\b/, 'number'],
+        [/\b\d+\b/, 'number'],
+
+        // Log direction keywords
+        [/\b(Send|Receive|STATUS)\b/, 'tag'],
+
+        // Timestamp: 2026-04-12 14:58:34.123
+        [/\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+/, 'comment'],
+
+        // Comments: * text
+        [/\*.*$/, 'comment'],
+      ],
+    },
+  })
+
+  monaco.editor.defineTheme('sml-light', {
+    base: 'vs',
+    inherit: true,
+    rules: [
+      { token: 'keyword', foreground: '0066CC', fontStyle: 'bold' },
+      { token: 'type', foreground: '7A3E9D' },
+      { token: 'string', foreground: '2E7D32' },
+      { token: 'number', foreground: 'C62828' },
+      { token: 'comment', foreground: '9E9E9E' },
+      { token: 'tag', foreground: 'FF6F00', fontStyle: 'bold' },
+    ],
+    colors: {},
+  })
+}

@@ -32,6 +32,7 @@ import { DocumentAdd, Promotion } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as monaco from 'monaco-editor'
 import { engineApi } from '../../api/engine'
+import { registerSMLLanguage } from '../../utils/smlLanguage'
 import type { SMLNode } from '../../types'
 
 interface Props {
@@ -56,10 +57,11 @@ const ensureEditor = async () => {
   if (editor) return
   await nextTick()
   if (!containerRef.value) return
+  registerSMLLanguage()
   editor = monaco.editor.create(containerRef.value, {
     value: '',
-    theme: 'vs',
-    language: 'plaintext',
+    theme: 'sml-light',
+    language: 'sml',
     automaticLayout: true,
     fontSize: 14,
     minimap: { enabled: false },
