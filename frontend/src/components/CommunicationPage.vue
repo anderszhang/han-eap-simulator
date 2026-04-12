@@ -203,10 +203,24 @@ const handleSaveSml = async (content: string) => {
       parentId: selectedSmlFile.value.parentId,
       content
     })
+    selectedSmlFile.value = { ...selectedSmlFile.value, content }
+    updateSmlNodeContent(smlTreeData.value, selectedSmlFile.value.id, content)
     ElMessage.success('SML file saved successfully')
   } catch (error) {
     console.error('Failed to save SML file:', error)
     ElMessage.error('Failed to save SML file')
+  }
+}
+
+function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
+  for (const node of nodes) {
+    if (node.id === id) {
+      node.content = content
+      return
+    }
+    if (node.children?.length) {
+      updateSmlNodeContent(node.children, id, content)
+    }
   }
 }
 
