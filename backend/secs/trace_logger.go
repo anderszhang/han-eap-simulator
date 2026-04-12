@@ -1,10 +1,12 @@
 package secs
 
 import (
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"sync"
 
+	"github.com/arloliu/go-secs/hsms"
 	gosecslogger "github.com/arloliu/go-secs/logger"
 
 	"eap-simulator/broadcast"
@@ -73,24 +75,27 @@ func formatRawBytes(raw string) string {
 	return "[" + raw + "]"
 }
 
-// formatContent 格式化日志内容
+// formatContent formats the log content for display.
+// When the SML body is not provided by the library (MsgInfo uses sml=false),
+// it decodes the raw hex bytes to extract the data item's SML representation.
 func (l *TraceLogger) formatContent(info *TraceInfo, isSend bool) string {
 	var sb strings.Builder
 
-	// 消息类型描述
 	if info.MsgType == "data.msg" && info.Stream != "" && info.Function != "" {
-		// 数据消息: S1F1, S2F33 等 - 多行格式
 		rawFormatted := formatRawBytes(info.Raw)
 		sb.WriteString(rawFormatted)
 		sb.WriteString("\n")
 		sb.WriteString(fmt.Sprintf("S%sF%s", info.Stream, info.Function))
 		sb.WriteString("\n")
-		// SML 内容
-		if info.SML != "" {
-			sb.WriteString(info.SML)
+
+		smlBody := info.SML
+		if smlBody == "" && info.Raw != "" {
+			smlBody = decodeSMLFromRaw(info.Raw)
+		}
+		if smlBody != "" {
+			sb.WriteString(smlBody)
 		}
 	} else {
-		// 控制消息: linktest.req, select.req 等 - 单行格式，类型在前
 		msgType := strings.ToUpper(info.MsgType)
 		rawFormatted := formatRawBytes(info.Raw)
 		sb.WriteString(fmt.Sprintf("%s %s", msgType, rawFormatted))
@@ -98,6 +103,28 @@ func (l *TraceLogger) formatContent(info *TraceInfo, isSend bool) string {
 
 	return sb.String()
 }
+
+// decodeSMLFromRaw decodes the raw hex string into an SML body string.
+func decodeSMLFromRaw(rawHex string) string {
+	cleaned := strings.ReplaceAll(rawHex, " ", "")
+	data, err := hex.DecodeString(cleaned)
+	if err != nil || len(data) < 14 {
+		return ""
+	}
+
+	msg, err := hsms.DecodeHSMSMessage(data)
+	if err != nil {
+		return ""
+	}
+
+	dm, ok := msg.(*hsms.DataMessage)
+	if !ok || dm.Item() == nil {
+		return ""
+	}
+
+	return dm.Item().ToSML()
+}
+
 // logTrace 处理 trace 日志并转发到通信日志系统
 func (l *TraceLogger) logTrace(msg string, keysAndValues ...any) {
 	info := l.parseTraceInfo(keysAndValues...)
