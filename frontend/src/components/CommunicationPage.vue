@@ -309,12 +309,12 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 .communication-page {
   height: 100%;
   box-sizing: border-box;
-  padding: 8px;
+  padding: 4px;
 }
 
 .communication-page :deep(.el-card) {
-  height: calc(100vh - 24px);
-  min-height: 500px;
+  height: calc(100vh - 60px);
+  min-height: 400px;
 }
 
 .communication-page :deep(.el-card__body) {
@@ -342,7 +342,6 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 
 .left-panel.collapsed {
   width: 0 !important;
-  border: none;
 }
 
 .left-panel :deep(.panel-section) {
@@ -364,18 +363,16 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 
 .right-panel.collapsed {
   width: 0 !important;
-  border: none;
 }
 
 .resizer {
-  width: 7px;
+  width: 6px;
   flex-shrink: 0;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: col-resize;
-  background: transparent;
   z-index: 1;
 }
 
@@ -384,12 +381,11 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 3px;
+  left: 2.5px;
   width: 1px;
   background-color: #dcdfe6;
 }
 
-.resizer:hover::before,
 .resizer.resizer-collapsed::before {
   background-color: transparent;
 }
@@ -401,21 +397,15 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 .resizer-btn {
   position: relative;
   z-index: 2;
-  width: 20px;
-  height: 20px;
-  border-radius: 10px;
-  background: #e4e7ed;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: #dcdfe6;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s, background-color 0.15s;
-}
-
-.resizer:hover .resizer-btn,
-.resizer.resizer-collapsed .resizer-btn {
-  opacity: 1;
+  transition: background-color 0.15s;
 }
 
 .resizer-btn:hover {

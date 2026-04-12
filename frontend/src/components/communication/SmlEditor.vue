@@ -63,7 +63,7 @@ const ensureEditor = async () => {
     fontSize: 14,
     minimap: { enabled: false },
     scrollBeyondLastLine: false,
-    wordWrap: 'on'
+    wordWrap: 'off'
   })
 }
 

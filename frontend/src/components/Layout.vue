@@ -186,6 +186,7 @@ onMounted(() => {
 
 .main-content {
   background-color: #f5f5f5;
-  padding: 20px;
+  padding: 8px;
+  overflow: hidden;
 }
 </style>
