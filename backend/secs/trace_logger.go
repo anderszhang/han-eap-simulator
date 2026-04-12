@@ -122,7 +122,7 @@ func decodeSMLFromRaw(rawHex string) string {
 		return ""
 	}
 
-	return dm.Item().ToSML()
+	return dm.Item().ToSML() + "\n."
 }
 
 // logTrace 处理 trace 日志并转发到通信日志系统
