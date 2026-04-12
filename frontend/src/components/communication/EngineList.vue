@@ -17,13 +17,15 @@
         }"
       >
         <div class="engine-info" @click="handleEngineClick(engine.id)">
-          <el-tag 
-            :type="getStatusTagType(engine.status)" 
-            size="small"
-            class="status-tag"
-          >
-            {{ getStatusText(engine.status) }}
-          </el-tag>
+          <span
+            class="status-dot"
+            :class="{
+              'status-running': engine.status === 'running',
+              'status-starting': engine.status === 'starting',
+              'status-error': engine.status === 'error'
+            }"
+            :title="getStatusText(engine.status)"
+          />
           <span class="engine-name">{{ engine.engineName }}</span>
           <span class="engine-port">:{{ engine.port }}</span>
         </div>
@@ -106,15 +108,6 @@ const isOperating = (engineId: number) => {
   return props.operatingEngines.has(engineId)
 }
 
-const getStatusTagType = (status?: string) => {
-  switch (status) {
-    case 'running': return 'success'
-    case 'starting': return 'warning'
-    case 'error': return 'danger'
-    default: return 'info'
-  }
-}
-
 const getStatusText = (status?: string) => {
   switch (status) {
     case 'running': return 'Running'
@@ -190,8 +183,30 @@ const handleToggleLog = (engine: EngineItem) => {
   min-width: 0;
 }
 
-.status-tag {
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #c0c4cc;
   flex-shrink: 0;
+}
+
+.status-dot.status-running {
+  background-color: #67c23a;
+}
+
+.status-dot.status-starting {
+  background-color: #e6a23c;
+  animation: pulse 1s infinite;
+}
+
+.status-dot.status-error {
+  background-color: #f56c6c;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
 }
 
 .engine-name {
