@@ -1,240 +1,181 @@
 # EAP Simulator - Agent Development Guide
 
-## Build Commands
+## Build & Run Commands
 
-### Backend (Go)
+### Full Build (production)
 ```bash
-# Navigate to backend directory
+./build.sh                          # Builds frontend + backend, outputs to out/
+```
+
+### Run
+```bash
+./run.sh                            # Production mode (from out/)
+./run.sh dev                        # Dev mode: backend on :8080, frontend on :3000
+```
+
+### Backend (Go 1.24, Gin framework)
+```bash
 cd backend
-
-# Install dependencies
-go mod tidy
-
-# Build application
-go build -o eap-simulator .
-
-# Run application (auto-opens browser)
-go run main.go
-
-# Run with specific port
-PORT=9090 go run main.go
+go mod tidy                         # Install deps
+go build -o ../out/eap-simulator .  # Build binary
+go run main.go                      # Run (auto-opens browser)
+PORT=:9090 go run main.go           # Custom port
+DB_PATH=./database/eap.db go run main.go  # Custom DB path
 ```
 
-### Quick Start (Build and Run)
+### Frontend (Vue 3 + TypeScript + Vite)
 ```bash
-# Build frontend and backend
-./build.sh
-
-# Run the application (production mode)
-./run.sh
-
-# Run in dev mode (with hot-reload and debugging)
-./run.sh dev
-```
-
-### Frontend (Vue.js + TypeScript)
-```bash
-# Navigate to frontend directory
 cd frontend
-
-# Install dependencies
 npm install
-
-# Development server (http://localhost:3000)
-npm run dev
-
-# Build for production (TypeScript compilation + build)
-npm run build
-
-# Preview production build
-npm run preview
+npm run dev                         # Dev server at http://localhost:3000
+npm run build                       # vue-tsc type-check + vite build
+npm run type-check                  # vue-tsc --noEmit only
 ```
 
 ### Testing
 ```bash
-# Run all tests (when available)
-cd backend
-go test ./...
+cd backend && go test ./...                           # All Go tests
+cd backend && go test -run TestFunctionName ./pkg/    # Single test
+```
+No frontend tests currently exist.
 
-# Run specific test (when available)
-cd backend
-go test -run TestFunctionName
+## Architecture Overview
 
-# Frontend tests (when available)
-cd frontend && npm test
+**Layering**: Handler → Service → Repository. Handlers are thin (parse request, call service, format response). Services hold business logic. Repositories hold raw SQL. No ORM.
+
+**Dependency injection**: Constructor-based. `New*Service(db)`, `New*Handler(service)`, `New*Repository(db)`.
+
+```
+backend/
+├── main.go              # Entry point: config, DB, router, migrations, seed data
+├── config/config.go     # Config struct + env var loading + DB connection
+├── handlers/            # Gin HTTP handlers (thin, delegates to service)
+├── service/             # Business logic (validation, orchestrates repo calls)
+├── repository/          # Raw SQL via database/sql (BaseRepository wraps *sql.DB)
+├── models/models.go     # All Go structs (domain models + DTOs)
+├── middleware/auth.go    # JWT auth + request logger + error handler
+├── utils/               # JWT, response helpers (SuccessResponse/ErrorResponse), ParseInt
+├── secs/                # SECS/GEM protocol engine manager
+├── broadcast/           # WebSocket hub for real-time updates
+└── sml/                 # SML (State Machine Language) logic
+
+frontend/src/
+├── main.ts              # App bootstrap, Vue Router, Element Plus registration
+├── components/          # Page-level .vue components
+├── composables/         # Reusable composition functions (useEngines, useWebSocket, useMonacoEditor)
+├── api/                 # API client modules (engine.ts, sml.ts)
+├── utils/api.ts         # Shared axios instance with auth interceptor
+└── types/index.ts       # All TypeScript interfaces
 ```
 
-### TypeScript Configuration
-```json
-// tsconfig.json
-{
-  "compilerOptions": {
-    "strict": true,
-    "target": "ES2020",
-    "module": "ESNext",
-    "moduleResolution": "node",
-    "lib": ["ES2020", "DOM"],
-    "jsx": "preserve",
-    "skipLibCheck": true
-  }
+## Go Backend Conventions
+
+### Imports
+Group into 3 blocks separated by blank lines:
+1. Standard library (`database/sql`, `net/http`, `errors`, ...)
+2. Third-party (`github.com/gin-gonic/gin`, ...)
+3. Local (`eap-simulator/models`, `eap-simulator/service`, ...)
+
+### Handler Pattern
+```go
+func (h *EngineHandler) Create(c *gin.Context) {
+    var req models.EngineRequest
+    if err := c.ShouldBindJSON(&req); err != nil {
+        utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+        return
+    }
+    id, err := h.engineService.Create(&req, userID.(int))
+    utils.SuccessResponse(c, http.StatusCreated, gin.H{"id": id})
 }
 ```
 
-## Code Style Guidelines
+### JSON Response Format
+- **Success**: `{"message": "Success", "data": {...}}`  via `utils.SuccessResponse(c, statusCode, data)`
+- **Error**: `{"error": "description"}`  via `utils.ErrorResponse(c, statusCode, message)`
+- **Paginated**: `{"message": "Success", "data": {"data": [...], "total": N, "page": N, "pageSize": N, "totalPages": N}}`
 
-### Go Backend
-- **Import Style**: Use goimports, group imports into standard, third-party, and local
-- **Naming**: CamelCase for exported, camelCase for unexported
-- **Error Handling**: Always handle errors explicitly, use fmt.Errorf for wrapping
-- **Database**: Use prepared statements for SQL queries to prevent injection
-- **API**: Follow RESTful conventions, return consistent JSON responses
-- **Logging**: Use standard log package, include timestamps and context
-
-### Vue.js + TypeScript Frontend (Composition API)
-- **TypeScript**: Use TypeScript for all new code
-- **File Extensions**: Use `.ts` and `.vue` extensions
-- **Type Definitions**: Centralize types in `src/types/index.ts`
-- **Interface Usage**: Define interfaces for API requests/responses, props, and data models
-- **Component Structure**: Use `<script setup lang="ts">` syntax for all components
-- **Component Naming**: PascalCase for component files and definitions
-- **Reactive Data**: Use `ref<T>()` for primitive values, `reactive<T>()` for objects with generic types
-- **Props**: Define props with TypeScript interfaces, use camelCase in components, kebab-case in templates
-- **Event Handling**: Use descriptive event names, avoid HTML event names
-- **Form Elements**: Set appropriate width for Select components (e.g., `style="width: 240px"`) for better UI appearance
-- **Imports**: Order: Vue ecosystem, third-party libraries, local components, types
-- **Composition Functions**: Extract reusable logic into composables with proper typing
-- **Lifecycle Hooks**: Use `onMounted()`, `onUnmounted()`, etc. from Vue
-- **Router**: Use `useRouter()` and `useRoute()` for navigation
-- **Styling**: Use scoped styles, follow BEM methodology for class names
-- **State Management**: Prefer reactive refs with proper typing, avoid direct mutations
-- **API Client**: Use typed axios instances with proper error handling
-- **Any Type Avoidance**: Avoid using `any`, use proper types or `unknown` where appropriate
-
-### Database Schema
-- **Table Naming**: Plural nouns, snake_case
-- **Column Naming**: snake_case, descriptive names
-- **Constraints**: Always use primary keys, foreign keys where appropriate
-- **Indexes**: Add indexes for frequently queried columns
-- **Migrations**: Create migration files for schema changes
-
-### API Design
-- **Endpoints**: Use kebab-case, resource-oriented URLs
-- **HTTP Methods**: GET (retrieve), POST (create), PUT (update), DELETE (remove)
-- **Status Codes**: 200 (OK), 201 (Created), 400 (Bad Request), 401 (Unauthorized), 500 (Server Error)
-- **Responses**: Consistent JSON structure with message/data fields
-- **Validation**: Validate all inputs, return specific error messages
-
-### Project Structure
-```
-eap_simulator/
-├── build.sh            # Build script
-├── run.sh              # Run script
-├── out/                # Build output directory
-│   ├── eap-simulator   # Backend executable
-│   └── frontend/
-│       └── dist/      # Frontend build output
-├── backend/            # Go Backend
-│   ├── main.go          # Application entry point
-│   ├── config/          # Configuration files
-│   ├── handlers/        # HTTP handlers
-│   ├── models/          # Data models and structs
-│   ├── database/        # Database operations
-│   ├── middleware/      # HTTP middleware (auth, CORS, etc.)
-│   ├── utils/           # Utility functions
-│   ├── repository/      # Data repository layer
-│   ├── service/         # Business logic layer
-│   ├── migrations/      # Database migrations
-│   ├── sml/             # SML-related logic
-│   ├── go.mod           # Go module configuration
-│   └── go.sum           # Go dependency lock file
-└── frontend/           # Vue.js + TypeScript application
-    ├── src/
-    │   ├── components/  # Vue components (TypeScript)
-    │   │   ├── Layout.vue           # Main layout with navigation
-    │   │   ├── LoginPage.vue        # Login page
-    │   │   ├── SuccessPage.vue      # Success page after login
-    │   │   ├── EnginePage.vue       # Engine/Equipment Configuration (TypeScript)
-    │   │   ├── RoleManagement.vue   # Role management (TypeScript)
-    │   │   ├── AutoReplayPage.vue   # Auto replay configuration
-    │   │   ├── SMLPage.vue          # SML editor (TypeScript)
-    │   │   └── CommunicationPage.vue # Communication process display
-    │   ├── api/         # API clients (TypeScript)
-    │   │   ├── equipment.ts  # Equipment API (TypeScript)
-    │   │   ├── sml.ts          # SML API (TypeScript)
-    │   │   └── user.ts         # User API (TypeScript)
-    │   ├── types/       # TypeScript type definitions
-    │   ├── utils/       # Frontend utilities (TypeScript)
-    │   ├── main.ts      # Application entry point (TypeScript)
-    │   ├── env.d.ts     # TypeScript environment declarations
-    │   └── App.vue
-    ├── public/          # Static assets
-    ├── index.html       # Main HTML entry
-    ├── dist/            # Build output
-    ├── package.json     # Node.js dependencies
-    ├── vite.config.ts   # Vite configuration
-    └── tsconfig.json    # TypeScript configuration
+### Auth Context
+Auth middleware sets `userID` and `roleID` in gin context via `c.Set()`. Retrieve with:
+```go
+roleID, exists := c.Get("roleID")
+userID := roleID.(int)
 ```
 
-### Security Best Practices
-- **Authentication**: Use JWT tokens for API authentication
-- **Password Security**: Hash passwords using bcrypt
-- **CORS**: Configure appropriate CORS policies
-- **Input Validation**: Validate all user inputs on both client and server
-- **SQL Injection**: Always use parameterized queries
-- **Environment Variables**: Store sensitive data in environment variables
+### Database
+- Raw `database/sql` with parameterized queries (no ORM), SQLite3 driver
+- Migrations run inline in `main.go` via `CREATE TABLE IF NOT EXISTS`
+- Schema uses snake_case columns, models use camelCase JSON tags
+- `BaseRepository` wraps `*sql.DB` with `Query/QueryRow/Exec` methods
 
-### Development Workflow
-1. Create feature branch from main
-2. Implement backend API endpoints first
-3. Create corresponding frontend components
-4. Add tests for new functionality
-5. Run linting and type checking
-6. Test complete user flow
-7. Submit pull request for review
+### Request Validation
+- Gin's `ShouldBindJSON` / `ShouldBindQuery` with struct tags: `binding:"required"`, `binding:"min=0,max=9999"`, `binding:"oneof=folder sml"`
+- Business validation in service layer (e.g., IP required for active mode)
 
-### Configuration
-- **Environment**: Use .env files for local development
-- **Database**: SQLite for development, configurable for production
-- **Ports**: Backend: 8080, Frontend dev: 3000
-- **Logging**: Different log levels for development vs production
-- **TypeScript**: Enable strict mode in tsconfig.json for better type safety
+### Error Handling
+- Always return via `utils.ErrorResponse(c, statusCode, message)`
+- Service layer returns `errors.New("message")` for business errors
+- `sql.ErrNoRows` mapped to user-friendly messages in service layer
 
-### Common Patterns
-- **Error Responses**: `{"error": "descriptive message"}`
-- **Success Responses**: `{"message": "operation successful", "data": {...}}`
-- **Pagination**: Use `limit` and `offset` query parameters
-- **Filtering**: Use query parameters for data filtering
-- **Versioning**: Include API version in URL path (/api/v1/)
-- **TypeScript**: Always define proper types for API responses and data models
-- **Generics**: Use generic types `ref<T>()` and `reactive<T>()` for type safety
+### Configuration: `config.Load()` reads env vars with defaults: `PORT` (=:8080), `DB_PATH` (=./database/eap.db). `config.NewDB()` opens SQLite with connection pooling.
 
-### Performance Considerations
-- **Database**: Use connection pooling for high-load scenarios
-- **Frontend**: Lazy load routes and components
-- **Caching**: Implement appropriate caching strategies
-- **Compression**: Enable gzip compression for API responses
-- **Static Assets**: Serve static files via CDN in production
+## Vue Frontend Conventions
 
-### Common Issues and Solutions
+### Component Structure (template → script → style, in order)
+```vue
+<template>...</template>
+<script setup lang="ts">
+// Imports: vue → element-plus → icons → api → types
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { engineApi } from '../api/engine'
+import type { Engine } from '../types'
+</script>
+<style scoped>...</style>
+```
 
-#### Static Files 404 Error
-If frontend assets return 404 errors:
-1. Check that frontend is built: `./build.sh`
-2. Verify assets exist in `out/frontend/dist/assets/`
-3. Run the application: `./run.sh` from project root
-4. Ensure static routes are defined before API routes in Go server
+### State: `ref<T>()` for primitives/arrays, `reactive()` for forms/pagination. No Vuex/Pinia — shared state via composables in `src/composables/`.
 
-#### Frontend Architecture Note
-- Equipment API (frontend/src/api/equipment.ts) is retained for EnginePage.vue usage
-- EnginePage.vue provides equipment configuration functionality
-- EquipmentManagement component has been removed to avoid duplication
+### API Clients
+- Shared axios instance in `src/utils/api.ts` (auth interceptor, 401 redirect)
+- Domain-specific modules in `src/api/` (engine.ts, sml.ts)
+- Token stored in `localStorage.getItem('token')`
 
-#### Database Issues
-- SQLite database file `backend/database/eap.db` is created automatically on first run
-- Default admin user (admin/123456) is inserted automatically
-- Database schema is in `backend/main.go` initDB() function
+### Types
+- All interfaces in `src/types/index.ts`, mirror backend model JSON tags (camelCase)
+- Use union types for enums: `mode: 'active' | 'passive'`
+- `ApiResponse<T>` and `PaginatedResponse<T>` wrappers
 
-#### CORS Configuration
-- Backend accepts requests from `http://localhost:3000` for development
-- In production, update CORS origins accordingly
-- API routes are prefixed with `/api`
+### UI Framework
+- Element Plus for all UI components (tables, forms, dialogs, messages)
+- `@element-plus/icons-vue` for icons (registered globally in main.ts)
+- Scoped styles, `:deep()` for Element Plus overrides
+
+### Form Validation: `el-form` with `:rules`, custom validators via `(rule, value, callback) => {...}`, call `formRef.value.validate()` before submit.
+
+### Path Aliases: `@` → `src/` (vite.config.ts). Vite dev proxy: `/api` → `http://localhost:8080`
+
+## Key Patterns
+
+### Adding a New Resource (Full Stack)
+1. **Backend model** in `models/models.go` — struct with JSON + binding tags
+2. **Repository** in `repository/` — raw SQL CRUD extending BaseRepository
+3. **Service** in `service/` — validation + business logic
+4. **Handler** in `handlers/` — parse request, call service, format response
+5. **Routes** in `main.go` — register under `apiAuthorized` group
+6. **Frontend types** in `src/types/index.ts` — mirror Go struct JSON tags
+7. **API client** in `src/api/` — typed functions calling endpoints
+8. **Vue component** in `src/components/` — page with Element Plus UI
+
+### Pagination
+Backend: `page`, `pageSize` query params → `{data: [...], total, page, pageSize, totalPages}`
+Frontend: `el-pagination` with `v-model:current-page` and `v-model:page-size`
+
+### WebSocket
+Backend: `broadcast` package hub pattern. Frontend: `composables/useWebSocket.ts` with connect/disconnect/message callbacks.
+
+## Common Issues
+- **404 on frontend assets**: Run `./build.sh` first, check `out/frontend/dist/assets/`
+- **DB not found**: Default path `./database/eap.db`, set `DB_PATH` env var if needed
+- **CORS errors in dev**: Backend allows `localhost:3000` and `127.0.0.1:3000`
+- **Default credentials**: admin/123456 (seeded in `main.go` runMigrations)
+- **Two API client files**: `src/api/engine.ts` has own axios instance; `src/api/sml.ts` uses `src/utils/api.ts` — prefer `src/utils/api.ts` for new modules
