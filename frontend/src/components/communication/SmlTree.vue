@@ -18,7 +18,7 @@
         @node-click="handleNodeClick"
       >
         <template #default="{ node, data }">
-          <span class="tree-node">
+          <span class="tree-node" @dblclick.stop="handleDblClick(data)">
             <el-icon v-if="data.type === 'folder'"><Folder /></el-icon>
             <el-icon v-else><Document /></el-icon>
             <span class="node-label">{{ node.label }}</span>
@@ -42,6 +42,7 @@ interface Props {
 
 interface Emits {
   (e: 'node-click', node: SMLNode): void
+  (e: 'node-dblclick', node: SMLNode): void
   (e: 'refresh'): void
 }
 
@@ -60,6 +61,12 @@ const treeProps = {
 
 const handleNodeClick = (data: SMLNode) => {
   emit('node-click', data)
+}
+
+const handleDblClick = (data: SMLNode) => {
+  if (data.type === 'sml') {
+    emit('node-dblclick', data)
+  }
 }
 
 const handleRefresh = () => {

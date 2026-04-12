@@ -62,6 +62,10 @@ export const engineApi = {
 
   stopEngine: (id: number): Promise<any> => {
     return api.post(`/engine/${id}/stop`)
+  },
+
+  sendSML: (id: number, content: string): Promise<any> => {
+    return api.post(`/engine/${id}/send`, { content })
   }
 }
 
