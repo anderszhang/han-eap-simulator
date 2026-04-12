@@ -22,9 +22,9 @@
             <el-icon><Setting /></el-icon>
             <span>Engine</span>
           </el-menu-item>
-          <el-menu-item index="/autoreplay">
-            <el-icon><Refresh /></el-icon>
-            <span>AutoReplay</span>
+          <el-menu-item index="/autoreply">
+            <el-icon><ChatDotRound /></el-icon>
+            <span>AutoReply</span>
           </el-menu-item>
           <el-menu-item index="/sml">
             <el-icon><Document /></el-icon>
@@ -83,7 +83,7 @@ const isCollapsed = ref(false)
     const titles: Record<string, string> = {
       '/roles': 'Role Management - User and Role Administration',
       '/engine': 'Engine Configuration',
-      '/autoreplay': 'AutoReplay - Auto Response Configuration',
+      '/autoreply': 'AutoReply - Auto Response Configuration',
       '/sml': 'SML - SECS Message Editor',
       '/communication': 'Communication - Communication Process Display'
     }

@@ -8,7 +8,7 @@ import LoginPage from './components/LoginPage.vue'
 import SuccessPage from './components/SuccessPage.vue'
 import Layout from './components/Layout.vue'
 import EnginePage from './components/EnginePage.vue'
-import AutoReplayPage from './components/AutoReplayPage.vue'
+import AutoReplyPage from './components/AutoReplyPage.vue'
 import SMLPage from './components/SMLPage.vue'
 import CommunicationPage from './components/CommunicationPage.vue'
 import RoleManagement from './components/RoleManagement.vue'
@@ -22,7 +22,7 @@ const routes = [
     children: [
       { path: 'roles', component: RoleManagement },
       { path: 'engine', component: EnginePage },
-      { path: 'autoreplay', component: AutoReplayPage },
+      { path: 'autoreply', component: AutoReplyPage },
       { path: 'sml', component: SMLPage },
       { path: 'communication', component: CommunicationPage }
     ]

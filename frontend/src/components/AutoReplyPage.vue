@@ -1,5 +1,5 @@
 <template>
-  <div class="autoreplay-page">
+  <div class="autoreply-page">
     <el-card>
       <div class="card-header-actions">
         <el-button type="primary" @click="handleAdd">
@@ -324,7 +324,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.autoreplay-page { padding: 20px; }
+.autoreply-page { padding: 20px; }
 .card-header-actions { display: flex; justify-content: flex-end; margin-bottom: 16px; }
 .search-form { margin-bottom: 20px; padding: 20px; background-color: #f5f5f5; border-radius: 4px; }
 .pagination { margin-top: 20px; text-align: right; }
