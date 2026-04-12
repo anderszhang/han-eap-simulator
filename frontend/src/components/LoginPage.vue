@@ -87,6 +87,11 @@ const handleLogin = async (): Promise<void> => {
     loading.value = false
   }
 }
+
+if (import.meta.env.DEV) {
+  loginForm.value = { username: 'admin', password: '123456' }
+  handleLogin()
+}
 </script>
 
 <style scoped>
