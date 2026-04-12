@@ -39,10 +39,19 @@ const maxLogLines = 2000
 let logLines: string[] = []
 let pendingLines: string[] = []
 let flushTimer: number | null = null
+let cleared = false
 
 const doFlush = () => {
   flushTimer = null
-  if (!editor || pendingLines.length === 0) return
+  if (!editor) return
+
+  if (cleared) {
+    cleared = false
+    pendingLines = []
+    logLines = []
+  }
+
+  if (pendingLines.length === 0) return
 
   logLines.push(...pendingLines)
   pendingLines = []
@@ -67,14 +76,21 @@ const addLogMessage = (message: string) => {
 }
 
 const clearLogs = () => {
+  if (editor) {
+    const model = editor.getModel()
+    if (model) {
+      model.applyEdits([{
+        range: model.getFullModelRange(),
+        text: ''
+      }])
+    }
+  }
   logLines = []
   pendingLines = []
+  cleared = true
   if (flushTimer !== null) {
     clearTimeout(flushTimer)
     flushTimer = null
-  }
-  if (editor) {
-    editor.setValue('')
   }
   emit('clear-logs')
 }

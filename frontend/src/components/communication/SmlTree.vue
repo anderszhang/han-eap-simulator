@@ -2,7 +2,7 @@
   <div class="sml-section panel-section">
     <div class="section-header">
       <span>SML Files</span>
-      <el-button size="small" @click="handleRefresh">
+      <el-button size="small" circle @click="handleRefresh" title="Refresh">
         <el-icon><Refresh /></el-icon>
       </el-button>
     </div>

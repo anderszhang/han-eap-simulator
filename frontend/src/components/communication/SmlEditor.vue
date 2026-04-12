@@ -139,8 +139,8 @@ const handleSave = () => {
 }
 
 .toolbar :deep(.el-button.is-circle) {
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
   margin-left: 0;
 }
 

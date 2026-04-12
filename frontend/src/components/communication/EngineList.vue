@@ -32,34 +32,32 @@
         <div class="engine-actions">
           <!-- 启动/停止按钮 -->
           <el-button
-            :type="engine.status === 'running' ? 'danger' : 'success'"
             size="small"
             circle
             :loading="isOperating(engine.id)"
             :disabled="engine.status === 'starting'"
             @click.stop="handleToggleEngine(engine)"
             :title="engine.status === 'running' ? 'Stop Engine' : 'Start Engine'"
+            class="action-btn"
           >
-            <el-icon v-if="!isOperating(engine.id)">
+            <el-icon v-if="!isOperating(engine.id)" :size="14">
               <VideoPause v-if="engine.status === 'running'" />
               <VideoPlay v-else />
             </el-icon>
           </el-button>
           
-          <!-- 日志订阅按钮 -->
-          <el-button
-            :type="logActiveEngineId === engine.id ? 'warning' : 'primary'"
+          <!-- 日志订阅开关 -->
+          <el-switch
             size="small"
-            circle
+            :model-value="logActiveEngineId === engine.id"
             :disabled="engine.status !== 'running'"
-            @click.stop="handleToggleLog(engine)"
+            @change="handleToggleLog(engine)"
             :title="logActiveEngineId === engine.id ? 'Stop Log Stream' : 'Start Log Stream'"
-          >
-            <el-icon>
-              <Monitor v-if="logActiveEngineId === engine.id" />
-              <View v-else />
-            </el-icon>
-          </el-button>
+            inline-prompt
+            active-text="开"
+            inactive-text="关"
+            class="log-switch"
+          />
         </div>
       </div>
       <div v-if="engines.length === 0" class="empty-state">
@@ -70,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { Refresh, VideoPlay, VideoPause, Monitor, View } from '@element-plus/icons-vue'
+import { Refresh, VideoPlay, VideoPause } from '@element-plus/icons-vue'
 
 export interface EngineItem {
   id: number
@@ -226,6 +224,41 @@ const handleToggleLog = (engine: EngineItem) => {
   flex-shrink: 0;
   align-items: center;
   padding-right: 8px;
+}
+
+.engine-actions :deep(.action-btn.el-button) {
+  --el-button-bg-color: #f5f5f5;
+  --el-button-border-color: #d5d5d5;
+  --el-button-hover-bg-color: #e8e8e8;
+  --el-button-hover-border-color: #c0c0c0;
+  --el-button-hover-text-color: #333;
+  color: #606266;
+}
+
+.engine-actions :deep(.log-switch.el-switch) {
+  --el-switch-on-color: #30d158;
+  --el-switch-off-color: #e0e0e0;
+  height: 22px;
+}
+
+.engine-actions :deep(.log-switch .el-switch__core) {
+  border-radius: 11px;
+  min-width: 36px;
+  height: 22px;
+}
+
+.engine-actions :deep(.log-switch .el-switch__core .el-switch__action) {
+  width: 16px;
+  height: 16px;
+}
+
+.engine-actions :deep(.log-switch .el-switch__label) {
+  font-size: 10px;
+  color: #fff;
+}
+
+.engine-actions :deep(.log-switch .el-switch__label--left) {
+  color: #999;
 }
 
 .empty-state {

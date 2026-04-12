@@ -32,9 +32,7 @@
 
         <!-- Left Resizer -->
         <div class="resizer" :class="{ 'resizer-collapsed': leftCollapsed }" @mousedown.left="onResizerDown('left', $event)">
-          <div class="resizer-btn" @mousedown.stop @click="leftCollapsed = !leftCollapsed">
-            <el-icon :size="12"><DArrowRight v-if="leftCollapsed" /><DArrowLeft v-else /></el-icon>
-          </div>
+          <div class="resizer-btn" @mousedown.stop @click="leftCollapsed = !leftCollapsed">{{ leftCollapsed ? '›' : '‹' }}</div>
         </div>
 
         <!-- Center Panel -->
@@ -46,9 +44,7 @@
 
         <!-- Right Resizer -->
         <div class="resizer" :class="{ 'resizer-collapsed': rightCollapsed }" @mousedown.left="onResizerDown('right', $event)">
-          <div class="resizer-btn" @mousedown.stop @click="rightCollapsed = !rightCollapsed">
-            <el-icon :size="12"><DArrowLeft v-if="rightCollapsed" /><DArrowRight v-else /></el-icon>
-          </div>
+          <div class="resizer-btn" @mousedown.stop @click="rightCollapsed = !rightCollapsed">{{ rightCollapsed ? '‹' : '›' }}</div>
         </div>
 
         <!-- Right Panel -->
@@ -73,7 +69,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
 import { useEngines, type EngineItem } from '../composables/useEngines'
 import { useWebSocket, type EngineInfo } from '../composables/useWebSocket'
 import { smlApi } from '../api/sml'
@@ -413,15 +408,18 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 .resizer-btn {
   position: relative;
   z-index: 2;
-  width: 16px;
-  height: 16px;
-  border-radius: 8px;
+  width: 14px;
+  height: 32px;
+  border-radius: 3px;
   background: #dcdfe6;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 0.15s;
+  font-size: 12px;
+  color: #909399;
+  transition: background-color 0.15s, color 0.15s;
+  user-select: none;
 }
 
 .resizer-btn:hover {
