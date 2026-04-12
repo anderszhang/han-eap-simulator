@@ -133,7 +133,11 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 	}
 
 	session := hsmsConn.AddSession(uint16(eng.DeviceID))
-	session.AddDataMessageHandler(m.handleMessage)
+
+	engineID := eng.ID
+	session.AddDataMessageHandler(func(msg *hsms.DataMessage, session hsms.Session) {
+		m.handleMessage(engineID, msg, session)
+	})
 
 	err = hsmsConn.Open(true)
 	if err != nil {
@@ -174,8 +178,7 @@ func (m *Manager) keepConnection(conn *EngineConnection) {
 	<-conn.ctx.Done()
 }
 
-func (m *Manager) handleMessage(msg *hsms.DataMessage, session hsms.Session) {
-	engineID := m.getCurrentEngineID(session)
+func (m *Manager) handleMessage(engineID int, msg *hsms.DataMessage, session hsms.Session) {
 	sxFy := fmt.Sprintf("S%dF%d", msg.StreamCode(), msg.FunctionCode())
 	log.Printf("Engine %d received SECS message: %s (wait=%v)", engineID, sxFy, msg.WaitBit())
 
@@ -223,26 +226,6 @@ func (m *Manager) logAndBroadcast(engineID int, direction string, content string
 
 	// 广播到WebSocket
 	broadcast.BroadcastLog(engineID, direction, content)
-}
-
-func (m *Manager) getCurrentEngineID(session hsms.Session) int {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-	for id, conn := range m.connections {
-		if conn.Session != nil && conn.Session == session {
-			return id
-		}
-	}
-
-	// Fallback: try Session.ID() comparison (may collide if DeviceIDs match)
-	for id, conn := range m.connections {
-		if conn.Session != nil && conn.Session.ID() == session.ID() {
-			log.Printf("WARNING: session pointer mismatch but ID matches for engine %d, session_id=%d", id, session.ID())
-			return id
-		}
-	}
-	return 0
 }
 
 func (m *Manager) StopEngine(engineID int) error {
