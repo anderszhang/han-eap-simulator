@@ -31,12 +31,11 @@ func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
 	defer rows.Close()
 
 	nodes := make(map[int]*models.SMLNode)
-	var rootNodes []models.SMLNode
+	parentToChildren := make(map[int][]int)
 
 	for rows.Next() {
 		var n models.SMLNode
 		var parentID sql.NullInt64
-		n.Children = []models.SMLNode{}
 		err := rows.Scan(&n.ID, &n.Type, &n.Name, &parentID, &n.Content, &n.UserID, &n.Username, &n.CreateTime, &n.UpdateTime)
 		if err != nil {
 			return nil, err
@@ -45,23 +44,27 @@ func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
 		if parentID.Valid {
 			pid := int(parentID.Int64)
 			n.ParentID = &pid
+			parentToChildren[pid] = append(parentToChildren[pid], n.ID)
 		}
 
 		nodes[n.ID] = &n
 	}
 
-	for _, node := range nodes {
-		if node.ParentID != nil {
-			pid := *node.ParentID
-			if parent, exists := nodes[pid]; exists {
-				parent.Children = append(parent.Children, *node)
-			}
+	var buildTree func(id int) models.SMLNode
+	buildTree = func(id int) models.SMLNode {
+		node := *nodes[id]
+		childIDs := parentToChildren[id]
+		node.Children = make([]models.SMLNode, 0, len(childIDs))
+		for _, cid := range childIDs {
+			node.Children = append(node.Children, buildTree(cid))
 		}
+		return node
 	}
 
+	var rootNodes []models.SMLNode
 	for _, node := range nodes {
 		if node.ParentID == nil {
-			rootNodes = append(rootNodes, *node)
+			rootNodes = append(rootNodes, buildTree(node.ID))
 		}
 	}
 
