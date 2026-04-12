@@ -20,6 +20,7 @@ import (
 	"eap-simulator/config"
 	"eap-simulator/handlers"
 	"eap-simulator/middleware"
+	"eap-simulator/secs"
 	"eap-simulator/service"
 )
 
@@ -66,6 +67,12 @@ func main() {
 	roleService := service.NewRoleService(db)
 	roleHandler := handlers.NewRoleHandler(roleService)
 
+	autoReplyService := service.NewAutoReplyService(db)
+	autoReplyHandler := handlers.NewAutoReplyHandler(autoReplyService)
+
+	secsMgr := secs.GetManager()
+	secsMgr.SetAutoReplyService(autoReplyService)
+
 	// Initialize WebSocket handler and start hub
 	wsHandler := handlers.NewWebSocketHandler()
 	broadcast.StartHub()
@@ -96,6 +103,13 @@ func main() {
 			apiAuthorized.PUT("/sml/:id", smlHandler.Update)
 			apiAuthorized.DELETE("/sml/:id", smlHandler.Delete)
 			apiAuthorized.GET("/sml/:id/children", smlHandler.CountChildren)
+
+			apiAuthorized.GET("/auto-reply", autoReplyHandler.GetAll)
+			apiAuthorized.GET("/auto-reply/:id", autoReplyHandler.GetByID)
+			apiAuthorized.POST("/auto-reply", autoReplyHandler.Create)
+			apiAuthorized.PUT("/auto-reply/:id", autoReplyHandler.Update)
+			apiAuthorized.DELETE("/auto-reply/:id", autoReplyHandler.Delete)
+			apiAuthorized.GET("/auto-reply/sml-content/:smlId", autoReplyHandler.GetSmlContent)
 		}
 
 		// WebSocket routes (no auth required for WebSocket)
@@ -191,6 +205,21 @@ func runMigrations(db *sql.DB) error {
 			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			"update_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			FOREIGN KEY (parent_id) REFERENCES sml_nodes (id) ON DELETE CASCADE,
+			FOREIGN KEY (user_id) REFERENCES users (id)
+		);`,
+		`CREATE TABLE IF NOT EXISTS auto_reply (
+			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+			"sx_fy" TEXT NOT NULL,
+			"match" TEXT DEFAULT '',
+			"engine_id" INTEGER,
+			"variables" TEXT DEFAULT '',
+			"sml_id" INTEGER,
+			"reply" TEXT DEFAULT '',
+			"user_id" INTEGER NOT NULL DEFAULT 1,
+			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			"update_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			FOREIGN KEY (engine_id) REFERENCES engine (id) ON DELETE SET NULL,
+			FOREIGN KEY (sml_id) REFERENCES sml_nodes (id) ON DELETE SET NULL,
 			FOREIGN KEY (user_id) REFERENCES users (id)
 		);`,
 	}
