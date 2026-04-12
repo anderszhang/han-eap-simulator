@@ -1,30 +1,49 @@
 <template>
   <div class="communication-page">
     <el-card>
-      <div class="comm-layout">
+      <div class="comm-layout" ref="layoutRef">
         <!-- Left Panel -->
-        <div class="left-panel">
-          <EngineList
-            :engines="engines"
-            :selected-engine-id="selectedEngineId"
-            :loading="loading"
-            :log-active-engine-id="activeLogEngineId"
-            :operating-engines="operatingEngines"
-            @select-engine="handleSelectEngine"
-            @toggle-engine="handleToggleEngine"
-            @toggle-log="handleToggleLog"
-            @refresh="refreshData"
-          />
+        <div
+          class="left-panel"
+          :class="{ collapsed: leftCollapsed }"
+          :style="{ width: leftCollapsed ? undefined : leftWidth + 'px' }"
+        >
+          <div class="panel-header">
+            <span v-if="!leftCollapsed">Engine / SML</span>
+            <el-button size="small" circle @click="leftCollapsed = !leftCollapsed" :title="leftCollapsed ? 'Expand' : 'Collapse'">
+              <el-icon><DArrowRight v-if="leftCollapsed" /><DArrowLeft v-else /></el-icon>
+            </el-button>
+          </div>
+          <template v-if="!leftCollapsed">
+            <EngineList
+              :engines="engines"
+              :selected-engine-id="selectedEngineId"
+              :loading="loading"
+              :log-active-engine-id="activeLogEngineId"
+              :operating-engines="operatingEngines"
+              @select-engine="handleSelectEngine"
+              @toggle-engine="handleToggleEngine"
+              @toggle-log="handleToggleLog"
+              @refresh="refreshData"
+            />
 
-          <SmlTree
-            :tree-data="smlTreeData"
-            :selected-file="selectedSmlFile"
-            :expanded-keys="expandedKeys"
-            @node-click="handleSmlNodeClick"
-            @node-dblclick="handleSmlDblClick"
-            @refresh="loadSmlTree"
-          />
+            <SmlTree
+              :tree-data="smlTreeData"
+              :selected-file="selectedSmlFile"
+              :expanded-keys="expandedKeys"
+              @node-click="handleSmlNodeClick"
+              @node-dblclick="handleSmlDblClick"
+              @refresh="loadSmlTree"
+            />
+          </template>
         </div>
+
+        <!-- Left Resizer -->
+        <div
+          v-if="!leftCollapsed"
+          class="resizer resizer-left"
+          @mousedown="startResize('left', $event)"
+        />
 
         <!-- Center Panel -->
         <CommLogs
@@ -33,13 +52,34 @@
           @clear-logs="handleClearLogs"
         />
 
-        <!-- Right Panel -->
-        <SmlEditor
-          ref="smlEditorRef"
-          :selected-file="selectedSmlFile"
-          :connected-engine-id="activeLogEngineId"
-          @save="handleSaveSml"
+        <!-- Right Resizer -->
+        <div
+          v-if="!rightCollapsed"
+          class="resizer resizer-right"
+          @mousedown="startResize('right', $event)"
         />
+
+        <!-- Right Panel -->
+        <div
+          class="right-panel"
+          :class="{ collapsed: rightCollapsed }"
+          :style="{ width: rightCollapsed ? undefined : rightWidth + 'px' }"
+        >
+          <div class="panel-header">
+            <el-button size="small" circle @click="rightCollapsed = !rightCollapsed" :title="rightCollapsed ? 'Expand' : 'Collapse'">
+              <el-icon><DArrowLeft v-if="rightCollapsed" /><DArrowRight v-else /></el-icon>
+            </el-button>
+            <span v-if="!rightCollapsed">{{ selectedSmlFile ? selectedSmlFile.name : 'SML Content' }}</span>
+          </div>
+          <template v-if="!rightCollapsed">
+            <SmlEditorInner
+              ref="smlEditorRef"
+              :selected-file="selectedSmlFile"
+              :connected-engine-id="activeLogEngineId"
+              @save="handleSaveSml"
+            />
+          </template>
+        </div>
       </div>
     </el-card>
   </div>
@@ -48,6 +88,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
 import { useEngines, type EngineItem } from '../composables/useEngines'
 import { useWebSocket, type EngineInfo } from '../composables/useWebSocket'
 import { smlApi } from '../api/sml'
@@ -57,6 +98,8 @@ import EngineList from './communication/EngineList.vue'
 import SmlTree from './communication/SmlTree.vue'
 import CommLogs from './communication/CommLogs.vue'
 import SmlEditor from './communication/SmlEditor.vue'
+
+const SmlEditorInner = SmlEditor
 
 const { 
   engines, 
@@ -112,6 +155,62 @@ const expandedKeys = ref<number[]>([])
 
 const commLogsRef = ref<InstanceType<typeof CommLogs>>()
 const smlEditorRef = ref<InstanceType<typeof SmlEditor>>()
+const layoutRef = ref<HTMLElement>()
+
+const leftCollapsed = ref(false)
+const rightCollapsed = ref(false)
+const leftWidth = ref(300)
+const rightWidth = ref(420)
+
+const MIN_WIDTH = 200
+const MAX_RATIO = 0.4
+
+let resizing: 'left' | 'right' | null = null
+let startX = 0
+let startWidth = 0
+
+const startResize = (side: 'left' | 'right', e: MouseEvent) => {
+  e.preventDefault()
+  resizing = side
+  startX = e.clientX
+  startWidth = side === 'left' ? leftWidth.value : rightWidth.value
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+}
+
+const onMouseMove = (e: MouseEvent) => {
+  if (!resizing || !layoutRef.value) return
+  const layoutWidth = layoutRef.value.offsetWidth
+  const maxW = layoutWidth * MAX_RATIO
+
+  if (resizing === 'left') {
+    const delta = e.clientX - startX
+    leftWidth.value = Math.min(maxW, Math.max(MIN_WIDTH, startWidth + delta))
+  } else {
+    const delta = startX - e.clientX
+    rightWidth.value = Math.min(maxW, Math.max(MIN_WIDTH, startWidth + delta))
+  }
+}
+
+const onMouseUp = () => {
+  if (!resizing) return
+  resizing = null
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+}
+
+onMounted(async () => {
+  document.addEventListener('mousemove', onMouseMove)
+  document.addEventListener('mouseup', onMouseUp)
+  await loadEngines()
+  await loadSmlTree()
+})
+
+onUnmounted(() => {
+  document.removeEventListener('mousemove', onMouseMove)
+  document.removeEventListener('mouseup', onMouseUp)
+  disconnectEngine()
+})
 
 const loadSmlTree = async () => {
   try {
@@ -133,10 +232,8 @@ const handleSelectEngine = (engineId: number) => {
   selectEngine(engineId)
 }
 
-// 启动/停止engine
 const handleToggleEngine = async (engine: EngineItem) => {
   if (engine.status === 'running') {
-    // 如果正在订阅日志，先断开
     if (isEngineConnected(engine.id)) {
       disconnectEngine()
     }
@@ -146,13 +243,10 @@ const handleToggleEngine = async (engine: EngineItem) => {
   }
 }
 
-// 开启/关闭日志订阅
 const handleToggleLog = (engine: EngineItem) => {
   if (isEngineConnected(engine.id)) {
-    // 已经在订阅，断开连接
     disconnectEngine()
   } else {
-    // 断开其他engine的日志订阅，连接到新的engine
     disconnectEngine()
     connectEngine(engine as unknown as EngineInfo)
   }
@@ -223,15 +317,6 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
     }
   }
 }
-
-onMounted(async () => {
-  await loadEngines()
-  await loadSmlTree()
-})
-
-onUnmounted(() => {
-  disconnectEngine()
-})
 </script>
 
 <style scoped>
@@ -258,15 +343,55 @@ onUnmounted(() => {
   flex: 1;
   overflow: hidden;
   min-height: 0;
+  position: relative;
 }
 
 .left-panel {
-  width: 300px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   border-right: 1px solid #dcdfe6;
   background-color: #fafafa;
+  transition: width 0.2s ease;
+}
+
+.left-panel.collapsed {
+  width: 44px;
+  transition: width 0.2s ease;
+}
+
+.left-panel.collapsed .panel-header {
+  justify-content: center;
+}
+
+.right-panel {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid #dcdfe6;
+  background-color: #fafafa;
+  transition: width 0.2s ease;
+}
+
+.right-panel.collapsed {
+  width: 44px;
+  transition: width 0.2s ease;
+}
+
+.right-panel.collapsed .panel-header {
+  justify-content: center;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px;
+  background-color: #f5f7fa;
+  border-bottom: 1px solid #dcdfe6;
+  font-weight: bold;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 .left-panel :deep(.panel-section) {
@@ -275,5 +400,19 @@ onUnmounted(() => {
   flex-direction: column;
   overflow: hidden;
   min-height: 0;
+}
+
+.resizer {
+  width: 5px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  background: transparent;
+  transition: background-color 0.15s;
+  z-index: 1;
+}
+
+.resizer:hover,
+.resizer:active {
+  background-color: #409eff;
 }
 </style>

@@ -1,8 +1,5 @@
 <template>
-  <div class="right-panel">
-    <div class="section-header">
-      <span>{{ selectedFile ? selectedFile.name : 'SML Content' }}</span>
-    </div>
+  <div class="sml-editor-wrapper">
     <div class="editor-body">
       <div class="toolbar" v-if="selectedFile">
         <el-tooltip content="Send" placement="left">
@@ -116,21 +113,11 @@ const handleSave = () => {
 </script>
 
 <style scoped>
-.right-panel {
-  width: 420px;
-  flex-shrink: 0;
+.sml-editor-wrapper {
+  flex: 1;
   display: flex;
   flex-direction: column;
-}
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px;
-  background-color: #f5f7fa;
-  font-weight: bold;
-  border-bottom: 1px solid #dcdfe6;
+  min-height: 0;
 }
 
 .editor-body {
