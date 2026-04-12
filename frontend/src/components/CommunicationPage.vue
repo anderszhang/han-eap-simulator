@@ -371,6 +371,8 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
   justify-content: space-between;
   align-items: center;
   padding: 12px;
+  height: 48px;
+  box-sizing: border-box;
   background-color: #f5f7fa;
   border-bottom: 1px solid #dcdfe6;
   font-weight: bold;
