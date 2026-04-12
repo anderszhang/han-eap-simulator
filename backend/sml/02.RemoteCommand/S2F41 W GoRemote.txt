@@ -1,0 +1,7 @@
+S2F41 W
+<L 
+    <A 'GoRemote'>
+    <L 
+    >
+>
+.

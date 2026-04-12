@@ -1,0 +1,27 @@
+S2F41 W
+<L 
+  <A 'PP-SELECT'>
+  <L 
+    <L 
+      <A 'PORTID'>
+      <A '1'>
+    >
+    <L 
+      <A 'CARRIERID'>
+      <A 'Carrier1'>
+    >
+    <L 
+      <A 'LOTID'>
+      <A 'LOT001'>
+    >
+    <L 
+      <A 'PPID'>
+      <A ''>
+    >
+    <L 
+      <A 'SLOTSELMAP'>
+      <A '1000000000000000000000000'>
+    >
+  >
+>
+.

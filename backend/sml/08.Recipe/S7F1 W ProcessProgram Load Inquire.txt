@@ -1,0 +1,6 @@
+S7F1 W
+<L 
+    <A 'KLARF_100X_IMAGEATF'>
+    <A '19'>
+>
+.

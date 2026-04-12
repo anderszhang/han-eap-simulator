@@ -1,0 +1,44 @@
+S14F9 W
+<L 
+    <A 'top:top'>
+    <A 'ControlJob'>
+    <L 
+        <L 
+            <A 'ObjID'>
+            <A 'A023_CJ_20250115_02'>
+        >
+        <L 
+            <A 'CarrierInputSpec'>
+            <L 
+                <A 'PPBP0116'>
+            >
+        >
+        <L 
+            <A 'MtrlOutSpec'>
+            <L 
+            >
+        >
+        <L 
+            <A 'ProcessingCtrlSpec'>
+            <L 
+                <L 
+                    <A 'A023_PJ_20250115_02'>
+                    <L 
+                    >
+                    <L 
+                    >
+                >
+            >
+        >
+        <L 
+            <A 'ProcessOrderMgmt'>
+            <U1 1>
+        >
+        <L 
+            <A 'StartMethod'>
+            <Boolean True>
+        >
+    >
+>
+.
+

@@ -1,0 +1,39 @@
+S14F9 W
+<L 
+    <A 'Control_job_01'>
+    <A 'ControlJob'>
+    <L 
+        <L 
+            <A 'CarrierInputSpec'>
+            <L 
+                <A 'CarrierID'>
+            >
+        >
+        <L 
+            <A 'MtrlOutSpec'>
+            <L 
+            >
+        >
+        <L 
+            <A 'ProcessingCtrlSpec'>
+            <L 
+                <L 
+                    <A 'ProcessJob01'>
+                    <L 
+                    >
+                    <L 
+                    >
+                >
+            >
+        >
+        <L 
+            <A 'ProcessOrderMgmt'>
+            <U1 1>
+        >
+        <L 
+            <A 'StartMethod'>
+            <Boolean True>
+        >
+    >
+>
+.

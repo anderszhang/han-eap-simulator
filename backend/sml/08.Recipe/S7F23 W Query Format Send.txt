@@ -1,0 +1,22 @@
+S7F23 W
+<L
+	<A "12_bare_internal_PXTest">
+	<A "EagleT">
+	<A "5.10.0-1310">
+	<L
+		<L
+			<U2 3>
+			<L
+				<A "Author">
+				<A "me_admin">
+			>
+		>
+		<L
+			<U2 4>
+			<L
+				<A "LastUpdate">
+				<A "2014/03/13 14:37:10.547">
+			>
+		>
+	>
+>.

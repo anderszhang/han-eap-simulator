@@ -1,0 +1,10 @@
+S3F17 W
+<L 
+	<U4 0>  
+	<A 'CarrierOut'>  
+	<A 'PPME0014'>  
+	<U1 1> 
+	<L 
+	>
+>.
+
