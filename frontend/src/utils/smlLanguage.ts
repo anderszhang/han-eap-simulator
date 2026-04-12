@@ -61,4 +61,41 @@ export function registerSMLLanguage() {
     ],
     colors: {},
   })
+
+  monaco.languages.registerFoldingRangeProvider(SML_LANGUAGE_ID, {
+    provideFoldingRanges(model: monaco.editor.ITextModel): monaco.languages.FoldingRange[] {
+      const ranges: monaco.languages.FoldingRange[] = []
+      const lineCount = model.getLineCount()
+
+      // Message blocks in log view: fold from [hex...] line to end of message
+      let msgStart = 0
+      for (let i = 1; i <= lineCount; i++) {
+        if (model.getLineContent(i).startsWith('[')) {
+          if (msgStart > 0 && msgStart < i - 1) {
+            ranges.push({ start: msgStart, end: i - 1, kind: monaco.languages.FoldingRangeKind.Region })
+          }
+          msgStart = i
+        }
+      }
+      if (msgStart > 0 && msgStart < lineCount) {
+        ranges.push({ start: msgStart, end: lineCount, kind: monaco.languages.FoldingRangeKind.Region })
+      }
+
+      // SML lists: <L[N] opens, > closes
+      const stack: number[] = []
+      for (let i = 1; i <= lineCount; i++) {
+        const trimmed = model.getLineContent(i).trim()
+        if (trimmed.startsWith('<L') && !trimmed.endsWith('>')) {
+          stack.push(i)
+        } else if (trimmed === '>' && stack.length > 0) {
+          const start = stack.pop()!
+          if (start < i) {
+            ranges.push({ start, end: i })
+          }
+        }
+      }
+
+      return ranges
+    }
+  })
 }
