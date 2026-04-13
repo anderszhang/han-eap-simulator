@@ -202,9 +202,9 @@ func (m *Manager) tryAutoReply(engineID int, msg *hsms.DataMessage, session hsms
 		return
 	}
 
-	messages, errs := sml.ParseHSMSSlow(replySML)
-	if len(errs) > 0 || len(messages) == 0 {
-		log.Printf("Auto-reply SML parse error for engine %d: %v", engineID, errs)
+	messages, err := sml.ParseHSMS(replySML)
+	if err != nil || len(messages) == 0 {
+		log.Printf("Auto-reply SML parse error for engine %d: %v", engineID, err)
 		return
 	}
 
@@ -299,9 +299,9 @@ func (m *Manager) SendSML(engineID int, smlContent string) error {
 		return fmt.Errorf("engine %d is not running", engineID)
 	}
 
-	messages, errs := sml.ParseHSMSSlow(smlContent)
-	if len(errs) > 0 {
-		return fmt.Errorf("SML parse error: %v", errs[0])
+	messages, err := sml.ParseHSMS(smlContent)
+	if err != nil {
+		return fmt.Errorf("SML parse error: %v", err)
 	}
 	if len(messages) == 0 {
 		return fmt.Errorf("no valid message parsed from SML")
