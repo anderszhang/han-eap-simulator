@@ -75,7 +75,10 @@ onMounted(() => {
 
 <style scoped>
 .role-management {
-  padding: 20px;
+  padding: 4px 4px 16px 4px;
+  height: calc(100vh - 85px);
+  min-height: 400px;
+  box-sizing: border-box;
 }
 
 .mb-4 {

@@ -94,7 +94,7 @@
         </el-form-item>
 
         <el-form-item label="Variables">
-          <el-input v-model="formData.variables" placeholder="index1, index2 ...> Variables = index1, index2, 多个条件用;分割" />
+          <el-input v-model="formData.variables" placeholder="Variables = index1, index2, 多个条件用;分割" />
         </el-form-item>
 
         <el-form-item label="SML">
@@ -324,7 +324,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.autoreply-page { padding: 20px; }
+.autoreply-page { padding: 4px 4px 16px 4px; height: calc(100vh - 85px); min-height: 400px; box-sizing: border-box; }
 .card-header-actions { display: flex; justify-content: flex-end; margin-bottom: 16px; }
 .search-form { margin-bottom: 20px; padding: 20px; background-color: #f5f5f5; border-radius: 4px; }
 .pagination { margin-top: 20px; text-align: right; }
