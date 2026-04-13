@@ -2,20 +2,45 @@
   <div class="sml-section panel-section">
     <div class="section-header">
       <span>SML Files</span>
-      <el-button size="small" circle @click="handleRefresh" title="Refresh">
-        <el-icon><Refresh /></el-icon>
-      </el-button>
+      <span class="header-actions">
+        <el-button size="small" circle :type="showSearch ? 'primary' : ''" @click="toggleSearch" title="Search">
+          <el-icon><Search /></el-icon>
+        </el-button>
+        <el-button size="small" circle @click="openAddDialog" title="Add SML">
+          <el-icon><Plus /></el-icon>
+        </el-button>
+        <el-button size="small" circle @click="handleRefresh" title="Refresh">
+          <el-icon><Refresh /></el-icon>
+        </el-button>
+      </span>
+    </div>
+    <div v-if="showSearch" class="search-bar">
+      <el-input
+        v-model="searchQuery"
+        placeholder="Search files..."
+        clearable
+        size="small"
+        @input="handleSearch"
+        ref="searchInputRef"
+      >
+        <template #prefix>
+          <el-icon><Search /></el-icon>
+        </template>
+      </el-input>
     </div>
     <div class="sml-tree-container">
       <el-tree
+        ref="treeRef"
         :key="treeKey"
-        :data="treeData"
+        :data="displayData"
         node-key="id"
         :props="treeProps"
         :expand-on-click-node="false"
         :highlight-current="true"
-        :default-expanded-keys="expandedKeys"
+        :default-expanded-keys="searchExpandedKeys"
         @node-click="handleNodeClick"
+        @node-expand="handleNodeExpand"
+        @node-collapse="handleNodeCollapse"
       >
         <template #default="{ node, data }">
           <span class="tree-node" @dblclick.stop="handleDblClick(data)">
@@ -26,13 +51,48 @@
         </template>
       </el-tree>
     </div>
+
+    <el-dialog v-model="addDialogVisible" title="Add SML Node" width="480px" destroy-on-close>
+      <el-form :model="addForm" :rules="addFormRules" ref="addFormRef" label-width="80px">
+        <el-form-item label="Type" prop="type">
+          <el-select v-model="addForm.type" placeholder="Select Type" style="width: 100%" @change="addForm.content = ''">
+            <el-option label="Folder" value="folder" />
+            <el-option label="SML" value="sml" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="Parent" prop="parentId">
+          <el-tree-select
+            v-model="addForm.parentId"
+            :data="flatFolderData"
+            node-key="id"
+            :props="{ children: 'children', label: 'name' }"
+            clearable
+            placeholder="Root (Optional)"
+            style="width: 100%"
+            check-strictly
+          />
+        </el-form-item>
+        <el-form-item label="Name" prop="name">
+          <el-input v-model="addForm.name" placeholder="Enter name" maxlength="30" show-word-limit clearable />
+        </el-form-item>
+        <el-form-item v-if="addForm.type === 'sml'" label="Content" prop="content">
+          <el-input v-model="addForm.content" type="textarea" :rows="6" placeholder="SML content" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="addDialogVisible = false">Cancel</el-button>
+        <el-button type="primary" @click="handleAddSubmit" :loading="addSubmitting">Add</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { Refresh, Folder, Document } from '@element-plus/icons-vue'
-import type { SMLNode } from '../../types'
+import { ref, computed, nextTick, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Refresh, Folder, Document, Search, Plus } from '@element-plus/icons-vue'
+import { smlApi } from '../../api/sml'
+import type { SMLNode, SMLNodeRequest } from '../../types'
 
 interface Props {
   treeData: SMLNode[]
@@ -44,6 +104,7 @@ interface Emits {
   (e: 'node-click', node: SMLNode): void
   (e: 'node-dblclick', node: SMLNode): void
   (e: 'refresh'): void
+  (e: 'update:expandedKeys', keys: number[]): void
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -53,10 +114,137 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<Emits>()
 
 const treeKey = ref(0)
+const searchInputRef = ref()
+
+const showSearch = ref(false)
+const searchQuery = ref('')
+const searchExpandedKeys = ref<number[]>([])
+
+const addDialogVisible = ref(false)
+const addSubmitting = ref(false)
+const addFormRef = ref()
+
+const addForm = ref<SMLNodeRequest>({
+  type: 'folder',
+  name: '',
+  parentId: undefined,
+  content: ''
+})
+
+const addFormRules = {
+  type: [{ required: true, message: 'Please select type', trigger: 'change' }],
+  name: [
+    { required: true, message: 'Please enter name', trigger: 'blur' },
+    { min: 1, max: 30, message: 'Name length should be 1 to 30 characters', trigger: 'blur' }
+  ]
+}
 
 const treeProps = {
   children: 'children',
   label: 'name'
+}
+
+const flatFolderData = computed(() => {
+  const flatten = (nodes: SMLNode[]): SMLNode[] => {
+    let result: SMLNode[] = []
+    for (const node of nodes) {
+      if (node.type === 'folder') {
+        result.push({ ...node, children: [] })
+        if (node.children?.length) {
+          result = result.concat(flatten(node.children))
+        }
+      }
+    }
+    return result
+  }
+  return flatten(props.treeData)
+})
+
+const displayData = computed(() => {
+  if (!searchQuery.value.trim()) {
+    searchExpandedKeys.value = [...props.expandedKeys]
+    return props.treeData
+  }
+  const query = searchQuery.value.toLowerCase().trim()
+  const matches = new Set<number>()
+  const parentMap = new Map<number, number>()
+
+  const buildParentMap = (nodes: SMLNode[], parentId?: number) => {
+    for (const node of nodes) {
+      if (parentId !== undefined) parentMap.set(node.id, parentId)
+      if (node.children?.length) buildParentMap(node.children, node.id)
+    }
+  }
+  buildParentMap(props.treeData)
+
+  const findMatches = (nodes: SMLNode[]) => {
+    for (const node of nodes) {
+      if (node.name.toLowerCase().includes(query)) {
+        matches.add(node.id)
+        let pid = parentMap.get(node.id)
+        while (pid !== undefined) {
+          matches.add(pid)
+          pid = parentMap.get(pid)
+        }
+      }
+      if (node.children?.length) findMatches(node.children)
+    }
+  }
+  findMatches(props.treeData)
+
+  const filter = (nodes: SMLNode[]): SMLNode[] => {
+    const result: SMLNode[] = []
+    for (const node of nodes) {
+      if (matches.has(node.id)) {
+        const filtered: SMLNode = { ...node }
+        if (node.children?.length) {
+          filtered.children = filter(node.children)
+        }
+        result.push(filtered)
+      }
+    }
+    return result
+  }
+
+  const expanded = new Set<number>()
+  const collectIds = (nodes: SMLNode[]) => {
+    for (const node of nodes) {
+      if (node.children?.length) {
+        expanded.add(node.id)
+        collectIds(node.children)
+      }
+    }
+  }
+  const filtered = filter(props.treeData)
+  collectIds(filtered)
+  searchExpandedKeys.value = [...expanded]
+
+  return filtered
+})
+
+const toggleSearch = () => {
+  showSearch.value = !showSearch.value
+  if (!showSearch.value) {
+    searchQuery.value = ''
+  } else {
+    nextTick(() => {
+      searchInputRef.value?.focus()
+    })
+  }
+}
+
+const handleSearch = () => {
+  // displayData is reactive, auto-updates
+}
+
+const handleNodeExpand = (data: SMLNode) => {
+  if (!props.expandedKeys.includes(data.id)) {
+    emit('update:expandedKeys', [...props.expandedKeys, data.id])
+  }
+}
+
+const handleNodeCollapse = (data: SMLNode) => {
+  emit('update:expandedKeys', props.expandedKeys.filter(k => k !== data.id))
 }
 
 const handleNodeClick = (data: SMLNode) => {
@@ -73,6 +261,42 @@ const handleRefresh = () => {
   treeKey.value++
   emit('refresh')
 }
+
+const openAddDialog = () => {
+  addForm.value = {
+    type: 'sml',
+    name: '',
+    parentId: undefined,
+    content: ''
+  }
+  addDialogVisible.value = true
+}
+
+const handleAddSubmit = async () => {
+  try {
+    await addFormRef.value.validate()
+  } catch {
+    return
+  }
+
+  addSubmitting.value = true
+  try {
+    await smlApi.createNode(addForm.value)
+    ElMessage.success('Added successfully')
+    addDialogVisible.value = false
+    emit('refresh')
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.error || 'Failed to add')
+  } finally {
+    addSubmitting.value = false
+  }
+}
+
+watch(() => props.expandedKeys, (keys) => {
+  if (!searchQuery.value.trim()) {
+    searchExpandedKeys.value = [...keys]
+  }
+}, { immediate: true })
 </script>
 
 <style scoped>
@@ -91,6 +315,17 @@ const handleRefresh = () => {
   background-color: #f5f7fa;
   font-weight: bold;
   border-bottom: 1px solid #dcdfe6;
+}
+
+.header-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.search-bar {
+  padding: 6px 12px;
+  border-bottom: 1px solid #e4e7ed;
+  background-color: #fafafa;
 }
 
 .sml-tree-container {

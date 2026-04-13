@@ -13,7 +13,8 @@
         class="engine-item"
         :class="{ 
           active: selectedEngineId === engine.id,
-          'log-active': logActiveEngineId === engine.id 
+          'log-active': connectedEngineIds.has(engine.id),
+          'send-active': activeSendEngineId === engine.id
         }"
       >
         <span
@@ -49,10 +50,10 @@
           <!-- 日志订阅开关 -->
           <el-switch
             size="small"
-            :model-value="logActiveEngineId === engine.id"
+            :model-value="connectedEngineIds.has(engine.id)"
             :disabled="engine.status !== 'running'"
             @change="handleToggleLog(engine)"
-            :title="logActiveEngineId === engine.id ? 'Stop Log Stream' : 'Start Log Stream'"
+            :title="connectedEngineIds.has(engine.id) ? 'Stop Log Stream' : 'Start Log Stream'"
             inline-prompt
             active-text="开"
             inactive-text="关"
@@ -85,8 +86,9 @@ interface Props {
   engines: EngineItem[]
   selectedEngineId: number | null
   loading?: boolean
-  logActiveEngineId: number | null  // 当前订阅日志的engine
-  operatingEngines: Set<number>     // 正在操作的engine
+  connectedEngineIds: Set<number>
+  activeSendEngineId: number | null
+  operatingEngines: Set<number>
 }
 
 interface Emits {
@@ -169,6 +171,15 @@ const handleToggleLog = (engine: EngineItem) => {
 
 .engine-item.log-active {
   background-color: #fff7e6;
+}
+
+.engine-item.send-active {
+  border-left: 2px solid #409eff;
+  margin-left: -2px;
+}
+
+.engine-item.send-active .engine-name {
+  color: #409eff;
 }
 
 .status-bar {

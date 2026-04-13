@@ -12,7 +12,8 @@
             :engines="engines"
             :selected-engine-id="selectedEngineId"
             :loading="loading"
-            :log-active-engine-id="activeLogEngineId"
+            :connected-engine-ids="connectedEngineIds"
+            :active-send-engine-id="activeSendEngineId"
             :operating-engines="operatingEngines"
             @select-engine="handleSelectEngine"
             @toggle-engine="handleToggleEngine"
@@ -23,7 +24,7 @@
           <SmlTree
             :tree-data="smlTreeData"
             :selected-file="selectedSmlFile"
-            :expanded-keys="expandedKeys"
+            v-model:expanded-keys="expandedKeys"
             @node-click="handleSmlNodeClick"
             @node-dblclick="handleSmlDblClick"
             @refresh="loadSmlTree"
@@ -38,8 +39,8 @@
         <!-- Center Panel -->
         <CommLogs
           ref="commLogsRef"
-          :connected="wsConnected"
-          @clear-logs="handleClearLogs"
+          :engine-name-lookup="getEngineName"
+          @tab-close="handleTabClose"
         />
 
         <!-- Right Resizer -->
@@ -57,7 +58,7 @@
           <SmlEditorInner
             ref="smlEditorRef"
             :selected-file="selectedSmlFile"
-            :connected-engine-id="activeLogEngineId"
+            :connected-engine-id="activeSendEngineId"
             @save="handleSaveSml"
           />
         </div>
@@ -67,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useEngines, type EngineItem } from '../composables/useEngines'
 import { useWebSocket, type EngineInfo } from '../composables/useWebSocket'
@@ -95,16 +96,19 @@ const {
 } = useEngines()
 
 const {
-  wsConnected,
-  activeLogEngineId,
+  connectedEngineIds,
   connectEngine,
   disconnectEngine,
-  isEngineConnected
+  isEngineConnected,
+  getEngine: getWsEngine
 } = useWebSocket({
   onConnect: (engineId: number) => {
     const engine = getEngine(engineId)
     if (engine) {
       ElMessage.success(`Log stream connected to ${engine.engineName}`)
+    }
+    if (commLogsRef.value) {
+      commLogsRef.value.addTab(engineId)
     }
   },
   onDisconnect: (engineId: number) => {
@@ -112,10 +116,13 @@ const {
     if (engine) {
       ElMessage.info(`Log stream disconnected from ${engine.engineName}`)
     }
-  },
-  onMessage: (_engineId: number, message: string) => {
     if (commLogsRef.value) {
-      commLogsRef.value.addLogMessage(message)
+      commLogsRef.value.removeTab(engineId)
+    }
+  },
+  onMessage: (engineId: number, message: string) => {
+    if (commLogsRef.value) {
+      commLogsRef.value.addLogMessage(engineId, message)
     }
   },
   onError: (engineId: number) => {
@@ -133,8 +140,15 @@ const smlTreeData = ref<SMLNode[]>([])
 const selectedSmlFile = ref<SMLNode | null>(null)
 const expandedKeys = ref<number[]>([])
 
+const getEngineName = (engineId: number): string => {
+  return getEngine(engineId)?.engineName || getWsEngine(engineId)?.engineName || `Engine ${engineId}`
+}
+
 const commLogsRef = ref<InstanceType<typeof CommLogs>>()
-const smlEditorRef = ref<InstanceType<typeof SmlEditor>>()
+
+const activeSendEngineId = computed(() => {
+  return commLogsRef.value?.activeTabId ?? null
+})
 const layoutRef = ref<HTMLElement>()
 
 const leftCollapsed = ref(false)
@@ -191,7 +205,7 @@ onMounted(async () => {
 onUnmounted(() => {
   document.removeEventListener('mousemove', onMouseMove)
   document.removeEventListener('mouseup', onMouseUp)
-  disconnectEngine()
+  disconnectEngine() // disconnect all
 })
 
 const loadSmlTree = async () => {
@@ -217,7 +231,7 @@ const handleSelectEngine = (engineId: number) => {
 const handleToggleEngine = async (engine: EngineItem) => {
   if (engine.status === 'running') {
     if (isEngineConnected(engine.id)) {
-      disconnectEngine()
+      disconnectEngine(engine.id)
     }
     await stopEngine(engine.id)
   } else {
@@ -227,11 +241,14 @@ const handleToggleEngine = async (engine: EngineItem) => {
 
 const handleToggleLog = (engine: EngineItem) => {
   if (isEngineConnected(engine.id)) {
-    disconnectEngine()
+    disconnectEngine(engine.id)
   } else {
-    disconnectEngine()
     connectEngine(engine as unknown as EngineInfo)
   }
+}
+
+const handleTabClose = (engineId: number) => {
+  disconnectEngine(engineId)
 }
 
 const handleSmlNodeClick = (data: SMLNode) => {
@@ -245,7 +262,7 @@ const handleSmlNodeClick = (data: SMLNode) => {
 const handleSmlDblClick = async (data: SMLNode) => {
   selectedSmlFile.value = data
 
-  if (!activeLogEngineId.value) {
+  if (!activeSendEngineId.value) {
     ElMessage.warning('Subscribe to an engine log stream first, then double-click to send.')
     return
   }
@@ -256,16 +273,10 @@ const handleSmlDblClick = async (data: SMLNode) => {
   }
 
   try {
-    await engineApi.sendSML(activeLogEngineId.value, data.content)
+    await engineApi.sendSML(activeSendEngineId.value, data.content)
     ElMessage.success(`Sent "${data.name}" to engine`)
   } catch (error: any) {
     ElMessage.error(error?.response?.data?.error || 'Failed to send SML')
-  }
-}
-
-const handleClearLogs = () => {
-  if (commLogsRef.value) {
-    commLogsRef.value.clearLogs()
   }
 }
 
@@ -305,11 +316,11 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 .communication-page {
   height: 100%;
   box-sizing: border-box;
-  padding: 4px;
+  padding: 4px 4px 16px 4px;
 }
 
 .communication-page :deep(.el-card) {
-  height: calc(100vh - 60px);
+  height: calc(100vh - 85px);
   min-height: 400px;
 }
 
