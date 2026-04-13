@@ -14,6 +14,7 @@ type CommLogger struct {
 	engineName  string
 	logDir      string
 	file        *os.File
+	rawFile     *os.File
 	currentDate string
 	mu          sync.Mutex
 }
@@ -52,6 +53,13 @@ func (l *CommLogger) getLogFilePath() string {
 	return filepath.Join(l.logDir, filename)
 }
 
+// getRawLogFilePath 获取原始报文日志文件路径
+func (l *CommLogger) getRawLogFilePath() string {
+	date := time.Now().Format("20060102")
+	filename := fmt.Sprintf("%s_%s_raw.log", l.engineName, date)
+	return filepath.Join(l.logDir, filename)
+}
+
 // openFile 打开日志文件
 func (l *CommLogger) openFile() error {
 	l.mu.Lock()
@@ -59,13 +67,14 @@ func (l *CommLogger) openFile() error {
 
 	currentDate := time.Now().Format("20060102")
 
-	// 如果日期变化或文件未打开，需要重新打开文件
 	if l.currentDate != currentDate || l.file == nil {
 		if l.file != nil {
 			l.file.Close()
 		}
+		if l.rawFile != nil {
+			l.rawFile.Close()
+		}
 
-		// 确保日志目录存在
 		if err := os.MkdirAll(l.logDir, 0755); err != nil {
 			return fmt.Errorf("failed to create log directory: %w", err)
 		}
@@ -75,8 +84,15 @@ func (l *CommLogger) openFile() error {
 		if err != nil {
 			return fmt.Errorf("failed to open log file: %w", err)
 		}
-
 		l.file = file
+
+		rawPath := l.getRawLogFilePath()
+		rawF, err := os.OpenFile(rawPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		if err != nil {
+			return fmt.Errorf("failed to open raw log file: %w", err)
+		}
+		l.rawFile = rawF
+
 		l.currentDate = currentDate
 	}
 
@@ -122,9 +138,26 @@ func (l *CommLogger) LogSend(content string) error {
 	return l.Log("send", content)
 }
 
-// LogReceive 记录接收日志
 func (l *CommLogger) LogReceive(content string) error {
 	return l.Log("receive", content)
+}
+
+func (l *CommLogger) LogRaw(direction, rawContent string) error {
+	if err := l.openFile(); err != nil {
+		return err
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	timestamp := time.Now().Format("2006-01-02 15:04:05.000")
+	dirLabel := "Send"
+	if direction == "receive" {
+		dirLabel = "Receive"
+	}
+	logLine := fmt.Sprintf("%s   %s   %s\n", timestamp, dirLabel, rawContent)
+	_, err := l.rawFile.WriteString(logLine)
+	return err
 }
 
 // Close 关闭日志文件
@@ -133,9 +166,12 @@ func (l *CommLogger) Close() error {
 	defer l.mu.Unlock()
 
 	if l.file != nil {
-		err := l.file.Close()
+		l.file.Close()
 		l.file = nil
-		return err
+	}
+	if l.rawFile != nil {
+		l.rawFile.Close()
+		l.rawFile = nil
 	}
 	return nil
 }

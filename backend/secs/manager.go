@@ -136,6 +136,10 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 	session := hsmsConn.AddSession(uint16(eng.DeviceID))
 
 	engineID := eng.ID
+	session.AddConnStateChangeHandler(func(conn hsms.Connection, prevState hsms.ConnState, newState hsms.ConnState) {
+		m.logAndBroadcast(engineID, "send", fmt.Sprintf("HSMS state: %s -> %s", prevState.String(), newState.String()))
+	})
+
 	session.AddDataMessageHandler(func(msg *hsms.DataMessage, session hsms.Session) {
 		m.handleMessage(engineID, msg, session)
 	})

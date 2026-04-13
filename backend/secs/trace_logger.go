@@ -75,16 +75,11 @@ func formatRawBytes(raw string) string {
 	return "[" + raw + "]"
 }
 
-// formatContent formats the log content for display.
-// When the SML body is not provided by the library (MsgInfo uses sml=false),
-// it decodes the raw hex bytes to extract the data item's SML representation.
-func (l *TraceLogger) formatContent(info *TraceInfo, isSend bool) string {
+// formatSMLContent formats SML-only content for WebSocket display (no raw hex).
+func (l *TraceLogger) formatSMLContent(info *TraceInfo) string {
 	var sb strings.Builder
 
 	if info.MsgType == "data.msg" && info.Stream != "" && info.Function != "" {
-		rawFormatted := formatRawBytes(info.Raw)
-		sb.WriteString(rawFormatted)
-		sb.WriteString("\n")
 		sb.WriteString(fmt.Sprintf("S%sF%s", info.Stream, info.Function))
 		sb.WriteString("\n")
 
@@ -97,11 +92,15 @@ func (l *TraceLogger) formatContent(info *TraceInfo, isSend bool) string {
 		}
 	} else {
 		msgType := strings.ToUpper(info.MsgType)
-		rawFormatted := formatRawBytes(info.Raw)
-		sb.WriteString(fmt.Sprintf("%s %s", msgType, rawFormatted))
+		sb.WriteString(fmt.Sprintf("%s %s", msgType, formatRawBytes(info.Raw)))
 	}
 
 	return sb.String()
+}
+
+// formatRawContent formats raw hex content for file logging.
+func formatRawContent(info *TraceInfo) string {
+	return formatRawBytes(info.Raw)
 }
 
 // decodeSMLFromRaw decodes the raw hex string into an SML body string.
@@ -130,29 +129,28 @@ func (l *TraceLogger) logTrace(msg string, keysAndValues ...any) {
 	info := l.parseTraceInfo(keysAndValues...)
 
 	var direction string
-	var content string
 
 	if strings.Contains(msg, "trace: send message") {
 		direction = "send"
-		content = l.formatContent(info, true)
 	} else if strings.Contains(msg, "trace: received message") {
 		direction = "receive"
-		content = l.formatContent(info, false)
 	} else {
 		return
 	}
 
-	// 记录到日志文件
+	smlContent := l.formatSMLContent(info)
+	rawContent := formatRawContent(info)
+
 	if commLogger := GetLogger(l.engineID); commLogger != nil {
 		if direction == "send" {
-			commLogger.LogSend(content)
+			commLogger.LogSend(smlContent)
 		} else {
-			commLogger.LogReceive(content)
+			commLogger.LogReceive(smlContent)
 		}
+		commLogger.LogRaw(direction, rawContent)
 	}
 
-	// 广播到 WebSocket（让前端也能看到 trace 日志）
-	broadcast.BroadcastLog(l.engineID, direction, content)
+	broadcast.BroadcastLog(l.engineID, direction, smlContent)
 }
 
 // Debug 实现 logger.Logger 接口
