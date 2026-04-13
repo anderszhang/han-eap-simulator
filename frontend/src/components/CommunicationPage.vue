@@ -390,30 +390,24 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 .resizer {
   width: 6px;
   flex-shrink: 0;
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: col-resize;
-  z-index: 1;
+  background-color: #f5f7fa;
+  transition: background-color 0.15s;
 }
 
-.resizer::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 2.5px;
-  width: 1px;
+.resizer:hover {
   background-color: #dcdfe6;
-}
-
-.resizer.resizer-collapsed::before {
-  background-color: transparent;
 }
 
 .resizer.resizer-collapsed {
   cursor: default;
+}
+
+.resizer.resizer-collapsed:hover {
+  background-color: #f5f7fa;
 }
 
 .resizer-btn {

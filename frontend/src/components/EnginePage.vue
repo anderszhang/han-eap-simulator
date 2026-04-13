@@ -1,71 +1,69 @@
 <template>
   <div class="engine-page">
     <el-card>
-      <div class="card-header-actions">
+      <div class="toolbar">
         <el-button type="primary" @click="handleAdd">
           <el-icon><Plus /></el-icon>
           Add Engine
         </el-button>
+        <span class="toolbar-label">Engines</span>
       </div>
 
+      <div class="search-bar">
+        <el-form :model="searchForm" inline>
+          <el-form-item label="Mode">
+            <el-select v-model="searchForm.mode" placeholder="All" clearable style="width: 120px">
+              <el-option label="Active" value="active" />
+              <el-option label="Passive" value="passive" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="Name">
+            <el-input v-model="searchForm.engineName" placeholder="Engine Name" clearable style="width: 140px" />
+          </el-form-item>
+          <el-form-item label="IP">
+            <el-input v-model="searchForm.ip" placeholder="IP Address" clearable style="width: 140px" />
+          </el-form-item>
+          <el-form-item label="Port">
+            <el-input-number v-model="searchForm.port" :min="1" :max="65535" clearable controls-position="right" style="width: 120px" />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" @click="handleSearch">
+              <el-icon><Search /></el-icon>
+              Search
+            </el-button>
+            <el-button @click="handleReset">
+              <el-icon><Refresh /></el-icon>
+              Reset
+            </el-button>
+          </el-form-item>
+        </el-form>
+      </div>
 
-      <!-- Search Form -->
-      <el-form :model="searchForm" inline class="search-form">
-        <el-form-item label="Comm Mode">
-          <el-select v-model="searchForm.mode" placeholder="Select Mode" clearable style="width: 240px">
-            <el-option label="Active" value="active" />
-            <el-option label="Passive" value="passive" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="Engine Name">
-          <el-input v-model="searchForm.engineName" placeholder="Enter Engine Name" clearable />
-        </el-form-item>
-        <el-form-item label="IP">
-          <el-input v-model="searchForm.ip" placeholder="Enter IP" clearable />
-        </el-form-item>
-        <el-form-item label="Device ID">
-          <el-input-number v-model="searchForm.deviceId" placeholder="Device ID" :min="0" :max="9999" clearable />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleSearch">
-            <el-icon><Search /></el-icon>
-            Search
-          </el-button>
-          <el-button @click="handleReset">
-            <el-icon><Refresh /></el-icon>
-            Reset
-          </el-button>
-        </el-form-item>
-      </el-form>
-
-      <!-- Engine Table -->
-      <el-table :data="tableData" border style="width: 100%" v-loading="loading">
-        <el-table-column prop="mode" label="Comm Mode" width="100">
+      <el-table :data="tableData" style="width: 100%" v-loading="loading" class="engine-table">
+        <el-table-column prop="mode" label="Mode" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.mode === 'active' ? 'success' : 'warning'">
+            <el-tag :type="row.mode === 'active' ? 'success' : 'warning'" size="small">
               {{ row.mode === 'active' ? 'Active' : 'Passive' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="engineName" label="Engine Name" width="120" />
-        <el-table-column prop="ip" label="IP" width="120" />
-        <el-table-column prop="port" label="Port" width="80" />
-        <el-table-column prop="t3" label="T3" width="60" />
-        <el-table-column prop="t5" label="T5" width="60" />
-        <el-table-column prop="t6" label="T6" width="60" />
-        <el-table-column prop="t7" label="T7" width="60" />
-        <el-table-column prop="t8" label="T8" width="60" />
-        <el-table-column prop="deviceId" label="Device ID" width="80" />
-        <el-table-column prop="description" label="Description" />
-        <el-table-column prop="createTime" label="Created" width="140" />
-        <el-table-column label="Status" width="100">
+        <el-table-column prop="engineName" label="Name" width="130" />
+        <el-table-column label="IP:Port" width="160">
           <template #default="{ row }">
-            <el-tag :type="getStatusTagType(row.status)">
-              {{ getStatusText(row.status) }}
-            </el-tag>
+            {{ row.ip || '-' }}:{{ row.port }}
           </template>
         </el-table-column>
-        <el-table-column label="Operations" width="180" fixed="right">
+        <el-table-column prop="deviceId" label="Dev ID" width="80" />
+        <el-table-column prop="description" label="Description" min-width="120" show-overflow-tooltip />
+        <el-table-column label="Status" width="100">
+          <template #default="{ row }">
+            <span class="status-cell">
+              <span class="status-dot" :style="{ backgroundColor: getStatusColor(row.status) }"></span>
+              {{ getStatusText(row.status) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="Operations" width="120" fixed="right">
           <template #default="{ row }">
             <el-button
               size="small"
@@ -73,23 +71,23 @@
               :disabled="row.status === 'starting'"
               @click="handleStartStop(row)"
               circle
+              :title="row.status === 'running' ? 'Stop' : 'Start'"
             >
               <el-icon>
                 <VideoPlay v-if="row.status !== 'running'" />
                 <VideoPause v-else />
               </el-icon>
             </el-button>
-            <el-button size="small" type="primary" @click="handleEdit(row)" circle>
+            <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
               <el-icon><Edit /></el-icon>
             </el-button>
-            <el-button size="small" type="danger" @click="handleDelete(row)" circle>
+            <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
               <el-icon><Delete /></el-icon>
             </el-button>
           </template>
         </el-table-column>
       </el-table>
 
-      <!-- Pagination -->
       <div class="pagination">
         <el-pagination
           v-model:current-page="pagination.currentPage"
@@ -103,107 +101,96 @@
       </div>
     </el-card>
 
-    <!-- Add/Edit Dialog -->
-    <el-dialog
+    <el-drawer
       v-model="dialogVisible"
       :title="isEdit ? 'Edit Engine' : 'Add Engine'"
-      width="500px"
+      size="420px"
+      :destroy-on-close="true"
       @close="handleDialogClose"
     >
-       <el-form
-         ref="formRef"
-         :model="formData"
-         :rules="formRules"
-         label-width="120px"
-       >
-         <el-row :gutter="20">
-           <el-col :span="12">
-              <el-form-item label="Engine Name" prop="engineName">
-                <el-input v-model="formData.engineName" placeholder="Enter Engine Name" />
-              </el-form-item>
-           </el-col>
-           <el-col :span="12">
-              <el-form-item label="Comm Mode" prop="mode">
-                <el-select v-model="formData.mode" placeholder="Select Mode" style="width: 240px">
-                  <el-option label="Active" value="active" />
-                  <el-option label="Passive" value="passive" />
-                </el-select>
-              </el-form-item>
-           </el-col>
-         </el-row>
+      <el-form
+        ref="formRef"
+        :model="formData"
+        :rules="formRules"
+        label-width="120px"
+      >
+        <el-form-item label="Name" prop="engineName">
+          <el-input v-model="formData.engineName" placeholder="Enter Engine Name" />
+        </el-form-item>
 
-         <el-row :gutter="20">
-           <el-col :span="12">
-             <el-form-item label="IP" prop="ip">
-               <el-input 
-                 v-model="formData.ip" 
-                 placeholder="Enter IP" 
-                 :disabled="formData.mode === 'passive'"
-               />
-             </el-form-item>
-           </el-col>
-           <el-col :span="12">
-             <el-form-item label="Port" prop="port">
-               <el-input-number v-model="formData.port" :min="1" :max="65535" />
-             </el-form-item>
-           </el-col>
-         </el-row>
+        <el-form-item label="Comm Mode" prop="mode">
+          <el-select v-model="formData.mode" placeholder="Select Mode" style="width: 100%">
+            <el-option label="Active" value="active" />
+            <el-option label="Passive" value="passive" />
+          </el-select>
+        </el-form-item>
 
-         <el-row :gutter="20">
-           <el-col :span="12">
-             <el-form-item label="T3" prop="t3">
-               <el-input-number v-model="formData.t3" :min="0" :max="9999" />
-             </el-form-item>
-           </el-col>
-           <el-col :span="12">
-             <el-form-item label="T5" prop="t5">
-               <el-input-number v-model="formData.t5" :min="0" :max="9999" />
-             </el-form-item>
-           </el-col>
-         </el-row>
+        <el-form-item label="IP" prop="ip">
+          <el-input
+            v-model="formData.ip"
+            placeholder="Enter IP"
+            :disabled="formData.mode === 'passive'"
+          />
+        </el-form-item>
 
-         <el-row :gutter="20">
-           <el-col :span="12">
-             <el-form-item label="T6" prop="t6">
-               <el-input-number v-model="formData.t6" :min="0" :max="9999" />
-             </el-form-item>
-           </el-col>
-           <el-col :span="12">
-             <el-form-item label="T7" prop="t7">
-               <el-input-number v-model="formData.t7" :min="0" :max="9999" />
-             </el-form-item>
-           </el-col>
-         </el-row>
+        <el-form-item label="Port" prop="port">
+          <el-input-number v-model="formData.port" :min="1" :max="65535" controls-position="right" style="width: 100%" />
+        </el-form-item>
 
-         <el-row :gutter="20">
-           <el-col :span="12">
-             <el-form-item label="T8" prop="t8">
-               <el-input-number v-model="formData.t8" :min="0" :max="9999" />
-             </el-form-item>
-           </el-col>
-           <el-col :span="12">
-             <el-form-item label="Device ID" prop="deviceId">
-               <el-input-number v-model="formData.deviceId" :min="0" :max="9999" />
-             </el-form-item>
-           </el-col>
-         </el-row>
+        <el-form-item label="Device ID" prop="deviceId">
+          <el-input-number v-model="formData.deviceId" :min="0" :max="9999" controls-position="right" style="width: 100%" />
+        </el-form-item>
 
-         <el-form-item label="Description">
-           <el-input
-             v-model="formData.description"
-             type="textarea"
-             placeholder="Enter Description"
-             :rows="3"
-           />
-         </el-form-item>
-       </el-form>
+        <el-divider content-position="left">Timeouts (sec)</el-divider>
+
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="T3" prop="t3" label-width="50px">
+              <el-input-number v-model="formData.t3" :min="0" :max="9999" controls-position="right" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="T5" prop="t5" label-width="50px">
+              <el-input-number v-model="formData.t5" :min="0" :max="9999" controls-position="right" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="T6" prop="t6" label-width="50px">
+              <el-input-number v-model="formData.t6" :min="0" :max="9999" controls-position="right" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="T7" prop="t7" label-width="50px">
+              <el-input-number v-model="formData.t7" :min="0" :max="9999" controls-position="right" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="T8" prop="t8" label-width="50px">
+              <el-input-number v-model="formData.t8" :min="0" :max="9999" controls-position="right" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-form-item label="Description">
+          <el-input
+            v-model="formData.description"
+            type="textarea"
+            placeholder="Enter Description"
+            :rows="3"
+          />
+        </el-form-item>
+      </el-form>
       <template #footer>
-        <span class="dialog-footer">
-          <el-button @click="dialogVisible = false">Cancel</el-button>
-          <el-button type="primary" @click="handleSubmit">Confirm</el-button>
-        </span>
+        <el-button @click="dialogVisible = false">Cancel</el-button>
+        <el-button type="primary" @click="handleSubmit">Confirm</el-button>
       </template>
-    </el-dialog>
+    </el-drawer>
   </div>
 </template>
 
@@ -226,7 +213,7 @@ const searchForm = reactive({
   mode: '',
   engineName: '',
   ip: '',
-  deviceId: null
+  port: null as number | null
 })
 
 // Form data
@@ -316,8 +303,8 @@ const filterData = async () => {
       ip: searchForm.ip || undefined,
     }
 
-    if (searchForm.deviceId !== null && searchForm.deviceId !== undefined) {
-      params.deviceId = searchForm.deviceId
+    if (searchForm.port !== null && searchForm.port !== undefined) {
+      params.port = searchForm.port
     }
 
     const response = await engineApi.getEngines(params)
@@ -344,7 +331,7 @@ const handleReset = () => {
   searchForm.mode = ''
   searchForm.engineName = ''
   searchForm.ip = ''
-  searchForm.deviceId = null
+  searchForm.port = null
   pagination.currentPage = 1
   filterData()
 }
@@ -399,12 +386,13 @@ const handleEdit = (row: Engine) => {
 // Delete engine
 const handleDelete = (row: Engine) => {
   ElMessageBox.confirm(
-    `Are you sure to delete engine "${row.engineName}"?`,
-    'Confirm Delete',
+    `This will permanently delete engine "${row.engineName}". Continue?`,
+    '⚠ Confirm Delete',
     {
       confirmButtonText: 'Delete',
       cancelButtonText: 'Cancel',
-      type: 'warning',
+      type: 'error',
+      confirmButtonClass: 'el-button--danger',
     }
   ).then(async () => {
     try {
@@ -449,16 +437,16 @@ const getStatusText = (status: string | undefined): string => {
   }
 }
 
-const getStatusTagType = (status: string | undefined): string => {
+const getStatusColor = (status: string | undefined): string => {
   switch (status) {
     case 'starting':
-      return 'warning'
+      return '#E6A23C'
     case 'running':
-      return 'success'
+      return '#67C23A'
     case 'error':
-      return 'danger'
+      return '#F56C6C'
     default:
-      return 'info'
+      return '#909399'
   }
 }
 
@@ -529,28 +517,76 @@ onMounted(() => {
   box-sizing: border-box;
 }
 
-.card-header-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 16px;
+.engine-page :deep(.el-card) {
+  height: 100%;
 }
 
-.search-form {
-  margin-bottom: 20px;
-  padding: 20px;
-  background-color: #f5f5f5;
-  border-radius: 4px;
+.engine-page :deep(.el-card__body) {
+  height: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 12px;
+  height: 45px;
+  box-sizing: border-box;
+  border-bottom: 1px solid #dcdfe6;
+  background-color: #f5f7fa;
+  flex-shrink: 0;
+}
+
+.toolbar-label {
+  font-weight: bold;
+  font-size: 14px;
+  color: #303133;
+}
+
+.search-bar {
+  padding: 6px 12px;
+  border-bottom: 1px solid #e4e7ed;
+  background-color: #fafafa;
+  flex-shrink: 0;
+}
+
+.search-bar :deep(.el-form-item) {
+  margin-bottom: 6px;
+}
+
+.search-bar :deep(.el-form-item__label) {
+  font-size: 13px;
+}
+
+.engine-table {
+  flex: 1;
+  min-height: 0;
+}
+
+.status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .pagination {
-  margin-top: 20px;
-  text-align: right;
-}
-
-.dialog-footer {
+  padding: 12px;
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
+  flex-shrink: 0;
+  border-top: 1px solid #ebeef5;
 }
 
 :deep(.el-table .cell) {
@@ -559,5 +595,18 @@ onMounted(() => {
 
 :deep(.el-form-item) {
   margin-bottom: 18px;
+}
+
+:deep(.el-drawer__body) {
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+:deep(.el-drawer__footer) {
+  padding: 12px 20px;
+  border-top: 1px solid #e4e7ed;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }
 </style>

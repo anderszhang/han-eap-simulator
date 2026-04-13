@@ -1,60 +1,58 @@
 <template>
   <div class="autoreply-page">
     <el-card>
-      <div class="card-header-actions">
+      <div class="toolbar">
         <el-button type="primary" @click="handleAdd">
           <el-icon><Plus /></el-icon>
           Add AutoReply
         </el-button>
+        <span class="toolbar-label">AutoReply</span>
       </div>
 
-      <el-form :model="searchForm" inline class="search-form">
-        <el-form-item label="SxFy">
-          <el-input v-model="searchForm.sxFy" placeholder="e.g. S6F11" clearable />
-        </el-form-item>
-        <el-form-item label="Engine">
-          <el-select v-model="searchForm.engineId" placeholder="All Engines" clearable style="width: 200px">
-            <el-option v-for="e in engines" :key="e.id" :label="e.engineName" :value="e.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleSearch">
-            <el-icon><Search /></el-icon>
-            Search
-          </el-button>
-          <el-button @click="handleReset">
-            <el-icon><Refresh /></el-icon>
-            Reset
-          </el-button>
-        </el-form-item>
-      </el-form>
+      <div class="search-bar">
+        <el-form :model="searchForm" inline>
+          <el-form-item label="SxFy">
+            <el-input v-model="searchForm.sxFy" placeholder="e.g. S6F11" clearable style="width: 140px" />
+          </el-form-item>
+          <el-form-item label="Engine">
+            <el-select v-model="searchForm.engineId" placeholder="All" clearable style="width: 160px">
+              <el-option v-for="e in engines" :key="e.id" :label="e.engineName" :value="e.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" @click="handleSearch">
+              <el-icon><Search /></el-icon>
+              Search
+            </el-button>
+            <el-button @click="handleReset">
+              <el-icon><Refresh /></el-icon>
+              Reset
+            </el-button>
+          </el-form-item>
+        </el-form>
+      </div>
 
-      <el-table :data="tableData" border style="width: 100%" v-loading="loading">
-        <el-table-column type="index" label="#" width="60" />
+      <el-table :data="tableData" style="width: 100%" v-loading="loading" class="data-table">
+        <el-table-column type="index" label="#" width="50" />
         <el-table-column prop="sxFy" label="SxFy" width="100" />
-        <el-table-column prop="engineName" label="Engine" width="140">
+        <el-table-column prop="engineName" label="Engine" width="130">
           <template #default="{ row }">
             {{ row.engineName || 'Any' }}
           </template>
         </el-table-column>
-        <el-table-column prop="reply" label="Reply Content" show-overflow-tooltip />
-        <el-table-column label="Actions" width="140" fixed="right">
+        <el-table-column prop="match" label="Match" width="160" show-overflow-tooltip />
+        <el-table-column prop="reply" label="Reply Content" min-width="200" show-overflow-tooltip />
+        <el-table-column label="Actions" width="120" fixed="right">
           <template #default="{ row }">
-            <el-tooltip content="Copy">
-              <el-button size="small" @click="handleCopy(row)" circle>
-                <el-icon><CopyDocument /></el-icon>
-              </el-button>
-            </el-tooltip>
-            <el-tooltip content="Edit">
-              <el-button size="small" type="primary" @click="handleEdit(row)" circle>
-                <el-icon><Edit /></el-icon>
-              </el-button>
-            </el-tooltip>
-            <el-tooltip content="Delete">
-              <el-button size="small" type="danger" @click="handleDelete(row)" circle>
-                <el-icon><Delete /></el-icon>
-              </el-button>
-            </el-tooltip>
+            <el-button size="small" @click="handleCopy(row)" circle title="Copy">
+              <el-icon><CopyDocument /></el-icon>
+            </el-button>
+            <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
+              <el-icon><Edit /></el-icon>
+            </el-button>
+            <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
+              <el-icon><Delete /></el-icon>
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -72,19 +70,16 @@
       </div>
     </el-card>
 
-    <el-dialog
+    <el-drawer
       v-model="dialogVisible"
       :title="isEdit ? 'Edit AutoReply' : 'Add AutoReply'"
-      width="680px"
+      size="500px"
+      :destroy-on-close="true"
       @close="handleDialogClose"
     >
-      <el-form ref="formRef" :model="formData" :rules="formRules" label-width="130px">
+      <el-form ref="formRef" :model="formData" :rules="formRules" label-width="120px">
         <el-form-item label="SxFy" prop="sxFy">
           <el-input v-model="formData.sxFy" placeholder="e.g. S6F11" />
-        </el-form-item>
-
-        <el-form-item label="Match">
-          <el-input v-model="formData.match" placeholder="index1, index2.... = Value, 多个条件用;分割" />
         </el-form-item>
 
         <el-form-item label="Engine">
@@ -93,8 +88,12 @@
           </el-select>
         </el-form-item>
 
+        <el-form-item label="Match">
+          <el-input v-model="formData.match" placeholder="index1, index2 = Value; 多个条件用;分割" />
+        </el-form-item>
+
         <el-form-item label="Variables">
-          <el-input v-model="formData.variables" placeholder="Variables = index1, index2, 多个条件用;分割" />
+          <el-input v-model="formData.variables" placeholder="Variables = index1, index2; 多个条件用;分割" />
         </el-form-item>
 
         <el-form-item label="SML">
@@ -125,7 +124,7 @@
           <el-input
             v-model="formData.reply"
             type="textarea"
-            :rows="5"
+            :rows="8"
             placeholder="Reply SML with {VariableName} placeholders"
           />
         </el-form-item>
@@ -135,7 +134,7 @@
         <el-button @click="dialogVisible = false">Cancel</el-button>
         <el-button type="primary" @click="handleSubmit">Save</el-button>
       </template>
-    </el-dialog>
+    </el-drawer>
   </div>
 </template>
 
@@ -269,9 +268,16 @@ const handleEdit = (row: AutoReply) => {
 }
 
 const handleDelete = (row: AutoReply) => {
-  ElMessageBox.confirm(`Delete AutoReply "${row.sxFy}"?`, 'Confirm', {
-    confirmButtonText: 'Delete', cancelButtonText: 'Cancel', type: 'warning'
-  }).then(async () => {
+  ElMessageBox.confirm(
+    `This will permanently delete AutoReply "${row.sxFy}". Continue?`,
+    '⚠ Confirm Delete',
+    {
+      confirmButtonText: 'Delete',
+      cancelButtonText: 'Cancel',
+      type: 'error',
+      confirmButtonClass: 'el-button--danger',
+    }
+  ).then(async () => {
     await autoReplyApi.delete(row.id)
     ElMessage.success('Deleted')
     loadData()
@@ -324,8 +330,84 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.autoreply-page { padding: 4px 4px 16px 4px; height: calc(100vh - 85px); min-height: 400px; box-sizing: border-box; }
-.card-header-actions { display: flex; justify-content: flex-end; margin-bottom: 16px; }
-.search-form { margin-bottom: 20px; padding: 20px; background-color: #f5f5f5; border-radius: 4px; }
-.pagination { margin-top: 20px; text-align: right; }
+.autoreply-page {
+  padding: 4px 4px 16px 4px;
+  height: calc(100vh - 85px);
+  min-height: 400px;
+  box-sizing: border-box;
+}
+
+.autoreply-page :deep(.el-card) {
+  height: 100%;
+}
+
+.autoreply-page :deep(.el-card__body) {
+  height: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 12px;
+  height: 45px;
+  box-sizing: border-box;
+  border-bottom: 1px solid #dcdfe6;
+  background-color: #f5f7fa;
+  flex-shrink: 0;
+}
+
+.toolbar-label {
+  font-weight: bold;
+  font-size: 14px;
+  color: #303133;
+}
+
+.search-bar {
+  padding: 6px 12px;
+  border-bottom: 1px solid #e4e7ed;
+  background-color: #fafafa;
+  flex-shrink: 0;
+}
+
+.search-bar :deep(.el-form-item) {
+  margin-bottom: 6px;
+}
+
+.search-bar :deep(.el-form-item__label) {
+  font-size: 13px;
+}
+
+.data-table {
+  flex: 1;
+  min-height: 0;
+}
+
+.pagination {
+  padding: 12px;
+  display: flex;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  border-top: 1px solid #ebeef5;
+}
+
+:deep(.el-table .cell) {
+  white-space: nowrap;
+}
+
+:deep(.el-drawer__body) {
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+:deep(.el-drawer__footer) {
+  padding: 12px 20px;
+  border-top: 1px solid #e4e7ed;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
 </style>
