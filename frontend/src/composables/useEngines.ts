@@ -45,18 +45,48 @@ export function useEngines() {
     operatingEngines.value.add(engineId)
     try {
       await engineApi.startEngine(engineId)
-      // 更新engine状态
       const engine = engines.value.find(e => e.id === engineId)
       if (engine) {
         engine.status = 'starting'
       }
       ElMessage.success('Engine starting...')
+
+      pollEngineStatus(engineId)
     } catch (error: any) {
       console.error('Failed to start engine:', error)
       ElMessage.error(error.response?.data?.error || 'Failed to start engine')
-    } finally {
       operatingEngines.value.delete(engineId)
     }
+  }
+
+  const pollEngineStatus = (engineId: number) => {
+    let attempts = 0
+    const maxAttempts = 30
+    const interval = setInterval(async () => {
+      attempts++
+      try {
+        const resp = await engineApi.getEngines({ pageSize: 1000 })
+        if (resp.data?.data) {
+          const updated = resp.data.data.find((e: EngineItem) => e.id === engineId)
+          if (updated) {
+            const engine = engines.value.find(e => e.id === engineId)
+            if (engine) {
+              engine.status = updated.status
+            }
+            if (updated.status === 'running' || updated.status === 'error') {
+              clearInterval(interval)
+              operatingEngines.value.delete(engineId)
+              return
+            }
+          }
+        }
+      } catch {
+      }
+      if (attempts >= maxAttempts) {
+        clearInterval(interval)
+        operatingEngines.value.delete(engineId)
+      }
+    }, 1000)
   }
 
   // 停止engine
