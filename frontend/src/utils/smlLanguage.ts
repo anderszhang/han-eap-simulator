@@ -14,21 +14,28 @@ export function registerSMLLanguage() {
     ignoreCase: false,
     tokenizer: {
       root: [
+        // Line comments: // text
+        [/\/\/.*$/, 'comment'],
+
+        // Block comments: /* text */
+        [/\/\*/, 'comment', '@blockComment'],
+
         // SxFx header: S1F1 W, S16F11 W
         [/S\d+F\d+(\s+W)?/, 'keyword'],
 
         // Control message types: LINKTEST.REQ, LINKTEST.RSP, SELECT.REQ, SELECT.RSP, DESELECT.REQ, DESELECT.RSP
         [/\b(LINKTEST|SELECT|DESELECT)\.(REQ|RSP|IND|RSP)\b/, 'keyword'],
 
-        // Raw bytes: [00 00 0A FF ...]
-        [/\[[0-9A-Fa-f ]+\]/, 'number'],
-
-        // Data type tags: <L, <U4, <A, <B, <I4, <F4, etc. and closing >
-        [/<[A-Z]\d*\s*/, 'type'],
+        // Data type tags with optional [N] size: <L, <L [5], <U4, <U4 [1], <A, <A [2], etc.
+        [/<[A-Z]\d*(\s+\[\d+(\.\.\d+)?\])?\s*/, 'type'],
         [/<\/?>/, 'type'],
         [/>/, 'type'],
 
-        // Quoted strings: 'value'
+        // Raw bytes: [00 0A FF ...] (hex bytes with spaces)
+        [/\[[0-9A-Fa-f ]+\]/, 'number'],
+
+        // Quoted strings: "value" or 'value'
+        [/"[^"]*"/, 'string'],
         [/'[^']*'/, 'string'],
 
         // Numbers (integer, float, hex)
@@ -41,9 +48,12 @@ export function registerSMLLanguage() {
 
         // Timestamp: 2026-04-12 14:58:34.123
         [/\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+/, 'comment'],
+      ],
 
-        // Comments: * text
-        [/\*.*$/, 'comment'],
+      blockComment: [
+        [/\*\//, 'comment', '@pop'],
+        [/[^/*]+/, 'comment'],
+        [/./, 'comment'],
       ],
     },
   })
@@ -85,7 +95,7 @@ export function registerSMLLanguage() {
       const stack: number[] = []
       for (let i = 1; i <= lineCount; i++) {
         const trimmed = model.getLineContent(i).trim()
-        if (trimmed.startsWith('<L') && !trimmed.endsWith('>')) {
+        if (trimmed.match(/^<L(\s+\[\d+\])?\s*$/) && !trimmed.endsWith('>')) {
           stack.push(i)
         } else if (trimmed === '>' && stack.length > 0) {
           const start = stack.pop()!
