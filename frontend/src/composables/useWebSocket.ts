@@ -3,7 +3,7 @@ import { ElMessage } from 'element-plus'
 
 export interface EngineConnectionCallbacks {
   onMessage?: (engineId: number, message: string) => void
-  onStatus?: (engineId: number, status: string) => void  // 状态变更回调
+  onStatus?: (engineId: number, status: string) => void
   onConnect?: (engineId: number) => void
   onDisconnect?: (engineId: number) => void
   onError?: (engineId: number, error: Event) => void
@@ -16,26 +16,25 @@ export interface EngineInfo {
   port: number
 }
 
-// WebSocket消息格式（与后端一致）
 interface WSMessage {
-  type: string       // "log" or "status"
+  type: string
   engineId: number
   timestamp: string
-  direction: string  // "send" or "receive"
+  direction: string
   content: string
 }
 
-export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
-  const wsConnected = ref(false)
-  const activeLogEngineId = ref<number | null>(null)  // 当前订阅日志的engine
-  const websocket = ref<WebSocket | null>(null)
+interface EngineConnection {
+  ws: WebSocket
+  engine: EngineInfo
+}
 
-  // 连接到指定engine的WebSocket日志流
+export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
+  const connections = ref<Map<number, EngineConnection>>(new Map())
+  const connectedEngineIds = ref<Set<number>>(new Set())
+
   const connectEngine = (engine: EngineInfo) => {
-    // 如果已经有连接，先断开
-    if (websocket.value) {
-      disconnectEngine()
-    }
+    if (connections.value.has(engine.id)) return
 
     try {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -44,9 +43,8 @@ export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
       const ws = new WebSocket(wsUrl)
 
       ws.onopen = () => {
-        activeLogEngineId.value = engine.id
-        websocket.value = ws
-        wsConnected.value = true
+        connections.value.set(engine.id, { ws, engine })
+        connectedEngineIds.value = new Set(connections.value.keys())
         callbacks?.onConnect?.(engine.id)
       }
 
@@ -54,24 +52,21 @@ export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
         try {
           const data: WSMessage = JSON.parse(event.data)
           if (data.type === 'log') {
-            // 格式化日志消息显示，包含时间戳
             const dirLabel = data.direction === 'send' ? 'Send' : 'Receive'
             const formattedMessage = `${data.timestamp}   ${dirLabel}   ${data.content}`
             callbacks?.onMessage?.(engine.id, formattedMessage)
           } else if (data.type === 'status') {
-            // 状态变更
             callbacks?.onStatus?.(engine.id, data.content)
             callbacks?.onMessage?.(engine.id, `${data.timestamp}   STATUS   ${data.content}`)
           }
         } catch {
-          // 如果不是JSON，直接显示原始消息
           callbacks?.onMessage?.(engine.id, event.data)
         }
       }
+
       ws.onclose = () => {
-        activeLogEngineId.value = null
-        websocket.value = null
-        wsConnected.value = false
+        connections.value.delete(engine.id)
+        connectedEngineIds.value = new Set(connections.value.keys())
         callbacks?.onDisconnect?.(engine.id)
       }
 
@@ -85,24 +80,27 @@ export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
     }
   }
 
-  // 断开WebSocket连接
-  const disconnectEngine = () => {
-    if (websocket.value) {
-      websocket.value.close()
-      websocket.value = null
+  const disconnectEngine = (engineId?: number) => {
+    if (engineId !== undefined) {
+      const conn = connections.value.get(engineId)
+      if (conn) {
+        conn.ws.close()
+        connections.value.delete(engineId)
+        connectedEngineIds.value = new Set(connections.value.keys())
+      }
+    } else {
+      connections.value.forEach(conn => conn.ws.close())
+      connections.value.clear()
+      connectedEngineIds.value = new Set()
     }
-    activeLogEngineId.value = null
-    wsConnected.value = false
   }
 
-  // 检查指定engine是否正在订阅日志
   const isEngineConnected = (engineId: number) => {
-    return activeLogEngineId.value === engineId
+    return connections.value.has(engineId)
   }
 
-  // 获取当前订阅日志的engine ID
-  const getActiveLogEngineId = () => {
-    return activeLogEngineId.value
+  const getEngine = (engineId: number): EngineInfo | undefined => {
+    return connections.value.get(engineId)?.engine
   }
 
   onUnmounted(() => {
@@ -110,12 +108,11 @@ export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
   })
 
   return {
-    wsConnected,
-    activeLogEngineId,
-    websocket,
+    connections,
+    connectedEngineIds,
     connectEngine,
     disconnectEngine,
     isEngineConnected,
-    getActiveLogEngineId
+    getEngine,
   }
 }
