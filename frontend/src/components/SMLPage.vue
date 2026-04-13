@@ -1,174 +1,249 @@
 <template>
   <div class="sml-page">
     <el-card>
-
-      <div class="sml-layout">
-        <div class="left-panel">
+      <div class="sml-layout" ref="layoutRef">
+        <div class="left-panel" :style="{ width: leftWidth + 'px' }">
           <div class="panel-header">
             <span>File Explorer</span>
-            <el-button size="small" @click="loadTree">
-              <el-icon><Refresh /></el-icon>
-            </el-button>
+            <span class="header-actions">
+              <el-button size="small" circle :type="showSearch ? 'primary' : ''" @click="toggleSearch" title="Search">
+                <el-icon><Search /></el-icon>
+              </el-button>
+              <el-button size="small" circle @click="startCreate" title="Add">
+                <el-icon><Plus /></el-icon>
+              </el-button>
+              <el-button size="small" circle @click="expandAll" title="Expand All">
+                <el-icon><ArrowDown /></el-icon>
+              </el-button>
+              <el-button size="small" circle @click="collapseAll" title="Collapse All">
+                <el-icon><ArrowUp /></el-icon>
+              </el-button>
+            </span>
           </div>
+          <div v-if="showSearch" class="search-bar">
+            <el-input
+              v-model="searchQuery"
+              placeholder="Search files..."
+              clearable
+              size="small"
+              ref="searchInputRef"
+            >
+              <template #prefix><el-icon><Search /></el-icon></template>
+            </el-input>
+          </div>
+          <div class="tree-container" @contextmenu.prevent="onTreeContextMenu">
+            <el-tree
+              ref="treeRef"
+              :data="displayData"
+              node-key="id"
+              :props="treeProps"
+              :expand-on-click-node="false"
+              :highlight-current="true"
+              :default-expanded-keys="expandedKeys"
+              @node-click="handleNodeClick"
+              @node-expand="handleNodeExpand"
+              @node-collapse="handleNodeCollapse"
+              @node-contextmenu="onNodeContextMenu"
+            >
+              <template #default="{ node, data }">
+                <span class="tree-node" @dblclick.stop="handleDblClick(data)">
+                  <el-icon v-if="data.type === 'folder'"><Folder /></el-icon>
+                  <el-icon v-else><Document /></el-icon>
+                  <template v-if="renamingNodeId === data.id">
+                    <input
+                      ref="renameInputRef"
+                      v-model="renamingName"
+                      class="rename-input"
+                      @keydown.enter="confirmRename"
+                      @keydown.escape="cancelRename"
+                      @blur="confirmRename"
+                      @click.stop
+                    />
+                  </template>
+                  <template v-else>
+                    <span class="node-label">{{ node.label }}</span>
+                  </template>
+                  <span class="node-actions">
+                    <el-button type="primary" size="small" link @click.stop="handleCopy(data)" title="Copy">
+                      <el-icon><CopyDocument /></el-icon>
+                    </el-button>
+                    <el-button type="danger" size="small" link @click.stop="handleDelete(data)" title="Delete">
+                      <el-icon><Delete /></el-icon>
+                    </el-button>
+                  </span>
+                </span>
+              </template>
+            </el-tree>
+          </div>
+        </div>
 
-          <el-tree
-            :key="treeKey"
-            :data="treeData"
-            node-key="id"
-            :props="treeProps"
-            :expand-on-click-node="false"
-            :highlight-current="true"
-            :default-expanded-keys="expandedKeys"
-            @node-click="handleNodeClick"
-          >
-             <template #default="{ node, data }">
-               <span class="tree-node">
-                 <el-icon v-if="data.type === 'folder'"><Folder /></el-icon>
-                 <el-icon v-else><Document /></el-icon>
-                 <span class="node-label">{{ node.label }}</span>
-                 <span class="node-actions">
-                   <el-button
-                     type="primary"
-                     size="small"
-                     link
-                     @click.stop="handleCopy(data)"
-                     title="Copy"
-                   >
-                     <el-icon><CopyDocument /></el-icon>
-                   </el-button>
-                   <el-button
-                     type="danger"
-                     size="small"
-                     link
-                     @click.stop="handleDelete(data)"
-                     title="Delete"
-                   >
-                     <el-icon><Delete /></el-icon>
-                   </el-button>
-                 </span>
-               </span>
-             </template>
-          </el-tree>
+        <div class="resizer" @mousedown.left="onResizerDown">
+          <div class="resizer-handle"></div>
         </div>
 
         <div class="right-panel">
-          <div class="form-panel">
-            <el-form :model="formData" :rules="formRules" ref="formRef" inline>
-              <el-form-item label="Type" prop="type">
-                <el-select v-model="formData.type" placeholder="Select Type" @change="handleTypeChange" style="width: 240px">
+          <div v-show="mode === 'idle'" class="editor-placeholder">
+            <el-empty description="Select a node to edit, or click + to create" />
+          </div>
+          <div v-show="mode !== 'idle'" class="editor-content">
+            <div class="toolbar">
+              <template v-if="mode === 'edit'">
+                <el-tag :type="formData.type === 'folder' ? 'warning' : 'success'" disable-transitions>
+                  {{ formData.type === 'folder' ? 'Folder' : 'SML' }}
+                </el-tag>
+              </template>
+              <template v-else>
+                <el-select v-model="formData.type" style="width: 100px" @change="formData.content = ''">
                   <el-option label="Folder" value="folder" />
                   <el-option label="SML" value="sml" />
                 </el-select>
-              </el-form-item>
-
-               <el-form-item label="Parent" prop="parentId">
-                 <el-tree-select
-                   v-model="formData.parentId"
-                   :data="flatTreeData"
-                   node-key="id"
-                   :props="treeSelectProps"
-                   clearable
-                   placeholder="Select Parent (Optional)"
-                   style="width: 240px"
-                 />
-               </el-form-item>
-
-              <el-form-item label="Name" prop="name">
-                <el-input
-                  v-model="formData.name"
-                  placeholder="Enter Name (Max 30 chars)"
-                  maxlength="30"
-                  show-word-limit
-                  clearable
-                />
-              </el-form-item>
-
-              <el-form-item>
-                <el-button type="primary" @click="handleSubmit">
-                  {{ isEditMode ? 'Edit' : 'Add' }}
-                </el-button>
-                <el-button v-if="isEditMode" @click="handleCancel">Cancel</el-button>
-              </el-form-item>
-            </el-form>
-          </div>
-
-          <div class="editor-panel" v-show="formData.type === 'sml'">
-            <div class="editor-header">SML Content Editor</div>
-            <div ref="editorContainer" style="height: 100%; width: 100%;"></div>
+              </template>
+              <el-input
+                v-model="formData.name"
+                placeholder="Enter file name"
+                maxlength="40"
+                clearable
+                class="name-input"
+              />
+              <el-tree-select
+                v-model="formData.parentId"
+                :data="flatFolderData"
+                node-key="id"
+                :props="{ children: 'children', label: 'name' }"
+                clearable
+                placeholder="Parent folder"
+                style="width: 180px"
+                check-strictly
+              />
+              <el-button type="primary" @click="handleSubmit" :loading="submitting">
+                {{ mode === 'edit' ? 'Save' : 'Create' }}
+              </el-button>
+              <el-button @click="cancelEdit">Cancel</el-button>
+            </div>
+            <div class="editor-area" ref="editorContainer" v-show="formData.type === 'sml'"></div>
+            <div class="folder-placeholder" v-show="formData.type !== 'sml'">
+              <el-empty description="Folder has no content" :image-size="60" />
+            </div>
           </div>
         </div>
       </div>
     </el-card>
+
+    <teleport to="body">
+      <ul
+        v-if="contextMenu.visible"
+        class="context-menu"
+        :style="{ left: contextMenu.x + 'px', top: contextMenu.y + 'px' }"
+        @click="contextMenu.visible = false"
+      >
+        <li @click="handleContextAdd('folder')">
+          <el-icon><FolderAdd /></el-icon> Add Folder
+        </li>
+        <li @click="handleContextAdd('sml')">
+          <el-icon><DocumentAdd /></el-icon> Add SML
+        </li>
+        <li class="divider"></li>
+        <li @click="startRename">
+          <el-icon><Edit /></el-icon> Rename
+        </li>
+        <li @click="handleContextCopy">
+          <el-icon><CopyDocument /></el-icon> Copy
+        </li>
+        <li class="divider"></li>
+        <li class="danger" @click="handleContextDelete">
+          <el-icon><Delete /></el-icon> Delete
+        </li>
+      </ul>
+    </teleport>
   </div>
 </template>
 
- <script setup lang="ts">
- import { ref, reactive, onMounted, computed, onUnmounted, watch } from 'vue'
- import { ElMessage, ElMessageBox } from 'element-plus'
- import { Refresh, Folder, Document, CopyDocument, Delete } from '@element-plus/icons-vue'
- import * as monaco from 'monaco-editor'
- import loader from '@monaco-editor/loader'
- import { smlApi } from '../api/sml'
- import type { SMLNode, SMLNodeRequest } from '../types'
+<script setup lang="ts">
+import { ref, reactive, onMounted, computed, onUnmounted, watch, nextTick } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  Search, Plus, Folder, Document,
+  CopyDocument, Delete, Edit, FolderAdd, DocumentAdd,
+  ArrowDown, ArrowUp
+} from '@element-plus/icons-vue'
+import * as monaco from 'monaco-editor'
+import { smlApi } from '../api/sml'
+import { registerSMLLanguage } from '../utils/smlLanguage'
+import type { SMLNode, SMLNodeRequest } from '../types'
 
 let editor: monaco.editor.IStandaloneCodeEditor | null = null
 const editorContainer = ref<HTMLElement>()
-const formRef = ref()
+const treeRef = ref()
+const renameInputRef = ref<HTMLInputElement[]>()
+const searchInputRef = ref()
+const layoutRef = ref<HTMLElement>()
+
+const leftWidth = ref(350)
+const MIN_WIDTH = 200
+const MAX_RATIO = 0.5
+let resizing = false
+let resizeStartX = 0
+let resizeStartWidth = 0
+
+const onResizerDown = (e: MouseEvent) => {
+  e.preventDefault()
+  resizing = true
+  resizeStartX = e.clientX
+  resizeStartWidth = leftWidth.value
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+}
+
+const onMouseMove = (e: MouseEvent) => {
+  if (!resizing || !layoutRef.value) return
+  const maxW = layoutRef.value.offsetWidth * MAX_RATIO
+  const delta = e.clientX - resizeStartX
+  leftWidth.value = Math.min(maxW, Math.max(MIN_WIDTH, resizeStartWidth + delta))
+}
+
+const onMouseUp = () => {
+  if (!resizing) return
+  resizing = false
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+}
+
 const treeData = ref<SMLNode[]>([])
-const selectedNode = ref<SMLNode | null>(null)
-const isEditMode = ref(false)
-const treeKey = ref(0)
 const expandedKeys = ref<number[]>([])
 
+const showSearch = ref(false)
+const searchQuery = ref('')
+
+const mode = ref<'idle' | 'edit' | 'create'>('idle')
+const selectedNode = ref<SMLNode | null>(null)
+const submitting = ref(false)
+
+const renamingNodeId = ref<number | null>(null)
+const renamingName = ref('')
+
+const contextMenu = reactive({
+  visible: false,
+  x: 0,
+  y: 0,
+  node: null as SMLNode | null
+})
+
 const formData = reactive<SMLNodeRequest>({
-  type: 'folder',
+  type: 'sml',
   name: '',
   parentId: undefined,
   content: ''
 })
 
-const treeProps = {
-  children: 'children',
-  label: 'name'
-}
+const treeProps = { children: 'children', label: 'name' }
 
- const treeSelectProps = {
-  children: 'children',
-  label: 'name'
-}
-
-const formRules = {
-  type: [
-    { required: true, message: 'Please select type', trigger: 'change' }
-  ],
-  name: [
-    { required: true, message: 'Please enter name', trigger: 'blur' },
-    { min: 1, max: 30, message: 'Name length should be 1 to 30 characters', trigger: 'blur' }
-  ],
-  content: [
-    {
-      required: true,
-      validator: (_rule: any, value: string, callback: any) => {
-        if (formData.type === 'sml' && !value) {
-          callback(new Error('SML content is required for SML type'))
-        } else {
-          callback()
-        }
-      },
-      trigger: 'blur'
-    }
-  ]
-}
-
-const flatTreeData = computed(() => {
+const flatFolderData = computed(() => {
   const flatten = (nodes: SMLNode[]): SMLNode[] => {
     let result: SMLNode[] = []
     for (const node of nodes) {
       if (node.type === 'folder') {
         result.push({ ...node, children: [] })
-        if (node.children && node.children.length > 0) {
-          result = result.concat(flatten(node.children))
-        }
+        if (node.children?.length) result = result.concat(flatten(node.children))
       }
     }
     return result
@@ -176,228 +251,392 @@ const flatTreeData = computed(() => {
   return flatten(treeData.value)
 })
 
- const loadTree = async () => {
+const displayData = computed(() => {
+  if (!searchQuery.value.trim()) return treeData.value
+
+  const query = searchQuery.value.toLowerCase().trim()
+  const matches = new Set<number>()
+  const parentMap = new Map<number, number>()
+
+  const buildParentMap = (nodes: SMLNode[], parentId?: number) => {
+    for (const node of nodes) {
+      if (parentId !== undefined) parentMap.set(node.id, parentId)
+      if (node.children?.length) buildParentMap(node.children, node.id)
+    }
+  }
+  buildParentMap(treeData.value)
+
+  const findMatches = (nodes: SMLNode[]) => {
+    for (const node of nodes) {
+      if (node.name.toLowerCase().includes(query)) {
+        matches.add(node.id)
+        let pid = parentMap.get(node.id)
+        while (pid !== undefined) {
+          matches.add(pid)
+          pid = parentMap.get(pid)
+        }
+      }
+      if (node.children?.length) findMatches(node.children)
+    }
+  }
+  findMatches(treeData.value)
+
+  const filter = (nodes: SMLNode[]): SMLNode[] => {
+    const result: SMLNode[] = []
+    for (const node of nodes) {
+      if (matches.has(node.id)) {
+        const filtered: SMLNode = { ...node }
+        if (node.children?.length) filtered.children = filter(node.children)
+        result.push(filtered)
+      }
+    }
+    return result
+  }
+
+  const expanded = new Set<number>()
+  const collectIds = (nodes: SMLNode[]) => {
+    for (const node of nodes) {
+      if (node.children?.length) {
+        expanded.add(node.id)
+        collectIds(node.children)
+      }
+    }
+  }
+  const filtered = filter(treeData.value)
+  collectIds(filtered)
+  expandedKeys.value = [...expanded]
+
+  return filtered
+})
+
+const toggleSearch = () => {
+  showSearch.value = !showSearch.value
+  if (!showSearch.value) {
+    searchQuery.value = ''
+  } else {
+    nextTick(() => searchInputRef.value?.focus())
+  }
+}
+
+const handleNodeExpand = (data: SMLNode) => {
+  if (!expandedKeys.value.includes(data.id)) {
+    expandedKeys.value = [...expandedKeys.value, data.id]
+  }
+}
+
+const collectAllFolderIds = (nodes: SMLNode[]): number[] => {
+  let ids: number[] = []
+  for (const node of nodes) {
+    if (node.type === 'folder' && node.children?.length) {
+      ids.push(node.id)
+      ids = ids.concat(collectAllFolderIds(node.children))
+    }
+  }
+  return ids
+}
+
+const expandAll = () => {
+  const ids = collectAllFolderIds(treeData.value)
+  expandedKeys.value = ids
+  nextTick(() => {
+    if (!treeRef.value) return
+    ids.forEach(id => {
+      const node = treeRef.value.store.nodesMap[id]
+      if (node && !node.expanded) node.expanded = true
+    })
+  })
+}
+
+const collapseAll = () => {
+  expandedKeys.value = []
+  nextTick(() => {
+    if (!treeRef.value) return
+    Object.values(treeRef.value.store.nodesMap).forEach((node: any) => {
+      node.expanded = false
+    })
+  })
+}
+
+const handleNodeCollapse = (data: SMLNode) => {
+  expandedKeys.value = expandedKeys.value.filter(k => k !== data.id)
+}
+
+const loadTree = async () => {
   try {
     const response = await smlApi.getTree()
-    if (response.data && response.data.data) {
+    if (response.data?.data) {
       treeData.value = JSON.parse(JSON.stringify(response.data.data))
-      treeKey.value++
     }
-  } catch (error) {
-    console.error('Failed to load SML tree:', error)
+  } catch {
     ElMessage.error('Failed to load SML tree')
   }
 }
 
-const handleNodeClick = (data: SMLNode) => {
-  selectedNode.value = data
-  isEditMode.value = true
+const initEditor = async () => {
+  await nextTick()
+  if (!editorContainer.value) return
 
+  registerSMLLanguage()
+
+  editor = monaco.editor.create(editorContainer.value, {
+    value: '',
+    theme: 'sml-light',
+    language: 'sml',
+    automaticLayout: true,
+    fontSize: 14,
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    wordWrap: 'on',
+    folding: true,
+    showFoldingControls: 'always'
+  })
+
+  editor.onDidChangeModelContent(() => {
+    if (editor) formData.content = editor.getValue()
+  })
+}
+
+const syncEditor = () => {
+  if (!editor) return
+  const target = formData.content || ''
+  if (editor.getValue() !== target) {
+    editor.setValue(target)
+  }
+}
+
+const handleNodeClick = (data: SMLNode) => {
+  if (renamingNodeId.value) return
+
+  mode.value = 'edit'
+  selectedNode.value = data
   formData.type = data.type
   formData.name = data.name
   formData.parentId = data.parentId
   formData.content = data.content || ''
+
+  nextTick(() => syncEditor())
 }
 
- const handleTypeChange = () => {
-  if (formData.type === 'folder') {
-    formData.content = ''
+const handleDblClick = (data: SMLNode) => {
+  handleNodeClick(data)
+}
+
+const startCreate = () => {
+  mode.value = 'create'
+  selectedNode.value = null
+  formData.type = 'sml'
+  formData.name = ''
+  formData.parentId = undefined
+  formData.content = ''
+
+  nextTick(() => syncEditor())
+}
+
+const cancelEdit = () => {
+  mode.value = 'idle'
+  selectedNode.value = null
+  formData.type = 'sml'
+  formData.name = ''
+  formData.parentId = undefined
+  formData.content = ''
+}
+
+const handleSubmit = async () => {
+  if (!formData.name.trim()) {
+    ElMessage.warning('Name is required')
+    return
+  }
+
+  submitting.value = true
+  try {
+    if (mode.value === 'edit' && selectedNode.value) {
+      await smlApi.updateNode(selectedNode.value.id, formData)
+      ElMessage.success('Saved')
+    } else {
+      await smlApi.createNode(formData)
+      ElMessage.success('Created')
+    }
+
+    await loadTree()
+
+    if (formData.parentId && !expandedKeys.value.includes(formData.parentId)) {
+      expandedKeys.value = [...expandedKeys.value, formData.parentId]
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.error || 'Operation failed')
+  } finally {
+    submitting.value = false
   }
 }
 
 const handleCopy = async (node: SMLNode) => {
   try {
-    await ElMessageBox.confirm(
-      `Are you sure you want to copy "${node.name}"?`,
-      'Confirm Copy',
-      {
-        confirmButtonText: 'Copy',
-        cancelButtonText: 'Cancel',
-        type: 'info'
-      }
-    )
-
-    await smlApi.createNode({
-      type: node.type,
-      name: `${node.name} (Copy)`,
-      parentId: node.parentId,
-      content: node.content
-    })
-
-    ElMessage.success('Copy successful')
+    await ElMessageBox.confirm(`Copy "${node.name}"?`, 'Confirm', { type: 'info' })
+    await smlApi.createNode({ type: node.type, name: `${node.name} (Copy)`, parentId: node.parentId, content: node.content })
+    ElMessage.success('Copied')
     await loadTree()
-
     if (node.parentId && !expandedKeys.value.includes(node.parentId)) {
       expandedKeys.value = [...expandedKeys.value, node.parentId]
     }
   } catch (error: any) {
-    if (error !== 'cancel') {
-      if (error.response?.data?.error) {
-        ElMessage.error(error.response.data.error)
-      } else {
-        ElMessage.error('Copy failed')
-      }
-    }
+    if (error !== 'cancel') ElMessage.error(error?.response?.data?.error || 'Copy failed')
   }
 }
 
 const handleDelete = async (node: SMLNode) => {
   try {
     const childCount = await smlApi.countChildren(node.id)
-
     if (childCount && childCount > 0) {
-      ElMessage.warning('Cannot delete folder with children. Please delete children first.')
+      ElMessage.warning('Cannot delete folder with children')
       return
     }
-
-    await ElMessageBox.confirm(
-      `Are you sure you want to delete "${node.name}"?`,
-      'Confirm Delete',
-      {
-        confirmButtonText: 'Delete',
-        cancelButtonText: 'Cancel',
-        type: 'warning'
-      }
-    )
-
+    await ElMessageBox.confirm(`Delete "${node.name}"?`, 'Confirm', { type: 'warning' })
     await smlApi.deleteNode(node.id)
-
-    if (selectedNode.value && selectedNode.value.id === node.id) {
-      resetForm()
-    }
-
-    ElMessage.success('Delete successful')
+    if (selectedNode.value?.id === node.id) cancelEdit()
+    ElMessage.success('Deleted')
     await loadTree()
   } catch (error: any) {
-    if (error !== 'cancel') {
-      if (error.response?.data?.error) {
-        ElMessage.error(error.response.data.error)
-      } else {
-        ElMessage.error('Delete failed')
-      }
-    }
+    if (error !== 'cancel') ElMessage.error(error?.response?.data?.error || 'Delete failed')
   }
 }
 
-const handleSubmit = async () => {
-  try {
-    await formRef.value.validate()
+const onNodeContextMenu = (_e: MouseEvent, _node: any, data: SMLNode) => {
+  contextMenu.node = data
+  contextMenu.x = _e.clientX
+  contextMenu.y = _e.clientY
+  contextMenu.visible = true
+}
 
-    if (isEditMode.value && selectedNode.value) {
-      await smlApi.updateNode(selectedNode.value.id, formData)
-      ElMessage.success('Update successful')
-    } else {
-      await smlApi.createNode(formData)
-      ElMessage.success('Add successful')
-    }
+const onTreeContextMenu = () => {
+  contextMenu.node = null
+}
 
-    resetForm()
-    await loadTree()
-
-    // Expand the parent node if we added a child
-    if (formData.parentId && !expandedKeys.value.includes(formData.parentId)) {
-      expandedKeys.value = [...expandedKeys.value, formData.parentId]
-    }
-  } catch (error: any) {
-    if (error.response?.data?.error) {
-      ElMessage.error(error.response.data.error)
-    } else if (error.message) {
-      ElMessage.error(error.message)
-    }
+const handleContextAdd = (type: 'folder' | 'sml') => {
+  startCreate()
+  formData.type = type
+  if (contextMenu.node) {
+    formData.parentId = contextMenu.node.type === 'folder' ? contextMenu.node.id : contextMenu.node.parentId
   }
 }
 
-const handleCancel = () => {
-  resetForm()
+const handleContextCopy = () => {
+  if (contextMenu.node) handleCopy(contextMenu.node)
 }
 
-const initEditor = async () => {
-  const monaco = await loader.init()
+const handleContextDelete = () => {
+  if (contextMenu.node) handleDelete(contextMenu.node)
+}
 
-  editor = monaco.editor.create(editorContainer.value!, {
-    value: formData.content,
-    theme: 'vs',
-    language: 'xml',
-    automaticLayout: true,
-    fontSize: 14,
-    minimap: { enabled: false },
-    scrollBeyondLastLine: false,
-    wordWrap: 'on',
-    formatOnPaste: true,
-    formatOnType: true
+const startRename = () => {
+  if (!contextMenu.node) return
+  renamingNodeId.value = contextMenu.node.id
+  renamingName.value = contextMenu.node.name
+  nextTick(() => {
+    const inputs = renameInputRef.value
+    if (inputs?.length) inputs[0]?.focus()
   })
+}
 
-  if (editor) {
-    editor.onDidChangeModelContent(() => {
-      formData.content = editor!.getValue()
+const confirmRename = async () => {
+  if (!renamingNodeId.value) return
+  const id = renamingNodeId.value
+  const newName = renamingName.value.trim()
+  renamingNodeId.value = null
+
+  if (!newName) return
+
+  const node = findNode(treeData.value, id)
+  if (!node || node.name === newName) return
+
+  try {
+    await smlApi.updateNode(id, {
+      type: node.type,
+      name: newName,
+      parentId: node.parentId,
+      content: node.content
     })
+    ElMessage.success('Renamed')
+    await loadTree()
+    if (selectedNode.value?.id === id) {
+      selectedNode.value.name = newName
+      formData.name = newName
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.error || 'Rename failed')
   }
 }
 
-const updateEditorContent = () => {
-  if (editor) {
-    const currentValue = editor.getValue()
-    if (currentValue !== formData.content) {
-      editor.setValue(formData.content || '')
+const cancelRename = () => {
+  renamingNodeId.value = null
+}
+
+const findNode = (nodes: SMLNode[], id: number): SMLNode | null => {
+  for (const node of nodes) {
+    if (node.id === id) return node
+    if (node.children?.length) {
+      const found = findNode(node.children, id)
+      if (found) return found
     }
   }
+  return null
 }
 
- const resetForm = () => {
-  isEditMode.value = false
-  selectedNode.value = null
-  formData.type = 'folder'
-  formData.name = ''
-  formData.parentId = undefined
-  formData.content = ''
+const closeContextMenu = () => {
+  contextMenu.visible = false
+}
 
-  if (formRef.value) {
-    formRef.value.clearValidate()
+const onKeyDown = (e: KeyboardEvent) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+    e.preventDefault()
+    if (mode.value !== 'idle') handleSubmit()
   }
 }
 
 onMounted(() => {
   loadTree()
   initEditor()
+  document.addEventListener('click', closeContextMenu)
+  document.addEventListener('mousemove', onMouseMove)
+  document.addEventListener('mouseup', onMouseUp)
+  document.addEventListener('keydown', onKeyDown)
 })
 
 onUnmounted(() => {
   if (editor) {
     editor.dispose()
+    editor = null
   }
+  document.removeEventListener('click', closeContextMenu)
+  document.removeEventListener('mousemove', onMouseMove)
+  document.removeEventListener('mouseup', onMouseUp)
+  document.removeEventListener('keydown', onKeyDown)
 })
 
-watch(() => formData.type, (newType) => {
-  if (newType === 'sml' && !editor && editorContainer.value) {
-    setTimeout(() => {
-      initEditor()
-    }, 100)
-  }
-})
-
-watch(() => formData.content, () => {
-  if (editor) {
-    updateEditorContent()
+watch(() => formData.type, () => {
+  if (formData.type === 'sml') {
+    nextTick(() => {
+      if (!editor && editorContainer.value) initEditor()
+      else syncEditor()
+    })
   }
 })
 </script>
 
 <style scoped>
 .sml-page {
-  padding: 20px;
-  height: calc(100vh - 140px);
-  min-height: 700px;
+  padding: 4px 4px 16px 4px;
+  height: calc(100vh - 85px);
+  min-height: 400px;
+  box-sizing: border-box;
+}
+
+.sml-page :deep(.el-card) {
+  height: 100%;
 }
 
 .sml-page :deep(.el-card__body) {
   height: 100%;
   padding: 0;
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
 }
 
 .sml-layout {
@@ -407,27 +646,44 @@ watch(() => formData.content, () => {
 }
 
 .left-panel {
-  width: 300px;
-  min-height: 500px;
-  border-right: 1px solid #dcdfe6;
+  flex-shrink: 0;
+  border-right: none;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .panel-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px;
+  padding: 0 12px;
+  height: 45px;
+  box-sizing: border-box;
   border-bottom: 1px solid #dcdfe6;
   background-color: #f5f7fa;
   font-weight: bold;
 }
 
-.left-panel :deep(.el-tree) {
+.header-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.search-bar {
+  padding: 6px 12px;
+  border-bottom: 1px solid #e4e7ed;
+  background-color: #fafafa;
+}
+
+.tree-container {
   flex: 1;
   overflow-y: auto;
   padding: 10px;
+}
+
+.tree-container :deep(.el-tree) {
+  background: transparent;
 }
 
 .tree-node {
@@ -436,11 +692,12 @@ watch(() => formData.content, () => {
   gap: 6px;
   flex: 1;
   justify-content: space-between;
-  padding-right: 8px;
+  padding-right: 4px;
 }
 
 .tree-node .el-icon {
   font-size: 16px;
+  flex-shrink: 0;
 }
 
 .node-label {
@@ -450,17 +707,64 @@ watch(() => formData.content, () => {
   white-space: nowrap;
 }
 
+.rename-input {
+  flex: 1;
+  border: 1px solid #409eff;
+  border-radius: 3px;
+  padding: 1px 6px;
+  font-size: 13px;
+  outline: none;
+  min-width: 0;
+}
+
 .node-actions {
   display: none;
-  gap: 4px;
+  gap: 2px;
+  flex-shrink: 0;
 }
 
 .tree-node:hover .node-actions {
   display: flex;
 }
 
-.node-actions .el-button {
-  padding: 4px;
+.node-actions :deep(.el-button) {
+  padding: 2px;
+}
+
+.tree-container {
+  scrollbar-width: thin;
+  scrollbar-color: #c1c1c1 transparent;
+}
+
+.tree-container::-webkit-scrollbar { width: 6px; }
+.tree-container::-webkit-scrollbar-track { background: transparent; }
+.tree-container::-webkit-scrollbar-thumb { background-color: #c1c1c1; border-radius: 3px; }
+.tree-container::-webkit-scrollbar-thumb:hover { background-color: #a8a8a8; }
+
+.resizer {
+  width: 6px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  background-color: #f5f7fa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s;
+}
+
+.resizer:hover {
+  background-color: #dcdfe6;
+}
+
+.resizer-handle {
+  width: 2px;
+  height: 24px;
+  border-radius: 1px;
+  background-color: #c0c4cc;
+}
+
+.resizer:hover .resizer-handle {
+  background-color: #409eff;
 }
 
 .right-panel {
@@ -468,34 +772,108 @@ watch(() => formData.content, () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  min-height: 500px;
+  min-width: 0;
 }
 
-.form-panel {
-  padding: 20px;
-  border-bottom: 1px solid #dcdfe6;
-  background-color: #fafafa;
-}
-
-.form-panel :deep(.el-form-item) {
-  margin-right: 20px;
-  margin-bottom: 16px;
-}
-
-.editor-panel {
+.editor-content {
   flex: 1;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  min-height: 450px;
 }
 
-.editor-header {
-  padding: 8px 12px;
-  background-color: #f5f7fa;
-  color: #303133;
-  font-size: 12px;
-  font-weight: bold;
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
   border-bottom: 1px solid #dcdfe6;
+  background-color: #f5f7fa;
+  flex-shrink: 0;
+  height: 45px;
+  box-sizing: border-box;
+}
+
+.name-input {
+  flex: 1;
+  min-width: 200px;
+  max-width: 400px;
+}
+
+.name-input :deep(.el-input__inner) {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.editor-placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.folder-placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #fafafa;
+}
+
+.editor-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.context-menu {
+  position: fixed;
+  z-index: 9999;
+  background: #fff;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+  padding: 4px 0;
+  margin: 0;
+  list-style: none;
+  min-width: 140px;
+}
+
+.context-menu li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #303133;
+  transition: background-color 0.15s;
+}
+
+.context-menu li:hover {
+  background-color: #ecf5ff;
+  color: #409eff;
+}
+
+.context-menu li.danger:hover {
+  background-color: #fef0f0;
+  color: #f56c6c;
+}
+
+.context-menu li.divider {
+  height: 1px;
+  padding: 0;
+  margin: 4px 8px;
+  background-color: #e4e7ed;
+  cursor: default;
+}
+
+.context-menu li.divider:hover {
+  background-color: #e4e7ed;
+  color: inherit;
+}
+
+.context-menu li .el-icon {
+  font-size: 14px;
 }
 </style>
