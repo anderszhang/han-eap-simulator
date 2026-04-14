@@ -182,3 +182,79 @@ export interface Pagination {
   pageSize: number
   total: number
 }
+
+export interface Flow {
+  id: number
+  name: string
+  description: string
+  stepInterval: number
+  engineId: number | null
+  engineName: string
+  userId: number
+  username: string
+  createTime: string
+  updateTime: string
+  steps?: FlowStep[]
+}
+
+export interface FlowStep {
+  id?: number
+  flowId?: number
+  order?: number
+  type: 'send' | 'receive' | 'delay'
+  name: string
+  config: string
+}
+
+export interface FlowMatchRule {
+  operator: 'contains' | 'equals'
+  variable: string
+  value: string
+  targetStepIdx: number
+}
+
+export interface FlowVariable {
+  name: string
+  indexPath: string
+}
+
+export interface FlowStepConfig {
+  sml?: string
+  smlId?: number | null
+  smlName?: string
+  matchSxFy?: string
+  timeout?: number
+  milliseconds?: number
+  rules?: FlowMatchRule[]
+  defaultStepIdx?: number
+  flowVariables?: FlowVariable[]
+  nodeVariables?: FlowVariable[]
+}
+
+export interface FlowRequest {
+  name: string
+  description: string
+  stepInterval: number
+  engineId: number | null
+  steps: { type: string; name: string; config: string }[]
+}
+
+export interface FlowRunRequest {
+  engineId: number
+}
+
+export interface FlowRunStatus {
+  flowId: number
+  engineId: number
+  status: 'idle' | 'running' | 'completed' | 'error' | 'stopped'
+  currentIdx: number
+  stepName: string
+  message?: string
+}
+
+export interface FlowQuery {
+  page?: number
+  pageSize?: number
+  name?: string
+  engineId?: number | null
+}

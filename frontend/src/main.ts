@@ -11,6 +11,8 @@ import EnginePage from './components/EnginePage.vue'
 import AutoReplyPage from './components/AutoReplyPage.vue'
 import SMLPage from './components/SMLPage.vue'
 import CommunicationPage from './components/CommunicationPage.vue'
+import FlowPage from './components/FlowPage.vue'
+import FlowEditorPage from './components/FlowEditorPage.vue'
 import RoleManagement from './components/RoleManagement.vue'
 
 const routes = [
@@ -24,7 +26,9 @@ const routes = [
       { path: 'engine', component: EnginePage },
       { path: 'autoreply', component: AutoReplyPage },
       { path: 'sml', component: SMLPage },
-      { path: 'communication', component: CommunicationPage }
+      { path: 'communication', component: CommunicationPage },
+      { path: 'flow', component: FlowPage },
+      { path: 'flow/:id/edit', component: FlowEditorPage }
     ]
   }
 ]

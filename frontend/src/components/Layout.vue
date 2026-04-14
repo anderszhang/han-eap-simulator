@@ -34,6 +34,10 @@
             <el-icon><Connection /></el-icon>
             <span>Communication</span>
           </el-menu-item>
+          <el-menu-item index="/flow">
+            <el-icon><SetUp /></el-icon>
+            <span>Flow</span>
+          </el-menu-item>
         </el-menu>
      </el-aside>
     
@@ -85,7 +89,8 @@ const isCollapsed = ref(false)
       '/engine': 'Engine Configuration',
       '/autoreply': 'AutoReply - Auto Response Configuration',
       '/sml': 'SML - SECS Message Editor',
-      '/communication': 'Communication - Communication Process Display'
+      '/communication': 'Communication - Communication Process Display',
+      '/flow': 'Flow - Message Flow Automation'
     }
    return titles[path] || 'EAP Simulator'
  }
