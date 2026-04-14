@@ -2,18 +2,22 @@ package secs
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
+	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/arloliu/go-secs/hsms"
 	"github.com/arloliu/go-secs/hsmsss"
+	"github.com/arloliu/go-secs/secs2"
 	"github.com/arloliu/go-secs/sml"
 
 	"eap-simulator/broadcast"
 	"eap-simulator/models"
-	"eap-simulator/service"
 )
 
 type EngineStatus string
@@ -25,22 +29,33 @@ const (
 	StatusError    EngineStatus = "error"
 )
 
+type tempHandlerEntry struct {
+	ID        int
+	MatchSxFy string
+	Handler   func(*hsms.DataMessage)
+}
+
 type EngineConnection struct {
-	ID         int
-	Engine     *models.Engine
-	Connection *hsmsss.Connection
-	Session    hsms.Session
-	Status     EngineStatus
-	Error      error
-	Logger     *CommLogger
-	ctx        context.Context
-	cancel     context.CancelFunc
+	ID           int
+	Engine       *models.Engine
+	Connection   *hsmsss.Connection
+	Session      hsms.Session
+	Status       EngineStatus
+	Error        error
+	Logger       *CommLogger
+	ctx          context.Context
+	cancel       context.CancelFunc
+	tempHandlers []tempHandlerEntry
 }
 
 type Manager struct {
 	connections      map[int]*EngineConnection
 	mu               sync.RWMutex
-	autoReplyService *service.AutoReplyService
+	autoReplyService AutoReplyProcessor
+}
+
+type AutoReplyProcessor interface {
+	ProcessAutoReply(engineID int, msg *hsms.DataMessage) (string, error)
 }
 
 var globalManager *Manager
@@ -174,7 +189,7 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 	return nil
 }
 
-func (m *Manager) SetAutoReplyService(svc *service.AutoReplyService) {
+func (m *Manager) SetAutoReplyService(svc AutoReplyProcessor) {
 	m.autoReplyService = svc
 }
 
@@ -266,7 +281,15 @@ func (m *Manager) StopEngine(engineID int) error {
 	return nil
 }
 
-func (m *Manager) GetStatus(engineID int) (EngineStatus, error) {
+func (m *Manager) GetStatus(engineID int) (string, error) {
+	status, err := m.GetEngineStatus(engineID)
+	if err != nil {
+		return "", err
+	}
+	return string(status), nil
+}
+
+func (m *Manager) GetEngineStatus(engineID int) (EngineStatus, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
@@ -317,4 +340,391 @@ func (m *Manager) SendSML(engineID int, smlContent string) error {
 	}
 
 	return nil
+}
+
+func (m *Manager) SendRawMessage(engineID int, msg *hsms.DataMessage) error {
+	m.mu.RLock()
+	conn, exists := m.connections[engineID]
+	m.mu.RUnlock()
+
+	if !exists || conn.Status != StatusRunning || conn.Session == nil {
+		return fmt.Errorf("engine %d is not running", engineID)
+	}
+
+	_, err := conn.Session.SendDataMessage(msg.StreamCode(), msg.FunctionCode(), msg.WaitBit(), msg.Item())
+	if err != nil {
+		return err
+	}
+
+	m.logAndBroadcast(engineID, "send", fmt.Sprintf("[Flow] %s", msg.ToSML()))
+	return nil
+}
+
+func (m *Manager) RegisterTempHandler(engineID int, matchSxFy string, ch chan *hsms.DataMessage) int {
+	m.mu.RLock()
+	conn, exists := m.connections[engineID]
+	m.mu.RUnlock()
+
+	if !exists {
+		return -1
+	}
+
+	handlerID := int(time.Now().UnixNano())
+	handler := func(msg *hsms.DataMessage) {
+		sxFy := fmt.Sprintf("S%dF%d", msg.StreamCode(), msg.FunctionCode())
+		if sxFy == matchSxFy {
+			select {
+			case ch <- msg:
+			default:
+			}
+		}
+	}
+
+	m.mu.Lock()
+	if conn.tempHandlers == nil {
+		conn.tempHandlers = make([]tempHandlerEntry, 0)
+	}
+	conn.tempHandlers = append(conn.tempHandlers, tempHandlerEntry{
+		ID: handlerID, MatchSxFy: matchSxFy, Handler: handler,
+	})
+	m.mu.Unlock()
+
+	return handlerID
+}
+
+func (m *Manager) UnregisterTempHandler(engineID int, handlerID int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	conn, exists := m.connections[engineID]
+	if !exists {
+		return
+	}
+	for i, h := range conn.tempHandlers {
+		if h.ID == handlerID {
+			conn.tempHandlers = append(conn.tempHandlers[:i], conn.tempHandlers[i+1:]...)
+			break
+		}
+	}
+}
+
+func (m *Manager) GetConnection(engineID int) (*EngineConnection, error) {
+	m.mu.RLock()
+	conn, exists := m.connections[engineID]
+	m.mu.RUnlock()
+	if !exists || conn.Status != StatusRunning {
+		return nil, fmt.Errorf("engine %d is not running", engineID)
+	}
+	return conn, nil
+}
+
+type flowExec struct {
+	flowID   int
+	engineID int
+	steps    []models.FlowStep
+	curIdx   int
+	status   string
+	lastRecv string
+	vars     map[string]string
+	cancel   func()
+}
+
+var flowExecs sync.Map
+
+func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep, onDone func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	exec := &flowExec{
+		flowID:   flowID,
+		engineID: engineID,
+		steps:    steps,
+		status:   "running",
+		vars:     make(map[string]string),
+		cancel:   cancel,
+	}
+	flowExecs.Store(flowID, exec)
+
+	go func() {
+		defer func() {
+			exec.status = "completed"
+			flowExecs.Delete(flowID)
+			onDone()
+		}()
+
+		for exec.curIdx < len(exec.steps) {
+			select {
+			case <-ctx.Done():
+				exec.status = "stopped"
+				return
+			default:
+			}
+
+			step := exec.steps[exec.curIdx]
+			m.logAndBroadcast(engineID, "send",
+				fmt.Sprintf("[Flow:%d] Step %d/%d: %s (%s)", flowID, exec.curIdx+1, len(exec.steps), step.Name, step.Type))
+
+			var cfg StepConfig
+			json.Unmarshal([]byte(step.Config), &cfg)
+			cfg = exec.applyVars(cfg)
+
+			var err error
+			switch step.Type {
+			case "send":
+				err = exec.doSend(m, ctx, cfg)
+				if err == nil {
+					exec.curIdx++
+				}
+			case "receive":
+				nextIdx, recvErr := exec.doReceive(m, ctx, cfg, len(exec.steps))
+				if recvErr != nil {
+					err = recvErr
+				} else {
+					exec.curIdx = nextIdx
+				}
+			case "delay":
+				ms := cfg.Milliseconds
+				if ms <= 0 {
+					ms = 1000
+				}
+				select {
+				case <-time.After(time.Duration(ms) * time.Millisecond):
+				case <-ctx.Done():
+					exec.status = "stopped"
+					return
+				}
+				exec.curIdx++
+			default:
+				err = fmt.Errorf("unknown step type: %s", step.Type)
+			}
+
+			if err != nil {
+				exec.status = "error"
+				m.logAndBroadcast(engineID, "send",
+					fmt.Sprintf("[Flow:%d] Step %d FAILED: %v", flowID, exec.curIdx+1, err))
+				return
+			}
+		}
+	}()
+}
+
+func (m *Manager) CancelFlow(flowID int) {
+	if v, ok := flowExecs.Load(flowID); ok {
+		v.(*flowExec).cancel()
+		flowExecs.Delete(flowID)
+	}
+}
+
+func (m *Manager) GetFlowStatus(flowID int) *models.FlowRunStatus {
+	v, ok := flowExecs.Load(flowID)
+	if !ok {
+		return &models.FlowRunStatus{FlowID: flowID, Status: "idle"}
+	}
+	exec := v.(*flowExec)
+	stepName := ""
+	if exec.curIdx < len(exec.steps) {
+		stepName = exec.steps[exec.curIdx].Name
+	}
+	return &models.FlowRunStatus{
+		FlowID:     exec.flowID,
+		EngineID:   exec.engineID,
+		Status:     exec.status,
+		CurrentIdx: exec.curIdx,
+		StepName:   stepName,
+	}
+}
+
+type MatchRule struct {
+	Operator      string `json:"operator"`
+	Variable      string `json:"variable"`
+	Value         string `json:"value"`
+	TargetStepIdx int    `json:"targetStepIdx"`
+}
+
+type FlowVariable struct {
+	Name      string `json:"name"`
+	IndexPath string `json:"indexPath"`
+}
+
+type StepConfig struct {
+	Sml            string         `json:"sml,omitempty"`
+	MatchSxFy      string         `json:"matchSxFy,omitempty"`
+	Timeout        int            `json:"timeout,omitempty"`
+	Milliseconds   int            `json:"milliseconds,omitempty"`
+	Rules          []MatchRule    `json:"rules,omitempty"`
+	DefaultStepIdx int            `json:"defaultStepIdx,omitempty"`
+	FlowVariables  []FlowVariable `json:"flowVariables,omitempty"`
+	NodeVariables  []FlowVariable `json:"nodeVariables,omitempty"`
+}
+
+func (e *flowExec) doSend(m *Manager, ctx context.Context, cfg StepConfig) error {
+	if cfg.Sml == "" {
+		return fmt.Errorf("no SML content")
+	}
+	smlContent := e.replaceVars(cfg.Sml)
+	messages, err := sml.ParseHSMS(smlContent)
+	if err != nil {
+		return fmt.Errorf("SML parse error: %v", err)
+	}
+	for _, msg := range messages {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+		if err := m.SendRawMessage(e.engineID, msg); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *flowExec) doReceive(m *Manager, ctx context.Context, cfg StepConfig, totalSteps int) (int, error) {
+	if cfg.MatchSxFy == "" {
+		return 0, fmt.Errorf("no matchSxFy")
+	}
+	ch := make(chan *hsms.DataMessage, 1)
+	handlerID := m.RegisterTempHandler(e.engineID, cfg.MatchSxFy, ch)
+	defer m.UnregisterTempHandler(e.engineID, handlerID)
+
+	timeout := time.Duration(cfg.Timeout) * time.Second
+	if timeout == 0 {
+		timeout = 120 * time.Second
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+
+	select {
+	case msg := <-ch:
+		e.lastRecv = msg.ToSML()
+		m.logAndBroadcast(e.engineID, "receive", fmt.Sprintf("[Flow:%d] Received: %s", e.flowID, e.lastRecv))
+	case <-timer.C:
+		return 0, fmt.Errorf("timeout after %ds waiting for %s", cfg.Timeout, cfg.MatchSxFy)
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+
+	nodeVars := make(map[string]string)
+	for _, v := range cfg.NodeVariables {
+		if v.Name != "" && v.IndexPath != "" {
+			nodeVars[v.Name] = extractSMLValue(e.lastRecv, v.IndexPath)
+		}
+	}
+
+	for _, v := range cfg.FlowVariables {
+		if v.Name != "" && v.IndexPath != "" {
+			e.vars[v.Name] = extractSMLValue(e.lastRecv, v.IndexPath)
+		}
+	}
+
+	if len(cfg.Rules) > 0 {
+		for _, rule := range cfg.Rules {
+			var target string
+			if rule.Variable != "" {
+				if val, ok := nodeVars[rule.Variable]; ok {
+					target = val
+				} else if val, ok := e.vars[rule.Variable]; ok {
+					target = val
+				} else {
+					continue
+				}
+			} else {
+				target = e.lastRecv
+			}
+			matched := false
+			if rule.Operator == "equals" {
+				matched = strings.TrimSpace(target) == strings.TrimSpace(rule.Value)
+			} else {
+				matched = strings.Contains(
+					strings.ToLower(target),
+					strings.ToLower(rule.Value),
+				)
+			}
+			if matched {
+				if rule.TargetStepIdx < 0 || rule.TargetStepIdx >= totalSteps {
+					return 0, fmt.Errorf("rule matched but targetStepIdx %d is out of range (0-%d)", rule.TargetStepIdx, totalSteps-1)
+				}
+				return rule.TargetStepIdx, nil
+			}
+		}
+
+		if cfg.DefaultStepIdx > 0 && cfg.DefaultStepIdx < totalSteps {
+			return cfg.DefaultStepIdx, nil
+		}
+	}
+
+	return e.curIdx + 1, nil
+}
+
+func (e *flowExec) replaceVars(template string) string {
+	result := template
+	for name, value := range e.vars {
+		result = strings.ReplaceAll(result, "{"+name+"}", value)
+	}
+	return result
+}
+
+func (e *flowExec) applyVars(cfg StepConfig) StepConfig {
+	cfg.Sml = e.replaceVars(cfg.Sml)
+	cfg.MatchSxFy = e.replaceVars(cfg.MatchSxFy)
+	for i := range cfg.Rules {
+		cfg.Rules[i].Value = e.replaceVars(cfg.Rules[i].Value)
+	}
+	return cfg
+}
+
+func extractSMLValue(smlText string, indexPath string) string {
+	msgs, errs := sml.ParseHSMSSlow(smlText)
+	if len(errs) > 0 || len(msgs) == 0 {
+		return ""
+	}
+	msg := msgs[0]
+
+	indices := strings.Split(indexPath, ",")
+	indexPathInts := make([]int, 0, len(indices))
+	for _, idx := range indices {
+		idx = strings.TrimSpace(idx)
+		if idx == "" {
+			continue
+		}
+		n, err := strconv.Atoi(idx)
+		if err != nil {
+			return ""
+		}
+		indexPathInts = append(indexPathInts, n)
+	}
+
+	root := msg.Item()
+	if len(indexPathInts) == 0 {
+		return formatItemValue(root)
+	}
+
+	parentIndices := indexPathInts[:len(indexPathInts)-1]
+	lastIdx := indexPathInts[len(indexPathInts)-1]
+
+	var target secs2.Item
+	if len(parentIndices) == 0 {
+		target = root
+	} else {
+		var err error
+		target, err = root.Get(parentIndices...)
+		if err != nil {
+			return ""
+		}
+	}
+
+	items, err := target.ToList()
+	if err != nil || lastIdx >= len(items) {
+		return ""
+	}
+
+	return formatItemValue(items[lastIdx])
+}
+
+func formatItemValue(item secs2.Item) string {
+	val := item.ToSML()
+	re := regexp.MustCompile(`^<[A-Z]\d*(\[\d+\])?\s+`)
+	val = re.ReplaceAllString(val, "")
+	val = strings.TrimSuffix(val, ">")
+	val = strings.TrimPrefix(val, `"`)
+	val = strings.TrimSuffix(val, `"`)
+	return strings.TrimSpace(val)
 }
