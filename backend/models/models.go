@@ -123,3 +123,60 @@ type AutoReplyQuery struct {
 	EngineID *int   `form:"engineId"`
 	Username string `form:"username"`
 }
+
+type Flow struct {
+	ID           int        `json:"id"`
+	Name         string     `json:"name"`
+	Description  string     `json:"description"`
+	StepInterval int        `json:"stepInterval"`
+	EngineID     *int       `json:"engineId"`
+	EngineName   string     `json:"engineName"`
+	UserID       int        `json:"userId"`
+	Username     string     `json:"username"`
+	CreateTime   string     `json:"createTime"`
+	UpdateTime   string     `json:"updateTime"`
+	Steps        []FlowStep `json:"steps,omitempty"`
+}
+
+type FlowStep struct {
+	ID     int    `json:"id"`
+	FlowID int    `json:"flowId"`
+	Order  int    `json:"order"`
+	Type   string `json:"type"`
+	Name   string `json:"name"`
+	Config string `json:"config"`
+}
+
+type FlowRequest struct {
+	Name         string            `json:"name" binding:"required,max=100"`
+	Description  string            `json:"description"`
+	StepInterval int               `json:"stepInterval"`
+	EngineID     *int              `json:"engineId"`
+	Steps        []FlowStepRequest `json:"steps" binding:"required,min=1"`
+}
+
+type FlowStepRequest struct {
+	Type   string `json:"type" binding:"required,oneof=send receive delay"`
+	Name   string `json:"name" binding:"max=100"`
+	Config string `json:"config"`
+}
+
+type FlowQuery struct {
+	Page     int    `form:"page"`
+	PageSize int    `form:"pageSize"`
+	Name     string `form:"name"`
+	EngineID *int   `form:"engineId"`
+}
+
+type FlowRunRequest struct {
+	EngineID int `json:"engineId" binding:"required"`
+}
+
+type FlowRunStatus struct {
+	FlowID     int    `json:"flowId"`
+	EngineID   int    `json:"engineId"`
+	Status     string `json:"status"`
+	CurrentIdx int    `json:"currentIdx"`
+	StepName   string `json:"stepName"`
+	Message    string `json:"message"`
+}

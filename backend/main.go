@@ -70,8 +70,12 @@ func main() {
 	autoReplyService := service.NewAutoReplyService(db)
 	autoReplyHandler := handlers.NewAutoReplyHandler(autoReplyService)
 
+	flowService := service.NewFlowService(db)
+	flowHandler := handlers.NewFlowHandler(flowService)
+
 	secsMgr := secs.GetManager()
 	secsMgr.SetAutoReplyService(autoReplyService)
+	service.SetSecsRunner(secsMgr)
 
 	// Initialize WebSocket handler and start hub
 	wsHandler := handlers.NewWebSocketHandler()
@@ -110,6 +114,15 @@ func main() {
 			apiAuthorized.PUT("/auto-reply/:id", autoReplyHandler.Update)
 			apiAuthorized.DELETE("/auto-reply/:id", autoReplyHandler.Delete)
 			apiAuthorized.GET("/auto-reply/sml-content/:smlId", autoReplyHandler.GetSmlContent)
+
+			apiAuthorized.GET("/flow", flowHandler.GetAll)
+			apiAuthorized.GET("/flow/:id", flowHandler.GetByID)
+			apiAuthorized.POST("/flow", flowHandler.Create)
+			apiAuthorized.PUT("/flow/:id", flowHandler.Update)
+			apiAuthorized.DELETE("/flow/:id", flowHandler.Delete)
+			apiAuthorized.POST("/flow/:id/run", flowHandler.Run)
+			apiAuthorized.POST("/flow/:id/stop", flowHandler.Stop)
+			apiAuthorized.GET("/flow/:id/status", flowHandler.GetStatus)
 		}
 
 		// WebSocket routes (no auth required for WebSocket)
@@ -222,6 +235,27 @@ func runMigrations(db *sql.DB) error {
 			FOREIGN KEY (sml_id) REFERENCES sml_nodes (id) ON DELETE SET NULL,
 			FOREIGN KEY (user_id) REFERENCES users (id)
 		);`,
+		`CREATE TABLE IF NOT EXISTS flow (
+			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+			"name" TEXT NOT NULL,
+			"description" TEXT DEFAULT '',
+			"step_interval" INTEGER DEFAULT 500,
+			"engine_id" INTEGER,
+			"user_id" INTEGER NOT NULL DEFAULT 1,
+			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			"update_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			FOREIGN KEY (engine_id) REFERENCES engine (id) ON DELETE SET NULL,
+			FOREIGN KEY (user_id) REFERENCES users (id)
+		);`,
+		`CREATE TABLE IF NOT EXISTS flow_step (
+			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+			"flow_id" INTEGER NOT NULL,
+			"step_order" INTEGER NOT NULL,
+			"type" TEXT NOT NULL CHECK(type IN ('send', 'receive', 'delay')),
+			"name" TEXT DEFAULT '',
+			"config" TEXT DEFAULT '{}',
+			FOREIGN KEY (flow_id) REFERENCES flow (id) ON DELETE CASCADE
+		);`,
 	}
 
 	for _, migration := range migrations {
@@ -229,6 +263,9 @@ func runMigrations(db *sql.DB) error {
 			return err
 		}
 	}
+
+	// Add step_interval column if not exists (for existing databases)
+	db.Exec(`ALTER TABLE flow ADD COLUMN step_interval INTEGER DEFAULT 500`)
 
 	seedData := [][]interface{}{
 		{1, "admin", "Administrator role with full access"},
