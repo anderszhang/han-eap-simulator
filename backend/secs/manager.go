@@ -36,16 +36,17 @@ type tempHandlerEntry struct {
 }
 
 type EngineConnection struct {
-	ID           int
-	Engine       *models.Engine
-	Connection   *hsmsss.Connection
-	Session      hsms.Session
-	Status       EngineStatus
-	Error        error
-	Logger       *CommLogger
-	ctx          context.Context
-	cancel       context.CancelFunc
-	tempHandlers []tempHandlerEntry
+	ID            int
+	Engine        *models.Engine
+	Connection    *hsmsss.Connection
+	Session       hsms.Session
+	Status        EngineStatus
+	HSMSConnected bool
+	Error         error
+	Logger        *CommLogger
+	ctx           context.Context
+	cancel        context.CancelFunc
+	tempHandlers  []tempHandlerEntry
 }
 
 type Manager struct {
@@ -72,28 +73,29 @@ func GetManager() *Manager {
 
 func (m *Manager) StartEngine(engine *models.Engine) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
 	conn, exists := m.connections[engine.ID]
-	if exists {
-		if conn.Status == StatusRunning {
-			return fmt.Errorf("engine %d is already running", engine.ID)
-		}
+	if exists && conn.Status == StatusRunning {
+		m.mu.Unlock()
+		return fmt.Errorf("engine %d is already running", engine.ID)
 	}
 
-	// 创建日志记录器
 	logger := NewCommLogger(engine.ID, engine.EngineName)
-
 	conn = &EngineConnection{
 		ID:     engine.ID,
 		Engine: engine,
-		Status: StatusStopped,
+		Status: StatusStarting,
 		Logger: logger,
 	}
 	m.connections[engine.ID] = conn
+	m.mu.Unlock()
 
-	// 同步启动
-	return m.startEngineSync(conn)
+	err := m.startEngineSync(conn)
+	if err != nil {
+		m.mu.Lock()
+		delete(m.connections, engine.ID)
+		m.mu.Unlock()
+	}
+	return err
 }
 
 func (m *Manager) startEngineSync(conn *EngineConnection) error {
@@ -152,7 +154,14 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 
 	engineID := eng.ID
 	session.AddConnStateChangeHandler(func(conn hsms.Connection, prevState hsms.ConnState, newState hsms.ConnState) {
+		m.mu.Lock()
+		connEntry := m.connections[engineID]
+		if connEntry != nil {
+			connEntry.HSMSConnected = newState == hsms.SelectedState
+		}
+		m.mu.Unlock()
 		m.logAndBroadcast(engineID, "send", fmt.Sprintf("HSMS state: %s -> %s", prevState.String(), newState.String()))
+		broadcast.BroadcastStatus(engineID, string(connEntry.Status))
 	})
 
 	session.AddDataMessageHandler(func(msg *hsms.DataMessage, session hsms.Session) {
@@ -202,8 +211,31 @@ func (m *Manager) handleMessage(engineID int, msg *hsms.DataMessage, session hsm
 	sxFy := fmt.Sprintf("S%dF%d", msg.StreamCode(), msg.FunctionCode())
 	log.Printf("Engine %d received SECS message: %s (wait=%v)", engineID, sxFy, msg.WaitBit())
 
+	m.dispatchToTempHandlers(engineID, msg)
+
 	if m.autoReplyService != nil {
 		go m.tryAutoReply(engineID, msg, session)
+	} else if msg.WaitBit() {
+		go m.sendDefaultReply(engineID, msg, session)
+	}
+}
+
+func (m *Manager) dispatchToTempHandlers(engineID int, msg *hsms.DataMessage) {
+	m.mu.RLock()
+	conn, exists := m.connections[engineID]
+	m.mu.RUnlock()
+
+	if !exists || len(conn.tempHandlers) == 0 {
+		return
+	}
+
+	m.mu.RLock()
+	handlers := make([]tempHandlerEntry, len(conn.tempHandlers))
+	copy(handlers, conn.tempHandlers)
+	m.mu.RUnlock()
+
+	for _, h := range handlers {
+		h.Handler(msg)
 	}
 }
 
@@ -211,15 +243,20 @@ func (m *Manager) tryAutoReply(engineID int, msg *hsms.DataMessage, session hsms
 	replySML, err := m.autoReplyService.ProcessAutoReply(engineID, msg)
 	if err != nil {
 		log.Printf("Auto-reply error for engine %d: %v", engineID, err)
-		return
 	}
 	if replySML == "" {
+		if msg.WaitBit() {
+			m.sendDefaultReply(engineID, msg, session)
+		}
 		return
 	}
 
 	messages, err := sml.ParseHSMS(replySML)
 	if err != nil || len(messages) == 0 {
 		log.Printf("Auto-reply SML parse error for engine %d: %v", engineID, err)
+		if msg.WaitBit() {
+			m.sendDefaultReply(engineID, msg, session)
+		}
 		return
 	}
 
@@ -230,6 +267,16 @@ func (m *Manager) tryAutoReply(engineID int, msg *hsms.DataMessage, session hsms
 		} else {
 			log.Printf("Auto-reply sent S%dF%d for engine %d", msg.StreamCode(), msg.FunctionCode()+1, engineID)
 		}
+	}
+}
+
+func (m *Manager) sendDefaultReply(engineID int, msg *hsms.DataMessage, session hsms.Session) {
+	err := session.ReplyDataMessage(msg, nil)
+	if err != nil {
+		log.Printf("Default reply error for engine %d: %v", engineID, err)
+	} else {
+		m.logAndBroadcast(engineID, "send",
+			fmt.Sprintf("S%dF%d (default reply)", msg.StreamCode(), msg.FunctionCode()+1))
 	}
 }
 
@@ -313,6 +360,26 @@ func (m *Manager) GetAllStatus() map[int]EngineStatus {
 	return result
 }
 
+type EngineDetailedStatus struct {
+	Status        string `json:"status"`
+	HSMSConnected bool   `json:"hsmsConnected"`
+}
+
+func (m *Manager) GetAllDetailedStatus() map[int]EngineDetailedStatus {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	result := make(map[int]EngineDetailedStatus)
+	for id, conn := range m.connections {
+		result[id] = EngineDetailedStatus{
+			Status:        string(conn.Status),
+			HSMSConnected: conn.HSMSConnected,
+		}
+	}
+
+	return result
+}
+
 func (m *Manager) SendSML(engineID int, smlContent string) error {
 	m.mu.RLock()
 	conn, exists := m.connections[engineID]
@@ -351,13 +418,7 @@ func (m *Manager) SendRawMessage(engineID int, msg *hsms.DataMessage) error {
 		return fmt.Errorf("engine %d is not running", engineID)
 	}
 
-	_, err := conn.Session.SendDataMessage(msg.StreamCode(), msg.FunctionCode(), msg.WaitBit(), msg.Item())
-	if err != nil {
-		return err
-	}
-
-	m.logAndBroadcast(engineID, "send", fmt.Sprintf("[Flow] %s", msg.ToSML()))
-	return nil
+	return conn.Session.SendDataMessageAsync(msg.StreamCode(), msg.FunctionCode(), msg.WaitBit(), msg.Item())
 }
 
 func (m *Manager) RegisterTempHandler(engineID int, matchSxFy string, ch chan *hsms.DataMessage) int {
@@ -419,41 +480,48 @@ func (m *Manager) GetConnection(engineID int) (*EngineConnection, error) {
 }
 
 type flowExec struct {
-	flowID   int
-	engineID int
-	steps    []models.FlowStep
-	curIdx   int
-	status   string
-	lastRecv string
-	vars     map[string]string
-	cancel   func()
+	flowID       int
+	engineID     int
+	steps        []models.FlowStep
+	stepInterval int
+	curIdx       int
+	branchEnd    bool
+	status       string
+	lastRecv     string
+	vars         map[string]string
+	cancel       func()
 }
 
 var flowExecs sync.Map
 
-func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep, onDone func()) {
+func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep, stepInterval int, onDone func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	exec := &flowExec{
-		flowID:   flowID,
-		engineID: engineID,
-		steps:    steps,
-		status:   "running",
-		vars:     make(map[string]string),
-		cancel:   cancel,
+		flowID:       flowID,
+		engineID:     engineID,
+		steps:        steps,
+		stepInterval: stepInterval,
+		status:       "running",
+		vars:         make(map[string]string),
+		cancel:       cancel,
 	}
 	flowExecs.Store(flowID, exec)
 
 	go func() {
 		defer func() {
 			exec.status = "completed"
-			flowExecs.Delete(flowID)
-			onDone()
+			m.broadcastFlowStatus(exec)
+			time.AfterFunc(3*time.Second, func() {
+				flowExecs.Delete(flowID)
+				onDone()
+			})
 		}()
 
 		for exec.curIdx < len(exec.steps) {
 			select {
 			case <-ctx.Done():
 				exec.status = "stopped"
+				m.broadcastFlowStatus(exec)
 				return
 			default:
 			}
@@ -461,6 +529,8 @@ func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep,
 			step := exec.steps[exec.curIdx]
 			m.logAndBroadcast(engineID, "send",
 				fmt.Sprintf("[Flow:%d] Step %d/%d: %s (%s)", flowID, exec.curIdx+1, len(exec.steps), step.Name, step.Type))
+
+			m.broadcastFlowStatus(exec)
 
 			var cfg StepConfig
 			json.Unmarshal([]byte(step.Config), &cfg)
@@ -471,7 +541,11 @@ func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep,
 			case "send":
 				err = exec.doSend(m, ctx, cfg)
 				if err == nil {
-					exec.curIdx++
+					if exec.branchEnd {
+						exec.curIdx = len(exec.steps)
+					} else {
+						exec.curIdx++
+					}
 				}
 			case "receive":
 				nextIdx, recvErr := exec.doReceive(m, ctx, cfg, len(exec.steps))
@@ -479,6 +553,9 @@ func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep,
 					err = recvErr
 				} else {
 					exec.curIdx = nextIdx
+					if len(cfg.Rules) > 0 {
+						exec.branchEnd = true
+					}
 				}
 			case "delay":
 				ms := cfg.Milliseconds
@@ -489,9 +566,14 @@ func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep,
 				case <-time.After(time.Duration(ms) * time.Millisecond):
 				case <-ctx.Done():
 					exec.status = "stopped"
+					m.broadcastFlowStatus(exec)
 					return
 				}
-				exec.curIdx++
+				if exec.branchEnd {
+					exec.curIdx = len(exec.steps)
+				} else {
+					exec.curIdx++
+				}
 			default:
 				err = fmt.Errorf("unknown step type: %s", step.Type)
 			}
@@ -500,10 +582,37 @@ func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep,
 				exec.status = "error"
 				m.logAndBroadcast(engineID, "send",
 					fmt.Sprintf("[Flow:%d] Step %d FAILED: %v", flowID, exec.curIdx+1, err))
+				m.broadcastFlowStatus(exec)
 				return
+			}
+
+			if exec.stepInterval > 0 && exec.curIdx < len(exec.steps) {
+				select {
+				case <-time.After(time.Duration(exec.stepInterval) * time.Millisecond):
+				case <-ctx.Done():
+					exec.status = "stopped"
+					m.broadcastFlowStatus(exec)
+					return
+				}
 			}
 		}
 	}()
+}
+
+func (m *Manager) broadcastFlowStatus(exec *flowExec) {
+	stepName := ""
+	if exec.curIdx < len(exec.steps) {
+		stepName = exec.steps[exec.curIdx].Name
+	}
+	status := &models.FlowRunStatus{
+		FlowID:     exec.flowID,
+		EngineID:   exec.engineID,
+		Status:     exec.status,
+		CurrentIdx: exec.curIdx,
+		StepName:   stepName,
+	}
+	data, _ := json.Marshal(status)
+	broadcast.BroadcastFlowStatus(exec.engineID, data)
 }
 
 func (m *Manager) CancelFlow(flowID int) {

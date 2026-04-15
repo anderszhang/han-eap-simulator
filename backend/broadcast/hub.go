@@ -135,6 +135,17 @@ func BroadcastStatus(engineID int, status string) {
 	wsHub.broadcast <- msg
 }
 
+// BroadcastFlowStatus 广播Flow执行状态到指定引擎的所有客户端
+func BroadcastFlowStatus(engineID int, flowStatus []byte) {
+	msg := &WSMessage{
+		Type:      "flow_status",
+		EngineID:  engineID,
+		Timestamp: time.Now().Format("2006-01-02 15:04:05.000"),
+		Content:   string(flowStatus),
+	}
+	wsHub.broadcast <- msg
+}
+
 // StartHub 启动WebSocket Hub
 func StartHub() {
 	go wsHub.Run()
