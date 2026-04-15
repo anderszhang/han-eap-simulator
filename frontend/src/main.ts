@@ -13,6 +13,7 @@ import SMLPage from './components/SMLPage.vue'
 import CommunicationPage from './components/CommunicationPage.vue'
 import FlowPage from './components/FlowPage.vue'
 import FlowEditorPage from './components/FlowEditorPage.vue'
+import AutoSecsPage from './components/AutoSecsPage.vue'
 import RoleManagement from './components/RoleManagement.vue'
 
 const routes = [
@@ -28,7 +29,8 @@ const routes = [
       { path: 'sml', component: SMLPage },
       { path: 'communication', component: CommunicationPage },
       { path: 'flow', component: FlowPage },
-      { path: 'flow/:id/edit', component: FlowEditorPage }
+      { path: 'flow/:id/edit', component: FlowEditorPage },
+      { path: 'auto-secs', component: AutoSecsPage }
     ]
   }
 ]

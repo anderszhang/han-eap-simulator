@@ -31,5 +31,13 @@ export const flowApi = {
 
   getStatus(id: number): Promise<any> {
     return api.get(`/flow/${id}/status`)
+  },
+
+  publish(id: number): Promise<any> {
+    return api.post(`/flow/${id}/publish`)
+  },
+
+  unpublish(id: number): Promise<any> {
+    return api.post(`/flow/${id}/unpublish`)
   }
 }

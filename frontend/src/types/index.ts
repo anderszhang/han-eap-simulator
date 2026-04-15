@@ -188,8 +188,7 @@ export interface Flow {
   name: string
   description: string
   stepInterval: number
-  engineId: number | null
-  engineName: string
+  published: boolean
   userId: number
   username: string
   createTime: string
@@ -235,7 +234,6 @@ export interface FlowRequest {
   name: string
   description: string
   stepInterval: number
-  engineId: number | null
   steps: { type: string; name: string; config: string }[]
 }
 
@@ -256,5 +254,5 @@ export interface FlowQuery {
   page?: number
   pageSize?: number
   name?: string
-  engineId?: number | null
+  published?: boolean
 }
