@@ -129,8 +129,8 @@ type Flow struct {
 	Name         string     `json:"name"`
 	Description  string     `json:"description"`
 	StepInterval int        `json:"stepInterval"`
-	EngineID     *int       `json:"engineId"`
-	EngineName   string     `json:"engineName"`
+	Published    bool       `json:"published"`
+	Edges        string     `json:"edges"`
 	UserID       int        `json:"userId"`
 	Username     string     `json:"username"`
 	CreateTime   string     `json:"createTime"`
@@ -151,7 +151,7 @@ type FlowRequest struct {
 	Name         string            `json:"name" binding:"required,max=100"`
 	Description  string            `json:"description"`
 	StepInterval int               `json:"stepInterval"`
-	EngineID     *int              `json:"engineId"`
+	Edges        string            `json:"edges"`
 	Steps        []FlowStepRequest `json:"steps" binding:"required,min=1"`
 }
 
@@ -162,10 +162,10 @@ type FlowStepRequest struct {
 }
 
 type FlowQuery struct {
-	Page     int    `form:"page"`
-	PageSize int    `form:"pageSize"`
-	Name     string `form:"name"`
-	EngineID *int   `form:"engineId"`
+	Page      int    `form:"page"`
+	PageSize  int    `form:"pageSize"`
+	Name      string `form:"name"`
+	Published *bool  `form:"published"`
 }
 
 type FlowRunRequest struct {

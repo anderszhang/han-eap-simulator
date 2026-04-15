@@ -15,9 +15,8 @@ func NewFlowRepository(db *sql.DB) *FlowRepository {
 }
 
 func (r *FlowRepository) GetAll(params models.FlowQuery) ([]models.Flow, int, error) {
-	query := `SELECT f.id, f.name, f.description, f.step_interval, f.engine_id, e.engine_name, f.user_id, u.username, f.create_time, f.update_time
+	query := `SELECT f.id, f.name, f.description, f.step_interval, f.published, f.user_id, u.username, f.create_time, f.update_time
 		FROM flow f
-		LEFT JOIN engine e ON f.engine_id = e.id
 		LEFT JOIN users u ON f.user_id = u.id
 		WHERE 1=1`
 	var args []interface{}
@@ -26,9 +25,10 @@ func (r *FlowRepository) GetAll(params models.FlowQuery) ([]models.Flow, int, er
 		query += ` AND f.name LIKE ?`
 		args = append(args, "%"+params.Name+"%")
 	}
-	if params.EngineID != nil {
-		query += ` AND f.engine_id = ?`
-		args = append(args, *params.EngineID)
+
+	if params.Published != nil {
+		query += ` AND f.published = ?`
+		args = append(args, *params.Published)
 	}
 
 	var total int
@@ -50,17 +50,8 @@ func (r *FlowRepository) GetAll(params models.FlowQuery) ([]models.Flow, int, er
 	flows := make([]models.Flow, 0)
 	for rows.Next() {
 		var f models.Flow
-		var engineID sql.NullInt64
-		var engineName sql.NullString
-		if err := rows.Scan(&f.ID, &f.Name, &f.Description, &f.StepInterval, &engineID, &engineName, &f.UserID, &f.Username, &f.CreateTime, &f.UpdateTime); err != nil {
+		if err := rows.Scan(&f.ID, &f.Name, &f.Description, &f.StepInterval, &f.Published, &f.UserID, &f.Username, &f.CreateTime, &f.UpdateTime); err != nil {
 			return nil, 0, err
-		}
-		if engineID.Valid {
-			eid := int(engineID.Int64)
-			f.EngineID = &eid
-		}
-		if engineName.Valid {
-			f.EngineName = engineName.String
 		}
 		flows = append(flows, f)
 	}
@@ -70,24 +61,14 @@ func (r *FlowRepository) GetAll(params models.FlowQuery) ([]models.Flow, int, er
 
 func (r *FlowRepository) GetByID(id int) (*models.Flow, error) {
 	var f models.Flow
-	var engineID sql.NullInt64
-	var engineName sql.NullString
 	err := r.db.QueryRow(
-		`SELECT f.id, f.name, f.description, f.step_interval, f.engine_id, e.engine_name, f.user_id, u.username, f.create_time, f.update_time
+		`SELECT f.id, f.name, f.description, f.step_interval, f.published, f.edges, f.user_id, u.username, f.create_time, f.update_time
 		FROM flow f
-		LEFT JOIN engine e ON f.engine_id = e.id
 		LEFT JOIN users u ON f.user_id = u.id
 		WHERE f.id = ?`, id,
-	).Scan(&f.ID, &f.Name, &f.Description, &f.StepInterval, &engineID, &engineName, &f.UserID, &f.Username, &f.CreateTime, &f.UpdateTime)
+	).Scan(&f.ID, &f.Name, &f.Description, &f.StepInterval, &f.Published, &f.Edges, &f.UserID, &f.Username, &f.CreateTime, &f.UpdateTime)
 	if err != nil {
 		return nil, err
-	}
-	if engineID.Valid {
-		eid := int(engineID.Int64)
-		f.EngineID = &eid
-	}
-	if engineName.Valid {
-		f.EngineName = engineName.String
 	}
 
 	steps, err := r.GetSteps(id)
@@ -105,8 +86,8 @@ func (r *FlowRepository) Create(f *models.Flow, steps []models.FlowStep) (int64,
 	}
 
 	result, err := tx.Exec(
-		`INSERT INTO flow (name, description, step_interval, engine_id, user_id) VALUES (?, ?, ?, ?, ?)`,
-		f.Name, f.Description, f.StepInterval, f.EngineID, f.UserID,
+		`INSERT INTO flow (name, description, step_interval, edges, user_id) VALUES (?, ?, ?, ?, ?)`,
+		f.Name, f.Description, f.StepInterval, f.Edges, f.UserID,
 	)
 	if err != nil {
 		tx.Rollback()
@@ -142,8 +123,8 @@ func (r *FlowRepository) Update(f *models.Flow, steps []models.FlowStep) error {
 	}
 
 	_, err = tx.Exec(
-		`UPDATE flow SET name=?, description=?, step_interval=?, engine_id=?, update_time=CURRENT_TIMESTAMP WHERE id=?`,
-		f.Name, f.Description, f.StepInterval, f.EngineID, f.ID,
+		`UPDATE flow SET name=?, description=?, step_interval=?, edges=?, update_time=CURRENT_TIMESTAMP WHERE id=?`,
+		f.Name, f.Description, f.StepInterval, f.Edges, f.ID,
 	)
 	if err != nil {
 		tx.Rollback()
@@ -176,6 +157,11 @@ func (r *FlowRepository) Update(f *models.Flow, steps []models.FlowStep) error {
 
 func (r *FlowRepository) Delete(id int) error {
 	_, err := r.db.Exec(`DELETE FROM flow WHERE id = ?`, id)
+	return err
+}
+
+func (r *FlowRepository) SetPublished(id int, published bool) error {
+	_, err := r.db.Exec(`UPDATE flow SET published = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?`, published, id)
 	return err
 }
 

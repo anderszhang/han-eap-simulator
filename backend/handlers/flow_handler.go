@@ -34,6 +34,9 @@ func (h *FlowHandler) GetAll(c *gin.Context) {
 
 	page := query.Page
 	pageSize := query.PageSize
+	if pageSize <= 0 {
+		pageSize = 10
+	}
 	totalPages := total / pageSize
 	if total%pageSize > 0 {
 		totalPages++
@@ -169,4 +172,34 @@ func (h *FlowHandler) GetStatus(c *gin.Context) {
 	}
 
 	utils.SuccessResponse(c, http.StatusOK, status)
+}
+
+func (h *FlowHandler) Publish(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, "Invalid ID")
+		return
+	}
+
+	if err := h.flowService.Publish(id); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	utils.SuccessResponse(c, http.StatusOK, gin.H{"id": id})
+}
+
+func (h *FlowHandler) Unpublish(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, "Invalid ID")
+		return
+	}
+
+	if err := h.flowService.Unpublish(id); err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	utils.SuccessResponse(c, http.StatusOK, gin.H{"id": id})
 }

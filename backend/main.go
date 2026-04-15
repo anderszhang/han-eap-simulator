@@ -123,6 +123,8 @@ func main() {
 			apiAuthorized.POST("/flow/:id/run", flowHandler.Run)
 			apiAuthorized.POST("/flow/:id/stop", flowHandler.Stop)
 			apiAuthorized.GET("/flow/:id/status", flowHandler.GetStatus)
+			apiAuthorized.POST("/flow/:id/publish", flowHandler.Publish)
+			apiAuthorized.POST("/flow/:id/unpublish", flowHandler.Unpublish)
 		}
 
 		// WebSocket routes (no auth required for WebSocket)
@@ -240,11 +242,10 @@ func runMigrations(db *sql.DB) error {
 			"name" TEXT NOT NULL,
 			"description" TEXT DEFAULT '',
 			"step_interval" INTEGER DEFAULT 500,
-			"engine_id" INTEGER,
+			"published" INTEGER NOT NULL DEFAULT 0,
 			"user_id" INTEGER NOT NULL DEFAULT 1,
 			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			"update_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (engine_id) REFERENCES engine (id) ON DELETE SET NULL,
 			FOREIGN KEY (user_id) REFERENCES users (id)
 		);`,
 		`CREATE TABLE IF NOT EXISTS flow_step (
@@ -266,6 +267,8 @@ func runMigrations(db *sql.DB) error {
 
 	// Add step_interval column if not exists (for existing databases)
 	db.Exec(`ALTER TABLE flow ADD COLUMN step_interval INTEGER DEFAULT 500`)
+	db.Exec(`ALTER TABLE flow ADD COLUMN published INTEGER NOT NULL DEFAULT 0`)
+	db.Exec(`ALTER TABLE flow ADD COLUMN edges TEXT DEFAULT ''`)
 
 	seedData := [][]interface{}{
 		{1, "admin", "Administrator role with full access"},
