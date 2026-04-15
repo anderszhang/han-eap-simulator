@@ -19,6 +19,38 @@
         </el-form>
       </div>
       <div class="topbar-right">
+        <el-select
+          v-model="runEngineId"
+          placeholder="Select Engine"
+          size="small"
+          style="width: 160px"
+        >
+          <el-option v-for="e in engines" :key="e.id" :label="e.engineName" :value="e.id" />
+        </el-select>
+        <el-button type="success" @click="handleRun" :disabled="!runEngineId" size="small">
+          <el-icon><VideoPlay /></el-icon>
+          Run
+        </el-button>
+        <el-button
+          v-if="isPublished && !isDirty"
+          type="success"
+          size="small"
+          disabled
+        >
+          <el-icon><CircleCheck /></el-icon>
+          Published
+        </el-button>
+        <el-button
+          v-else
+          type="warning"
+          size="small"
+          :disabled="!flowId || isDirty"
+          :loading="publishing"
+          @click="handlePublish"
+        >
+          <el-icon><Upload /></el-icon>
+          Publish
+        </el-button>
         <el-button type="primary" @click="handleSave" :loading="saving">
           <el-icon><Check /></el-icon>
           Save
@@ -272,7 +304,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   ArrowLeft, Check, Delete, Promotion, Message, Clock,
-  Connection, InfoFilled, Plus
+  Connection, InfoFilled, Plus, VideoPlay, Upload, CircleCheck
 } from '@element-plus/icons-vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -284,6 +316,7 @@ import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
 import { flowApi } from '../api/flow'
+import { engineApi } from '../api/engine'
 import { smlApi } from '../api/sml'
 import type { FlowStepConfig } from '../types'
 import FlowNode from './flow-editor/FlowNode.vue'
@@ -302,12 +335,17 @@ const edges = ref<Edge[]>([])
 const flowId = ref<number | null>(null)
 const flowName = ref('')
 const flowDescription = ref('')
-const flowEngineId = ref<number | null>(null)
 const stepInterval = ref(500)
 const saving = ref(false)
+const publishing = ref(false)
+const isDirty = ref(false)
+const isPublished = ref(false)
+const isLoadingFlow = ref(false)
 const isDragOver = ref(false)
 const varTab = ref('node')
 const interactionMode = ref<'select' | 'pan'>('select')
+const runEngineId = ref<number | null>(null)
+const engines = ref<any[]>([])
 
 // ===== SML Selector =====
 const smlSource = ref<'saved' | 'custom'>('saved')
@@ -399,7 +437,14 @@ function syncRuleEdges() {
   }
 }
 
-watch(nodes, () => syncRuleEdges(), { deep: true })
+watch(nodes, () => {
+  syncRuleEdges()
+  markDirty()
+}, { deep: true })
+
+watch(edges, () => markDirty(), { deep: true })
+
+watch(stepInterval, () => markDirty())
 
 const getStepTagType = (type: string) => {
   switch (type) {
@@ -598,8 +643,9 @@ async function loadFlow(id: number) {
     flowId.value = flow.id
     flowName.value = flow.name
     flowDescription.value = flow.description || ''
-    flowEngineId.value = flow.engineId
     stepInterval.value = flow.stepInterval || 0
+    isPublished.value = !!flow.published
+    isDirty.value = false
 
     // Convert steps to nodes
     const steps = flow.steps || []
@@ -607,17 +653,32 @@ async function loadFlow(id: number) {
     const newNodes: Node[] = []
     const newEdges: Edge[] = []
 
+    // Restore persisted layout, or fall back to defaults
+    let savedLayout: { edges?: any[]; positions?: Record<string, { x: number; y: number }> } = {}
+    if (flow.edges) {
+      try {
+        const parsed = typeof flow.edges === 'string' ? JSON.parse(flow.edges) : flow.edges
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          savedLayout = parsed
+        } else if (Array.isArray(parsed)) {
+          // Legacy format: just an edges array
+          savedLayout = { edges: parsed }
+        }
+      } catch { /* fall through */ }
+    }
+
     steps.forEach((step: any, idx: number) => {
       let config: Record<string, any> = {}
       try {
         const raw = typeof step.config === 'string' ? JSON.parse(step.config) : step.config
-        // Handle double-serialized data: if parsed result is a string, parse again
         config = typeof raw === 'string' ? JSON.parse(raw) : raw
       } catch { config = {} }
+      const nodeId = `step_${idx + 1}`
+      const pos = savedLayout.positions?.[nodeId] || { x: 300, y: idx * 120 + 50 }
       const node: Node = {
-        id: `step_${idx + 1}`,
+        id: nodeId,
         type: step.type,
-        position: { x: 300, y: idx * 120 + 50 },
+        position: { x: pos.x, y: pos.y },
         data: {
           stepType: step.type,
           name: step.name,
@@ -626,24 +687,65 @@ async function loadFlow(id: number) {
         },
       }
       newNodes.push(node)
+    })
 
-      // Auto-connect sequential steps
-      if (idx > 0) {
+    // Restore persisted edges
+    if (savedLayout.edges?.length) {
+      savedLayout.edges.forEach((e: any) => {
         newEdges.push({
-          id: `e-${newNodes[idx - 1].id}-${node.id}`,
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          animated: true,
+          style: { stroke: '#409eff', strokeWidth: 2 },
+        })
+      })
+    }
+    // Fallback: auto-connect sequential steps for flows saved without edges
+    if (newEdges.length === 0 && newNodes.length > 1) {
+      for (let idx = 1; idx < newNodes.length; idx++) {
+        newEdges.push({
+          id: `e-${newNodes[idx - 1].id}-${newNodes[idx].id}`,
           source: newNodes[idx - 1].id,
-          target: node.id,
+          target: newNodes[idx].id,
           animated: true,
           style: { stroke: '#409eff', strokeWidth: 2 },
         })
       }
-    })
+    }
 
     nodeIdCounter = steps.length
+    isLoadingFlow.value = true
     nodes.value = newNodes
     edges.value = newEdges
+    isLoadingFlow.value = false
   } catch (e) {
     ElMessage.error('Failed to load flow')
+  }
+}
+
+async function loadEngines() {
+  try {
+    const resp = await engineApi.getEngines({ page: 1, pageSize: 100 })
+    engines.value = resp.data?.data || []
+  } catch { /* ignore */ }
+}
+
+async function handleRun() {
+  if (!flowId.value) {
+    ElMessage.warning('Save the flow first')
+    return
+  }
+  if (!runEngineId.value) {
+    ElMessage.warning('Select an engine')
+    return
+  }
+  try {
+    await flowApi.run(flowId.value, { engineId: runEngineId.value })
+    ElMessage.success('Flow started')
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Run failed'
+    ElMessage.error(msg)
   }
 }
 
@@ -672,6 +774,12 @@ async function handleSave() {
 
   saving.value = true
   try {
+    // If previously published and modified, unpublish before save
+    if (flowId.value && isPublished.value && isDirty.value) {
+      try { await flowApi.unpublish(flowId.value) } catch { /* continue */ }
+      isPublished.value = false
+    }
+
     // Sort nodes by Y position to determine order
     const sorted = [...nodes.value].sort((a, b) => a.position.y - b.position.y)
     const steps = sorted.map(n => {
@@ -687,7 +795,16 @@ async function handleSave() {
       name: flowName.value,
       description: flowDescription.value,
       stepInterval: stepInterval.value,
-      engineId: flowEngineId.value,
+      edges: JSON.stringify({
+        edges: edges.value.map(e => ({
+          id: e.id,
+          source: e.source,
+          target: e.target,
+        })),
+        positions: Object.fromEntries(nodes.value.map(n => [
+          n.id, { x: n.position.x, y: n.position.y },
+        ])),
+      }),
       steps,
     }
 
@@ -700,6 +817,7 @@ async function handleSave() {
       if (newId) flowId.value = newId
       ElMessage.success('Created')
     }
+    isDirty.value = false
   } catch (e: unknown) {
     const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Save failed'
     ElMessage.error(msg)
@@ -710,6 +828,27 @@ async function handleSave() {
 
 function goBack() {
   router.push('/flow')
+}
+
+function markDirty() {
+  if (flowId.value && !isLoadingFlow.value) {
+    isDirty.value = true
+  }
+}
+
+async function handlePublish() {
+  if (!flowId.value) return
+  publishing.value = true
+  try {
+    await flowApi.publish(flowId.value)
+    isPublished.value = true
+    ElMessage.success('Published')
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Publish failed'
+    ElMessage.error(msg)
+  } finally {
+    publishing.value = false
+  }
 }
 
 // ===== Keyboard Shortcuts =====
@@ -724,6 +863,7 @@ function onKeyDown(e: KeyboardEvent) {
 
 // ===== Lifecycle =====
 onMounted(async () => {
+  loadEngines()
   const id = route.params.id as string
   if (id && id !== 'new') {
     await loadFlow(Number(id))

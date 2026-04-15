@@ -14,11 +14,6 @@
           <el-form-item label="Name">
             <el-input v-model="searchForm.name" placeholder="Flow Name" clearable style="width: 160px" />
           </el-form-item>
-          <el-form-item label="Engine">
-            <el-select v-model="searchForm.engineId" placeholder="All" clearable style="width: 160px">
-              <el-option v-for="e in engines" :key="e.id" :label="e.engineName" :value="e.id" />
-            </el-select>
-          </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">
               <el-icon><Search /></el-icon>
@@ -40,11 +35,6 @@
           </template>
         </el-table-column>
         <el-table-column prop="description" label="Description" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="engineName" label="Engine" width="130">
-          <template #default="{ row }">
-            {{ row.engineName || 'Any' }}
-          </template>
-        </el-table-column>
         <el-table-column label="Interval" width="90">
           <template #default="{ row }">
             {{ row.stepInterval || 0 }}ms
@@ -53,6 +43,12 @@
         <el-table-column label="Steps" width="70">
           <template #default="{ row }">
             {{ row.steps?.length || 0 }}
+          </template>
+        </el-table-column>
+        <el-table-column label="Status" width="100">
+          <template #default="{ row }">
+            <el-tag v-if="row.published" type="success" size="small">Published</el-tag>
+            <el-tag v-else type="info" size="small">Draft</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="Created" width="140" />
@@ -92,17 +88,12 @@
       width="480px"
       :destroy-on-close="true"
     >
-      <el-form :model="formData" label-width="100px">
+        <el-form :model="formData" label-width="100px">
         <el-form-item label="Name" required>
           <el-input v-model="formData.name" placeholder="Flow name" maxlength="100" />
         </el-form-item>
         <el-form-item label="Description">
           <el-input v-model="formData.description" placeholder="Description" />
-        </el-form-item>
-        <el-form-item label="Engine">
-          <el-select v-model="formData.engineId" placeholder="Any Engine" clearable style="width: 100%">
-            <el-option v-for="e in engines" :key="e.id" :label="e.engineName" :value="e.id" />
-          </el-select>
         </el-form-item>
         <el-form-item label="Interval">
           <el-input-number v-model="formData.stepInterval" :min="0" :max="60000" :step="100" controls-position="right" />
@@ -126,23 +117,20 @@ import {
   Plus, Edit, Delete, Search, Refresh, CopyDocument
 } from '@element-plus/icons-vue'
 import { flowApi } from '../api/flow'
-import { engineApi } from '../api/engine'
 import type { Flow } from '../types'
 
 const router = useRouter()
 const loading = ref(false)
 const dialogVisible = ref(false)
 const tableData = ref<Flow[]>([])
-const engines = ref<any[]>([])
 
-const searchForm = reactive({ name: '', engineId: null as number | null })
+const searchForm = reactive({ name: '' })
 const pagination = reactive({ currentPage: 1, pageSize: 10, total: 0 })
 
 const formData = reactive({
   name: '',
   description: '',
   stepInterval: 500,
-  engineId: null as number | null,
 })
 
 const loadData = async () => {
@@ -152,7 +140,6 @@ const loadData = async () => {
       page: pagination.currentPage,
       pageSize: pagination.pageSize,
       name: searchForm.name || undefined,
-      engineId: searchForm.engineId ?? undefined,
     }
     const resp = await flowApi.getAll(params)
     if (resp.data?.data) {
@@ -166,17 +153,9 @@ const loadData = async () => {
   }
 }
 
-const loadEngines = async () => {
-  try {
-    const resp = await engineApi.getEngines({ page: 1, pageSize: 100 })
-    engines.value = resp.data?.data || []
-  } catch { /* ignore */ }
-}
-
 const handleSearch = () => { pagination.currentPage = 1; loadData() }
 const handleReset = () => {
   searchForm.name = ''
-  searchForm.engineId = null
   pagination.currentPage = 1
   loadData()
 }
@@ -185,7 +164,6 @@ const handleAdd = () => {
   formData.name = ''
   formData.description = ''
   formData.stepInterval = 500
-  formData.engineId = null
   dialogVisible.value = true
 }
 
@@ -199,7 +177,6 @@ const handleCreate = async () => {
       name: formData.name,
       description: formData.description,
       stepInterval: formData.stepInterval,
-      engineId: formData.engineId,
       steps: [{ type: 'send', name: 'Send step', config: '{"sml":""}' }],
     })
     const id = resp.data?.data?.id
@@ -232,7 +209,6 @@ const handleDuplicate = async (row: Flow) => {
       name: row.name + ' (copy)',
       description: row.description,
       stepInterval: row.stepInterval || 0,
-      engineId: row.engineId,
       steps,
     })
     ElMessage.success('Duplicated')
@@ -256,7 +232,6 @@ const handleDelete = (row: Flow) => {
 
 onMounted(() => {
   loadData()
-  loadEngines()
 })
 </script>
 
