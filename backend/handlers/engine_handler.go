@@ -51,12 +51,15 @@ func (h *EngineHandler) GetAll(c *gin.Context) {
 
 	// 获取所有engine的运行状态
 	secsMgr := secs.GetManager()
-	allStatus := secsMgr.GetAllStatus()
+	allStatus := secsMgr.GetAllDetailedStatus()
 
-	// 为每个engine添加运行状态
 	for i := range engines {
-		if status, ok := allStatus[engines[i].ID]; ok {
-			engines[i].Status = string(status)
+		if detail, ok := allStatus[engines[i].ID]; ok {
+			if detail.HSMSConnected {
+				engines[i].Status = "connected"
+			} else {
+				engines[i].Status = detail.Status
+			}
 		} else {
 			engines[i].Status = "stopped"
 		}

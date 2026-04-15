@@ -60,7 +60,7 @@ func Logger() gin.HandlerFunc {
 		c.Next()
 
 		latency := time.Since(start)
-		log.Printf("[%s] %s %s | %d | %v | %s | %s | %s",
+		log.Printf("[%s] %s %s | %s | %d | %dms | %s",
 			start.Format("2006-01-02 15:04:05"),
 			method,
 			path,
@@ -68,8 +68,6 @@ func Logger() gin.HandlerFunc {
 			statusCode,
 			latency.Milliseconds(),
 			clientIP,
-			method,
-			path,
 		)
 	}
 }
