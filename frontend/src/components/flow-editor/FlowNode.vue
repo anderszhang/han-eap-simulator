@@ -1,6 +1,10 @@
 <template>
-  <div class="flow-node" :class="['node-' + type, { selected }]">
+  <div class="flow-node" :class="['node-' + type, execClass, { selected }]">
     <Handle type="target" :position="Position.Top" />
+    <!-- Left status bar for exec state -->
+    <div v-if="execState" class="node-status-bar" :class="'bar-' + execState"></div>
+    <!-- Done checkmark -->
+    <div v-if="execState === 'done'" class="node-check">✓</div>
     <div class="node-header">
       <div class="node-dot" :style="{ backgroundColor: colors[type] }"></div>
       <span class="node-type">{{ type.toUpperCase() }}</span>
@@ -34,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 
 const props = defineProps<{
@@ -42,6 +47,7 @@ const props = defineProps<{
     name: string
     config: Record<string, any>
     label: string
+    _execState?: string
   }
   selected?: boolean
   type: string
@@ -52,6 +58,16 @@ const colors: Record<string, string> = {
   receive: '#e6a23c',
   delay: '#909399',
 }
+
+const execState = computed(() => props.data?._execState || '')
+
+const execClass = computed(() => {
+  const s = execState.value
+  if (s === 'running') return 'exec-running'
+  if (s === 'done') return 'exec-done'
+  if (s === 'pending') return 'exec-pending'
+  return ''
+})
 
 function previewText(sml: string): string {
   if (!sml) return ''
@@ -76,7 +92,9 @@ function getNodeLabel(): string {
   border: 2px solid #e4e7ed;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
   font-size: 12px;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.3s, box-shadow 0.3s, background-color 0.3s;
+  position: relative;
+  overflow: hidden;
 }
 
 .flow-node.selected {
@@ -87,6 +105,68 @@ function getNodeLabel(): string {
 .flow-node:hover {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
+
+/* ===== Execution States ===== */
+
+/* Running: orange left bar + pulse glow */
+.exec-running {
+  border-color: #e6a23c;
+  background: #fdf6ec;
+  box-shadow: 0 0 12px rgba(230, 162, 60, 0.35);
+  animation: exec-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes exec-pulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(230, 162, 60, 0.25); }
+  50% { box-shadow: 0 0 18px rgba(230, 162, 60, 0.55); }
+}
+
+.exec-running .node-status-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #e6a23c;
+  border-radius: 8px 0 0 8px;
+}
+
+.exec-running .node-status-bar.bar-running {
+  background: linear-gradient(180deg, #f5c06a, #e6a23c);
+}
+
+/* Done: green left bar + green bg + checkmark */
+.exec-done {
+  border-color: #67c23a;
+  background: #f0f9eb;
+}
+
+.exec-done .node-status-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #67c23a;
+  border-radius: 8px 0 0 8px;
+}
+
+.node-check {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #67c23a;
+  line-height: 1;
+}
+
+/* Pending: dimmed */
+.exec-pending {
+  opacity: 0.55;
+}
+
+/* ===== Node Inner Layout ===== */
 
 .node-header {
   display: flex;

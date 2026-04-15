@@ -229,7 +229,7 @@ const handleSelectEngine = (engineId: number) => {
 }
 
 const handleToggleEngine = async (engine: EngineItem) => {
-  if (engine.status === 'running') {
+  if (engine.status === 'running' || engine.status === 'connected') {
     if (isEngineConnected(engine.id)) {
       disconnectEngine(engine.id)
     }

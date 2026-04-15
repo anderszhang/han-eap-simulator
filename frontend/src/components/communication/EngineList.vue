@@ -20,6 +20,7 @@
         <span
           class="status-bar"
           :class="{
+            'status-connected': engine.status === 'connected',
             'status-running': engine.status === 'running',
             'status-starting': engine.status === 'starting',
             'status-error': engine.status === 'error'
@@ -38,11 +39,11 @@
             :loading="isOperating(engine.id)"
             :disabled="engine.status === 'starting'"
             @click.stop="handleToggleEngine(engine)"
-            :title="engine.status === 'running' ? 'Stop Engine' : 'Start Engine'"
+            :title="isEngineActive(engine.status) ? 'Stop Engine' : 'Start Engine'"
             class="action-btn"
           >
             <el-icon v-if="!isOperating(engine.id)" :size="14">
-              <VideoPause v-if="engine.status === 'running'" />
+              <VideoPause v-if="isEngineActive(engine.status)" />
               <VideoPlay v-else />
             </el-icon>
           </el-button>
@@ -51,7 +52,7 @@
           <el-switch
             size="small"
             :model-value="connectedEngineIds.has(engine.id)"
-            :disabled="engine.status !== 'running'"
+            :disabled="!isEngineActive(engine.status)"
             @change="handleToggleLog(engine)"
             :title="connectedEngineIds.has(engine.id) ? 'Stop Log Stream' : 'Start Log Stream'"
             inline-prompt
@@ -108,8 +109,13 @@ const isOperating = (engineId: number) => {
   return props.operatingEngines.has(engineId)
 }
 
+const isEngineActive = (status?: string) => {
+  return status === 'running' || status === 'connected'
+}
+
 const getStatusText = (status?: string) => {
   switch (status) {
+    case 'connected': return 'Connected'
     case 'running': return 'Running'
     case 'starting': return 'Starting'
     case 'error': return 'Error'
@@ -189,8 +195,13 @@ const handleToggleLog = (engine: EngineItem) => {
   align-self: stretch;
 }
 
-.status-bar.status-running {
+.status-bar.status-connected {
   background-color: #67c23a;
+}
+
+.status-bar.status-running {
+  background-color: #e6a23c;
+  animation: pulse 1s infinite;
 }
 
 .status-bar.status-starting {

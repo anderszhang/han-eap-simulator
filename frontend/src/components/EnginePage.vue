@@ -67,14 +67,14 @@
           <template #default="{ row }">
             <el-button
               size="small"
-              :type="row.status === 'running' ? 'danger' : 'success'"
+              :type="isActive(row.status) ? 'danger' : 'success'"
               :disabled="row.status === 'starting'"
               @click="handleStartStop(row)"
               circle
-              :title="row.status === 'running' ? 'Stop' : 'Start'"
+              :title="isActive(row.status) ? 'Stop' : 'Start'"
             >
               <el-icon>
-                <VideoPlay v-if="row.status !== 'running'" />
+                <VideoPlay v-if="!isActive(row.status)" />
                 <VideoPause v-else />
               </el-icon>
             </el-button>
@@ -408,9 +408,11 @@ const handleDelete = (row: Engine) => {
     })
 }
 
+const isActive = (status?: string) => status === 'running' || status === 'connected'
+
 const handleStartStop = async (row: Engine) => {
   try {
-    if (row.status === 'running') {
+    if (isActive(row.status)) {
       await engineApi.stopEngine(row.id)
       ElMessage.success('Engine stopped')
     } else {

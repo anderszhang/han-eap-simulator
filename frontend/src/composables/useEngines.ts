@@ -113,7 +113,7 @@ export function useEngines() {
   // 检查engine是否正在运行
   const isEngineRunning = (engineId: number) => {
     const engine = engines.value.find(e => e.id === engineId)
-    return engine?.status === 'running'
+    return engine?.status === 'running' || engine?.status === 'connected'
   }
 
   // 检查engine是否正在操作中
