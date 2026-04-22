@@ -73,8 +73,12 @@ func main() {
 	flowService := service.NewFlowService(db)
 	flowHandler := handlers.NewFlowHandler(flowService)
 
+	flowFunctionService := service.NewFlowFunctionService(db)
+	flowFunctionHandler := handlers.NewFlowFunctionHandler(flowFunctionService)
+
 	secsMgr := secs.GetManager()
 	secsMgr.SetAutoReplyService(autoReplyService)
+	secsMgr.SetFlowFunctionProvider(flowFunctionService)
 	service.SetSecsRunner(secsMgr)
 
 	// Initialize WebSocket handler and start hub
@@ -125,6 +129,12 @@ func main() {
 			apiAuthorized.GET("/flow/:id/status", flowHandler.GetStatus)
 			apiAuthorized.POST("/flow/:id/publish", flowHandler.Publish)
 			apiAuthorized.POST("/flow/:id/unpublish", flowHandler.Unpublish)
+
+			apiAuthorized.GET("/flow-function", flowFunctionHandler.List)
+			apiAuthorized.GET("/flow-function/:id", flowFunctionHandler.GetByID)
+			apiAuthorized.POST("/flow-function", flowFunctionHandler.Create)
+			apiAuthorized.PUT("/flow-function/:id", flowFunctionHandler.Update)
+			apiAuthorized.DELETE("/flow-function/:id", flowFunctionHandler.Delete)
 		}
 
 		// WebSocket routes (no auth required for WebSocket)
@@ -252,10 +262,24 @@ func runMigrations(db *sql.DB) error {
 			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
 			"flow_id" INTEGER NOT NULL,
 			"step_order" INTEGER NOT NULL,
-			"type" TEXT NOT NULL CHECK(type IN ('send', 'receive', 'delay')),
+			"type" TEXT NOT NULL CHECK(type IN ('send', 'receive', 'delay', 'function')),
 			"name" TEXT DEFAULT '',
 			"config" TEXT DEFAULT '{}',
 			FOREIGN KEY (flow_id) REFERENCES flow (id) ON DELETE CASCADE
+		);`,
+		`CREATE TABLE IF NOT EXISTS flow_function (
+			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+			"name" TEXT NOT NULL,
+			"description" TEXT DEFAULT '',
+			"params" TEXT DEFAULT '[]',
+			"script" TEXT DEFAULT '',
+			"scope" TEXT NOT NULL CHECK(scope IN ('global', 'flow')),
+			"flow_id" INTEGER,
+			"user_id" INTEGER NOT NULL DEFAULT 1,
+			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			"update_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			FOREIGN KEY (flow_id) REFERENCES flow (id) ON DELETE CASCADE,
+			FOREIGN KEY (user_id) REFERENCES users (id)
 		);`,
 	}
 
@@ -269,6 +293,23 @@ func runMigrations(db *sql.DB) error {
 	db.Exec(`ALTER TABLE flow ADD COLUMN step_interval INTEGER DEFAULT 500`)
 	db.Exec(`ALTER TABLE flow ADD COLUMN published INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE flow ADD COLUMN edges TEXT DEFAULT ''`)
+	db.Exec(`ALTER TABLE flow ADD COLUMN comm_mode TEXT NOT NULL DEFAULT 'active'`)
+
+	db.Exec(`CREATE TABLE IF NOT EXISTS flow_step_new (
+		"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+		"flow_id" INTEGER NOT NULL,
+		"step_order" INTEGER NOT NULL,
+		"type" TEXT NOT NULL CHECK(type IN ('send', 'receive', 'delay', 'function')),
+		"name" TEXT DEFAULT '',
+		"config" TEXT DEFAULT '{}',
+		FOREIGN KEY (flow_id) REFERENCES flow (id) ON DELETE CASCADE
+	)`)
+	db.Exec(`INSERT OR IGNORE INTO flow_step_new SELECT id, flow_id, step_order, type, name, config FROM flow_step`)
+	db.Exec(`DROP TABLE IF EXISTS flow_step`)
+	db.Exec(`ALTER TABLE flow_step_new RENAME TO flow_step`)
+
+	db.Exec(`ALTER TABLE flow_function ADD COLUMN description TEXT DEFAULT ''`)
+	db.Exec(`ALTER TABLE flow_function ADD COLUMN params TEXT DEFAULT '[]'`)
 
 	seedData := [][]interface{}{
 		{1, "admin", "Administrator role with full access"},

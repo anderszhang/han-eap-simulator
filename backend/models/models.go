@@ -129,6 +129,7 @@ type Flow struct {
 	Name         string     `json:"name"`
 	Description  string     `json:"description"`
 	StepInterval int        `json:"stepInterval"`
+	CommMode     string     `json:"commMode"`
 	Published    bool       `json:"published"`
 	Edges        string     `json:"edges"`
 	UserID       int        `json:"userId"`
@@ -151,12 +152,13 @@ type FlowRequest struct {
 	Name         string            `json:"name" binding:"required,max=100"`
 	Description  string            `json:"description"`
 	StepInterval int               `json:"stepInterval"`
+	CommMode     string            `json:"commMode" binding:"required,oneof=active passive"`
 	Edges        string            `json:"edges"`
 	Steps        []FlowStepRequest `json:"steps" binding:"required,min=1"`
 }
 
 type FlowStepRequest struct {
-	Type   string `json:"type" binding:"required,oneof=send receive delay"`
+	Type   string `json:"type" binding:"required,oneof=send receive delay function"`
 	Name   string `json:"name" binding:"max=100"`
 	Config string `json:"config"`
 }
@@ -179,4 +181,27 @@ type FlowRunStatus struct {
 	CurrentIdx int    `json:"currentIdx"`
 	StepName   string `json:"stepName"`
 	Message    string `json:"message"`
+}
+
+type FlowFunction struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Params      string `json:"params"`
+	Script      string `json:"script"`
+	Scope       string `json:"scope"`
+	FlowID      *int   `json:"flowId"`
+	UserID      int    `json:"userId"`
+	Username    string `json:"username"`
+	CreateTime  string `json:"createTime"`
+	UpdateTime  string `json:"updateTime"`
+}
+
+type FlowFunctionRequest struct {
+	Name        string `json:"name" binding:"required,max=100"`
+	Description string `json:"description"`
+	Params      string `json:"params"`
+	Script      string `json:"script"`
+	Scope       string `json:"scope" binding:"required,oneof=global flow"`
+	FlowID      *int   `json:"flowId"`
 }
