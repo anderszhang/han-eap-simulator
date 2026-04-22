@@ -111,9 +111,20 @@
         <div class="log-panel">
           <div class="panel-header">
             <span>Execution Logs</span>
-            <el-button size="small" circle @click="clearLogs" title="Clear Logs" :disabled="logLines.length === 0">
-              <el-icon><Delete /></el-icon>
-            </el-button>
+            <span class="log-actions">
+              <el-button
+                size="small"
+                :type="filterLinktest ? 'primary' : ''"
+                @click="filterLinktest = !filterLinktest"
+                :title="filterLinktest ? 'Showing: linktest filtered' : 'Showing: all messages'"
+              >
+                <el-icon><Connection /></el-icon>
+                <span class="filter-label">Linktest</span>
+              </el-button>
+              <el-button size="small" circle @click="clearLogs" title="Clear Logs" :disabled="logLines.length === 0">
+                <el-icon><Delete /></el-icon>
+              </el-button>
+            </span>
           </div>
           <div class="log-container" ref="logContainerRef"></div>
         </div>
@@ -147,7 +158,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
-  VideoPlay, SwitchButton, Delete, SetUp
+  VideoPlay, SwitchButton, Delete, SetUp, Connection
 } from '@element-plus/icons-vue'
 import { VueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -194,6 +205,7 @@ const logLines = ref<string[]>([])
 const logContainerRef = ref<HTMLElement>()
 let logEditor: monaco.editor.IStandaloneCodeEditor | null = null
 const maxLogLines = 10000
+const filterLinktest = ref(true)
 
 // ===== Computed =====
 const selectedEngine = computed(() => {
@@ -517,6 +529,7 @@ function highlightStep(idx: number, done: boolean = false) {
 
 // ===== Logs =====
 function addLog(line: string) {
+  if (filterLinktest.value && line.includes('LINKTEST')) return
   logLines.value.push(line)
   if (logLines.value.length > maxLogLines) {
     logLines.value = logLines.value.slice(-maxLogLines)
@@ -614,6 +627,16 @@ onUnmounted(() => {
   text-transform: uppercase;
   letter-spacing: 0.5px;
   flex-shrink: 0;
+}
+
+.log-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-label {
+  margin-left: 4px;
 }
 
 .header-controls {

@@ -40,6 +40,11 @@
             {{ row.stepInterval || 0 }}ms
           </template>
         </el-table-column>
+        <el-table-column label="Mode" width="80">
+          <template #default="{ row }">
+            <el-tag :type="row.commMode === 'passive' ? 'warning' : ''" size="small">{{ row.commMode === 'passive' ? 'Passive' : 'Active' }}</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="Steps" width="70">
           <template #default="{ row }">
             {{ row.steps?.length || 0 }}
@@ -52,11 +57,13 @@
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="Created" width="140" />
-        <el-table-column label="Actions" width="200" fixed="right">
+        <el-table-column label="Actions" width="160" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" type="primary" @click="handleEdit(row)">
+            <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit Flow">
               <el-icon><Edit /></el-icon>
-              Edit
+            </el-button>
+            <el-button size="small" @click="handleEditProps(row)" circle title="Edit Properties">
+              <el-icon><SetUp /></el-icon>
             </el-button>
             <el-button size="small" @click="handleDuplicate(row)" circle title="Duplicate">
               <el-icon><CopyDocument /></el-icon>
@@ -99,11 +106,49 @@
           <el-input-number v-model="formData.stepInterval" :min="0" :max="60000" :step="100" controls-position="right" />
           <span style="margin-left: 6px; color: #909399; font-size: 13px">ms (between steps)</span>
         </el-form-item>
+        <el-form-item label="Comm Mode">
+          <el-radio-group v-model="formData.commMode">
+            <el-radio value="active">Active</el-radio>
+            <el-radio value="passive">Passive</el-radio>
+          </el-radio-group>
+        </el-form-item>
       </el-form>
 
       <template #footer>
         <el-button @click="dialogVisible = false">Cancel</el-button>
         <el-button type="primary" @click="handleCreate">Create & Edit</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Edit Properties Dialog -->
+    <el-dialog
+      v-model="editPropsVisible"
+      title="Edit Properties"
+      width="480px"
+      :destroy-on-close="true"
+    >
+        <el-form :model="editPropsData" label-width="100px">
+        <el-form-item label="Name" required>
+          <el-input v-model="editPropsData.name" placeholder="Flow name" maxlength="100" />
+        </el-form-item>
+        <el-form-item label="Description">
+          <el-input v-model="editPropsData.description" placeholder="Description" />
+        </el-form-item>
+        <el-form-item label="Interval">
+          <el-input-number v-model="editPropsData.stepInterval" :min="0" :max="60000" :step="100" controls-position="right" />
+          <span style="margin-left: 6px; color: #909399; font-size: 13px">ms (between steps)</span>
+        </el-form-item>
+        <el-form-item label="Comm Mode">
+          <el-radio-group v-model="editPropsData.commMode">
+            <el-radio value="active">Active</el-radio>
+            <el-radio value="passive">Passive</el-radio>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="editPropsVisible = false">Cancel</el-button>
+        <el-button type="primary" @click="handleSaveProps">Save</el-button>
       </template>
     </el-dialog>
   </div>
@@ -114,7 +159,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  Plus, Edit, Delete, Search, Refresh, CopyDocument
+  Plus, Edit, Delete, Search, Refresh, CopyDocument, SetUp
 } from '@element-plus/icons-vue'
 import { flowApi } from '../api/flow'
 import type { Flow } from '../types'
@@ -122,6 +167,8 @@ import type { Flow } from '../types'
 const router = useRouter()
 const loading = ref(false)
 const dialogVisible = ref(false)
+const editPropsVisible = ref(false)
+const editPropsId = ref(0)
 const tableData = ref<Flow[]>([])
 
 const searchForm = reactive({ name: '' })
@@ -131,6 +178,14 @@ const formData = reactive({
   name: '',
   description: '',
   stepInterval: 500,
+  commMode: 'active' as 'active' | 'passive',
+})
+
+const editPropsData = reactive({
+  name: '',
+  description: '',
+  stepInterval: 500,
+  commMode: 'active' as 'active' | 'passive',
 })
 
 const loadData = async () => {
@@ -164,6 +219,7 @@ const handleAdd = () => {
   formData.name = ''
   formData.description = ''
   formData.stepInterval = 500
+  formData.commMode = 'active'
   dialogVisible.value = true
 }
 
@@ -177,6 +233,7 @@ const handleCreate = async () => {
       name: formData.name,
       description: formData.description,
       stepInterval: formData.stepInterval,
+      commMode: formData.commMode,
       steps: [{ type: 'send', name: 'Send step', config: '{"sml":""}' }],
     })
     const id = resp.data?.data?.id
@@ -196,6 +253,43 @@ const handleEdit = (row: Flow) => {
   router.push(`/flow/${row.id}/edit`)
 }
 
+const handleEditProps = (row: Flow) => {
+  editPropsId.value = row.id
+  editPropsData.name = row.name
+  editPropsData.description = row.description || ''
+  editPropsData.stepInterval = row.stepInterval || 0
+  editPropsData.commMode = row.commMode || 'active'
+  editPropsVisible.value = true
+}
+
+const handleSaveProps = async () => {
+  if (!editPropsData.name.trim()) {
+    ElMessage.warning('Name is required')
+    return
+  }
+  try {
+    const resp = await flowApi.getByID(editPropsId.value)
+    const flow = resp.data?.data || resp.data
+    await flowApi.update(editPropsId.value, {
+      name: editPropsData.name,
+      description: editPropsData.description,
+      stepInterval: editPropsData.stepInterval,
+      commMode: editPropsData.commMode,
+      steps: (flow?.steps || []).map((s: any) => ({
+        type: s.type,
+        name: s.name,
+        config: typeof s.config === 'string' ? s.config : JSON.stringify(s.config),
+      })),
+    })
+    editPropsVisible.value = false
+    ElMessage.success('Updated')
+    loadData()
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Update failed'
+    ElMessage.error(msg)
+  }
+}
+
 const handleDuplicate = async (row: Flow) => {
   try {
     const resp = await flowApi.getByID(row.id)
@@ -209,6 +303,7 @@ const handleDuplicate = async (row: Flow) => {
       name: row.name + ' (copy)',
       description: row.description,
       stepInterval: row.stepInterval || 0,
+      commMode: row.commMode || 'active',
       steps,
     })
     ElMessage.success('Duplicated')

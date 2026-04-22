@@ -28,6 +28,9 @@
         <template v-if="data.config?.flowVariables?.length">
           <span class="node-vars">{{ data.config.flowVariables.filter((v: Record<string,string>) => v.name).map((v: Record<string,string>) => '{' + v.name + '}').join(' ') }}</span>
         </template>
+        <template v-if="data.config?.computedVariables?.length">
+          <span class="node-computed">{{ data.config.computedVariables.filter((v: Record<string,any>) => v.name).map((v: Record<string,any>) => '{' + v.name + '}').join(' ') }}</span>
+        </template>
       </template>
       <template v-if="type === 'delay'">
         <span class="node-delay">{{ data.config?.milliseconds || 0 }}ms</span>
@@ -241,6 +244,12 @@ function getNodeLabel(): string {
 .node-vars {
   font-size: 11px;
   color: #67c23a;
+  font-family: 'Courier New', monospace;
+}
+
+.node-computed {
+  font-size: 11px;
+  color: #e6a23c;
   font-family: 'Courier New', monospace;
 }
 </style>

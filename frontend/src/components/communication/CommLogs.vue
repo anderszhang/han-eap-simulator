@@ -3,6 +3,15 @@
     <div class="section-header">
       <span>SECS Communication Logs</span>
       <span class="log-status">
+        <el-button
+          size="small"
+          circle
+          :type="filterLinktest ? 'primary' : ''"
+          @click="filterLinktest = !filterLinktest"
+          :title="filterLinktest ? 'Showing: linktest filtered' : 'Showing: all messages'"
+        >
+          <el-icon><Connection /></el-icon>
+        </el-button>
         <el-button size="small" circle @click="clearActiveLogs" title="Clear Current Tab" :disabled="tabEngineIds.length === 0">
           <el-icon><Delete /></el-icon>
         </el-button>
@@ -31,7 +40,7 @@
 
 <script setup lang="ts">
 import { ref, nextTick, watch, onUnmounted } from 'vue'
-import { Delete } from '@element-plus/icons-vue'
+import { Delete, Connection } from '@element-plus/icons-vue'
 import * as monaco from 'monaco-editor'
 import { registerSMLLanguage } from '../../utils/smlLanguage'
 
@@ -57,6 +66,7 @@ let editor: monaco.editor.IStandaloneCodeEditor | null = null
 
 const tabEngineIds = ref<number[]>([])
 const activeTabId = ref<number | null>(null)
+const filterLinktest = ref(true)
 
 const logStore = new Map<number, string[]>()
 const pendingStore = new Map<number, string[]>()
@@ -117,6 +127,7 @@ const scheduleFlush = () => {
 }
 
 const addLogMessage = (engineId: number, message: string) => {
+  if (filterLinktest.value && message.includes('LINKTEST')) return
   ensureLogBuffers(engineId)
   pendingStore.get(engineId)!.push(message)
   scheduleFlush()
