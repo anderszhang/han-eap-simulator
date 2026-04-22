@@ -15,6 +15,7 @@ import (
 	"github.com/arloliu/go-secs/hsmsss"
 	"github.com/arloliu/go-secs/secs2"
 	"github.com/arloliu/go-secs/sml"
+	"github.com/dop251/goja"
 
 	"eap-simulator/broadcast"
 	"eap-simulator/models"
@@ -50,13 +51,18 @@ type EngineConnection struct {
 }
 
 type Manager struct {
-	connections      map[int]*EngineConnection
-	mu               sync.RWMutex
-	autoReplyService AutoReplyProcessor
+	connections          map[int]*EngineConnection
+	mu                   sync.RWMutex
+	autoReplyService     AutoReplyProcessor
+	flowFunctionProvider FlowFunctionProvider
 }
 
 type AutoReplyProcessor interface {
 	ProcessAutoReply(engineID int, msg *hsms.DataMessage) (string, error)
+}
+
+type FlowFunctionProvider interface {
+	GetByIDs(ids []int) ([]models.FlowFunction, error)
 }
 
 var globalManager *Manager
@@ -200,6 +206,10 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 
 func (m *Manager) SetAutoReplyService(svc AutoReplyProcessor) {
 	m.autoReplyService = svc
+}
+
+func (m *Manager) SetFlowFunctionProvider(p FlowFunctionProvider) {
+	m.flowFunctionProvider = p
 }
 
 // keepConnection 保持连接运行
@@ -480,30 +490,103 @@ func (m *Manager) GetConnection(engineID int) (*EngineConnection, error) {
 }
 
 type flowExec struct {
-	flowID       int
-	engineID     int
-	steps        []models.FlowStep
-	stepInterval int
-	curIdx       int
-	branchEnd    bool
-	status       string
-	lastRecv     string
-	vars         map[string]string
-	cancel       func()
+	flowID          int
+	engineID        int
+	steps           []models.FlowStep
+	stepInterval    int
+	curIdx          int
+	edgeNext        map[int]int
+	status          string
+	lastRecv        string
+	vars            map[string]string
+	functionScripts map[int]string
+	cancel          func()
 }
 
 var flowExecs sync.Map
 
-func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep, stepInterval int, onDone func()) {
+func parseStepEdges(edgesJSON string, stepCount int) map[int]int {
+	result := make(map[int]int)
+	if edgesJSON == "" {
+		return result
+	}
+
+	var layout struct {
+		Edges []struct {
+			Source string `json:"source"`
+			Target string `json:"target"`
+		} `json:"edges"`
+	}
+	if err := json.Unmarshal([]byte(edgesJSON), &layout); err != nil {
+		return result
+	}
+
+	for _, e := range layout.Edges {
+		srcIdx := stepIdToIndex(e.Source)
+		tgtIdx := stepIdToIndex(e.Target)
+		if srcIdx >= 0 && srcIdx < stepCount && tgtIdx >= 0 && tgtIdx < stepCount {
+			result[srcIdx] = tgtIdx
+		}
+	}
+	return result
+}
+
+func stepIdToIndex(id string) int {
+	if !strings.HasPrefix(id, "step_") {
+		return -1
+	}
+	n, err := strconv.Atoi(id[5:])
+	if err != nil {
+		return -1
+	}
+	return n - 1
+}
+
+func collectFunctionIDs(steps []models.FlowStep) []int {
+	seen := make(map[int]bool)
+	var ids []int
+	for _, step := range steps {
+		var cfg StepConfig
+		if err := json.Unmarshal([]byte(step.Config), &cfg); err != nil {
+			continue
+		}
+		for _, cv := range cfg.ComputedVariables {
+			if cv.FunctionID > 0 && !seen[cv.FunctionID] {
+				seen[cv.FunctionID] = true
+				ids = append(ids, cv.FunctionID)
+			}
+		}
+	}
+	return ids
+}
+
+func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep, stepInterval int, edgesJSON string, onDone func()) {
 	ctx, cancel := context.WithCancel(context.Background())
+
+	functionScripts := make(map[int]string)
+
+	if m.flowFunctionProvider != nil {
+		funcIDs := collectFunctionIDs(steps)
+		if len(funcIDs) > 0 {
+			funcs, err := m.flowFunctionProvider.GetByIDs(funcIDs)
+			if err == nil {
+				for _, f := range funcs {
+					functionScripts[f.ID] = f.Script
+				}
+			}
+		}
+	}
+
 	exec := &flowExec{
-		flowID:       flowID,
-		engineID:     engineID,
-		steps:        steps,
-		stepInterval: stepInterval,
-		status:       "running",
-		vars:         make(map[string]string),
-		cancel:       cancel,
+		flowID:          flowID,
+		engineID:        engineID,
+		steps:           steps,
+		stepInterval:    stepInterval,
+		edgeNext:        parseStepEdges(edgesJSON, len(steps)),
+		status:          "running",
+		vars:            make(map[string]string),
+		functionScripts: functionScripts,
+		cancel:          cancel,
 	}
 	flowExecs.Store(flowID, exec)
 
@@ -541,11 +624,7 @@ func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep,
 			case "send":
 				err = exec.doSend(m, ctx, cfg)
 				if err == nil {
-					if exec.branchEnd {
-						exec.curIdx = len(exec.steps)
-					} else {
-						exec.curIdx++
-					}
+					exec.advance()
 				}
 			case "receive":
 				nextIdx, recvErr := exec.doReceive(m, ctx, cfg, len(exec.steps))
@@ -553,9 +632,6 @@ func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep,
 					err = recvErr
 				} else {
 					exec.curIdx = nextIdx
-					if len(cfg.Rules) > 0 {
-						exec.branchEnd = true
-					}
 				}
 			case "delay":
 				ms := cfg.Milliseconds
@@ -569,10 +645,11 @@ func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep,
 					m.broadcastFlowStatus(exec)
 					return
 				}
-				if exec.branchEnd {
-					exec.curIdx = len(exec.steps)
-				} else {
-					exec.curIdx++
+				exec.advance()
+			case "function":
+				err = exec.doFunction(m, cfg)
+				if err == nil {
+					exec.advance()
 				}
 			default:
 				err = fmt.Errorf("unknown step type: %s", step.Type)
@@ -653,15 +730,228 @@ type FlowVariable struct {
 	IndexPath string `json:"indexPath"`
 }
 
+type ComputedVariable struct {
+	Name       string            `json:"name"`
+	FunctionID int               `json:"functionId"`
+	Params     map[string]string `json:"params,omitempty"`
+}
+
 type StepConfig struct {
-	Sml            string         `json:"sml,omitempty"`
-	MatchSxFy      string         `json:"matchSxFy,omitempty"`
-	Timeout        int            `json:"timeout,omitempty"`
-	Milliseconds   int            `json:"milliseconds,omitempty"`
-	Rules          []MatchRule    `json:"rules,omitempty"`
-	DefaultStepIdx int            `json:"defaultStepIdx,omitempty"`
-	FlowVariables  []FlowVariable `json:"flowVariables,omitempty"`
-	NodeVariables  []FlowVariable `json:"nodeVariables,omitempty"`
+	Sml               string             `json:"sml,omitempty"`
+	MatchSxFy         string             `json:"matchSxFy,omitempty"`
+	Timeout           int                `json:"timeout,omitempty"`
+	Milliseconds      int                `json:"milliseconds,omitempty"`
+	Rules             []MatchRule        `json:"rules,omitempty"`
+	DefaultStepIdx    int                `json:"defaultStepIdx,omitempty"`
+	FlowVariables     []FlowVariable     `json:"flowVariables,omitempty"`
+	NodeVariables     []FlowVariable     `json:"nodeVariables,omitempty"`
+	Script            string             `json:"script,omitempty"`
+	ComputedVariables []ComputedVariable `json:"computedVariables,omitempty"`
+}
+
+type VariableDef struct {
+	Name     string   `json:"name"`
+	Function string   `json:"function"`
+	Params   []string `json:"params"`
+}
+
+func (e *flowExec) advance() {
+	if next, ok := e.edgeNext[e.curIdx]; ok {
+		e.curIdx = next
+	} else {
+		e.curIdx = len(e.steps)
+	}
+}
+
+func (e *flowExec) doFunction(m *Manager, cfg StepConfig) error {
+	if cfg.Script == "" {
+		return nil
+	}
+
+	vm := goja.New()
+
+	varsMap := vm.NewObject()
+	for k, v := range e.vars {
+		varsMap.Set(k, v)
+	}
+	vm.Set("vars", varsMap)
+
+	logEntries := make([]string, 0)
+	vm.Set("GoUtils", map[string]any{
+		"getNode": func(call goja.FunctionCall) goja.Value {
+			if len(call.Arguments) < 1 {
+				return goja.Undefined()
+			}
+			path, ok := call.Arguments[0].Export().(string)
+			if !ok {
+				return goja.Undefined()
+			}
+			node := e.getNodeByPath(path)
+			if node == nil {
+				return goja.Null()
+			}
+			return vm.ToValue(node)
+		},
+		"log": func(call goja.FunctionCall) goja.Value {
+			parts := make([]string, len(call.Arguments))
+			for i, arg := range call.Arguments {
+				parts[i] = fmt.Sprintf("%v", arg.Export())
+			}
+			msg := strings.Join(parts, " ")
+			logEntries = append(logEntries, msg)
+			return goja.Undefined()
+		},
+	})
+
+	wrappedScript := "(function() {\n" + cfg.Script + "\n})()"
+	value, err := vm.RunString(wrappedScript)
+	if err != nil {
+		return fmt.Errorf("script error: %v", err)
+	}
+
+	for _, entry := range logEntries {
+		m.logAndBroadcast(e.engineID, "send",
+			fmt.Sprintf("[Flow:%d] [GoUtils.log] %s", e.flowID, entry))
+	}
+
+	result, ok := value.Export().(map[string]any)
+	if !ok {
+		return nil
+	}
+	for k, v := range result {
+		if s, ok := v.(string); ok {
+			e.vars[k] = s
+		} else {
+			e.vars[k] = fmt.Sprintf("%v", v)
+		}
+	}
+	return nil
+}
+
+func (e *flowExec) executeFunctionScript(m *Manager, script string, params map[string]string) (string, error) {
+	vm := goja.New()
+
+	varsMap := vm.NewObject()
+	for k, v := range e.vars {
+		varsMap.Set(k, v)
+	}
+	vm.Set("vars", varsMap)
+
+	if len(params) > 0 {
+		paramsMap := vm.NewObject()
+		for k, v := range params {
+			paramsMap.Set(k, v)
+		}
+		vm.Set("params", paramsMap)
+	} else {
+		vm.Set("params", vm.NewObject())
+	}
+
+	vm.Set("GoUtils", map[string]any{
+		"getNode": func(call goja.FunctionCall) goja.Value {
+			if len(call.Arguments) < 1 {
+				return goja.Undefined()
+			}
+			path, ok := call.Arguments[0].Export().(string)
+			if !ok {
+				return goja.Undefined()
+			}
+			node := e.getNodeByPath(path)
+			if node == nil {
+				return goja.Null()
+			}
+			return vm.ToValue(node)
+		},
+		"log": func(call goja.FunctionCall) goja.Value {
+			return goja.Undefined()
+		},
+	})
+
+	wrappedScript := "(function() {\n" + script + "\n})()"
+	value, err := vm.RunString(wrappedScript)
+	if err != nil {
+		return "", fmt.Errorf("script error: %v", err)
+	}
+
+	switch v := value.Export().(type) {
+	case string:
+		return v, nil
+	default:
+		return fmt.Sprintf("%v", v), nil
+	}
+}
+
+func (e *flowExec) getNodeByPath(indexPath string) map[string]any {
+	if e.lastRecv == "" {
+		return nil
+	}
+	msgs, errs := sml.ParseHSMSSlow(e.lastRecv)
+	if len(errs) > 0 || len(msgs) == 0 {
+		return nil
+	}
+	msg := msgs[0]
+	root := msg.Item()
+
+	indices := strings.Split(indexPath, ",")
+	indexPathInts := make([]int, 0, len(indices))
+	for _, idx := range indices {
+		idx = strings.TrimSpace(idx)
+		if idx == "" {
+			continue
+		}
+		n, err := strconv.Atoi(idx)
+		if err != nil {
+			return nil
+		}
+		indexPathInts = append(indexPathInts, n)
+	}
+
+	var target secs2.Item
+	if len(indexPathInts) == 0 {
+		target = root
+	} else {
+		var err error
+		target, err = root.Get(indexPathInts...)
+		if err != nil {
+			return nil
+		}
+	}
+
+	return itemToMap(target)
+}
+
+func itemToMap(item secs2.Item) map[string]any {
+	result := map[string]any{
+		"type":  item.Type(),
+		"size":  item.Size(),
+		"value": extractItemValue(item),
+	}
+
+	if item.IsList() {
+		children, err := item.ToList()
+		if err == nil {
+			childMaps := make([]any, len(children))
+			for i, child := range children {
+				childMaps[i] = itemToMap(child)
+			}
+			result["children"] = childMaps
+		}
+	}
+
+	return result
+}
+
+func extractItemValue(item secs2.Item) string {
+	if item.IsList() {
+		return ""
+	}
+	val := item.ToSML()
+	re := regexp.MustCompile(`^<[A-Z]\d*(\[\d+\])?\s+`)
+	val = re.ReplaceAllString(val, "")
+	val = strings.TrimSuffix(val, ">")
+	val = strings.TrimPrefix(val, `"`)
+	val = strings.TrimSuffix(val, `"`)
+	return strings.TrimSpace(val)
 }
 
 func (e *flowExec) doSend(m *Manager, ctx context.Context, cfg StepConfig) error {
@@ -721,6 +1011,25 @@ func (e *flowExec) doReceive(m *Manager, ctx context.Context, cfg StepConfig, to
 	for _, v := range cfg.FlowVariables {
 		if v.Name != "" && v.IndexPath != "" {
 			e.vars[v.Name] = extractSMLValue(e.lastRecv, v.IndexPath)
+		}
+	}
+
+	for _, cv := range cfg.ComputedVariables {
+		if cv.Name == "" || cv.FunctionID == 0 {
+			continue
+		}
+		script, ok := e.functionScripts[cv.FunctionID]
+		if !ok || script == "" {
+			continue
+		}
+		result, err := e.executeFunctionScript(m, script, cv.Params)
+		if err != nil {
+			m.logAndBroadcast(e.engineID, "send",
+				fmt.Sprintf("[Flow:%d] Computed var '%s' error: %v", e.flowID, cv.Name, err))
+			continue
+		}
+		if result != "" {
+			e.vars[cv.Name] = result
 		}
 	}
 
