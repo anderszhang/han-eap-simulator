@@ -188,6 +188,7 @@ export interface Flow {
   name: string
   description: string
   stepInterval: number
+  commMode: 'active' | 'passive'
   published: boolean
   userId: number
   username: string
@@ -200,7 +201,7 @@ export interface FlowStep {
   id?: number
   flowId?: number
   order?: number
-  type: 'send' | 'receive' | 'delay'
+  type: 'send' | 'receive' | 'delay' | 'function'
   name: string
   config: string
 }
@@ -228,12 +229,27 @@ export interface FlowStepConfig {
   defaultStepIdx?: number
   flowVariables?: FlowVariable[]
   nodeVariables?: FlowVariable[]
+  script?: string
+  computedVariables?: ComputedVariable[]
+}
+
+export interface ComputedVariable {
+  name: string
+  functionId: number
+  params?: Record<string, string>
+}
+
+export interface VariableDef {
+  name: string
+  function: string
+  params: string[]
 }
 
 export interface FlowRequest {
   name: string
   description: string
   stepInterval: number
+  commMode: 'active' | 'passive'
   steps: { type: string; name: string; config: string }[]
 }
 
@@ -255,4 +271,27 @@ export interface FlowQuery {
   pageSize?: number
   name?: string
   published?: boolean
+}
+
+export interface FlowFunction {
+  id: number
+  name: string
+  description: string
+  params: string
+  script: string
+  scope: 'global' | 'flow'
+  flowId: number | null
+  userId: number
+  username: string
+  createTime: string
+  updateTime: string
+}
+
+export interface FlowFunctionRequest {
+  name: string
+  description: string
+  params: string
+  script: string
+  scope: 'global' | 'flow'
+  flowId?: number | null
 }
