@@ -15,7 +15,7 @@ import (
 
 type SecsRunner interface {
 	GetStatus(engineID int) (string, error)
-	ExecuteFlow(flowID int, engineID int, steps []models.FlowStep, stepInterval int, onDone func())
+	ExecuteFlow(flowID int, engineID int, steps []models.FlowStep, stepInterval int, edgesJSON string, onDone func())
 	CancelFlow(flowID int)
 	GetFlowStatus(flowID int) *models.FlowRunStatus
 }
@@ -73,6 +73,7 @@ func (s *FlowService) Create(req *models.FlowRequest, userID int) (int64, error)
 		Name:         req.Name,
 		Description:  req.Description,
 		StepInterval: req.StepInterval,
+		CommMode:     req.CommMode,
 		Edges:        req.Edges,
 		UserID:       userID,
 	}
@@ -93,6 +94,7 @@ func (s *FlowService) Update(id int, req *models.FlowRequest) error {
 		Name:         req.Name,
 		Description:  req.Description,
 		StepInterval: req.StepInterval,
+		CommMode:     req.CommMode,
 		Edges:        req.Edges,
 	}
 	return s.repo.Update(flow, steps)
@@ -122,7 +124,7 @@ func (s *FlowService) RunFlow(flowID int, engineID int) error {
 	}
 
 	s.executors[flowID] = time.Now()
-	go mgr.ExecuteFlow(flowID, engineID, flow.Steps, flow.StepInterval, func() {
+	go mgr.ExecuteFlow(flowID, engineID, flow.Steps, flow.StepInterval, flow.Edges, func() {
 		s.mu.Lock()
 		delete(s.executors, flowID)
 		s.mu.Unlock()
