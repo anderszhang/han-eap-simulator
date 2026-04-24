@@ -3,6 +3,7 @@ package secs
 import (
 	"encoding/hex"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -14,16 +15,18 @@ import (
 
 // TraceLogger 实现 logger.Logger 接口，用于捕获所有通信报文
 type TraceLogger struct {
-	engineID  int
-	baseLevel gosecslogger.LogLevel
-	mu        sync.Mutex
+	engineID   int
+	engineName string
+	baseLevel  gosecslogger.LogLevel
+	mu         sync.Mutex
 }
 
 // NewTraceLogger 创建追踪日志记录器
-func NewTraceLogger(engineID int) *TraceLogger {
+func NewTraceLogger(engineID int, engineName string) *TraceLogger {
 	return &TraceLogger{
-		engineID:  engineID,
-		baseLevel: gosecslogger.InfoLevel,
+		engineID:   engineID,
+		engineName: engineName,
+		baseLevel:  gosecslogger.InfoLevel,
 	}
 }
 
@@ -81,11 +84,16 @@ func (l *TraceLogger) formatSMLContent(info *TraceInfo) string {
 
 	if info.MsgType == "data.msg" && info.Stream != "" && info.Function != "" {
 		sb.WriteString(fmt.Sprintf("S%sF%s", info.Stream, info.Function))
+		if hasWaitBit(info.Raw) {
+			sb.WriteString(" W")
+		}
 		sb.WriteString("\n")
 
 		smlBody := info.SML
 		if smlBody == "" && info.Raw != "" {
 			smlBody = decodeSMLFromRaw(info.Raw)
+		} else if smlBody != "" {
+			smlBody = addSMLSpacing(smlBody)
 		}
 		if smlBody != "" {
 			sb.WriteString(smlBody)
@@ -121,7 +129,29 @@ func decodeSMLFromRaw(rawHex string) string {
 		return ""
 	}
 
-	return dm.Item().ToSML() + "\n."
+	return addSMLSpacing(dm.Item().ToSML()) + "\n."
+}
+
+// addSMLSpacing adds a space between the SML type identifier and the size bracket.
+// e.g. "<A[1] '1'>" → "<A [1] '1'>", "<U4[1] 1>" → "<U4 [1] 1>"
+func addSMLSpacing(sml string) string {
+	// Match type identifiers like A, U1, U2, U4, U8, I1, I2, I4, I8, F4, F8, B, L
+	// followed immediately by '[' and insert a space.
+	return string(smlTypeBracketRe.ReplaceAll([]byte(sml), []byte("$1 [$2")))
+}
+
+var smlTypeBracketRe = regexp.MustCompile(`(<\w+)(\[)`)
+
+// hasWaitBit checks if the HSMS Wait bit is set in the raw hex string.
+// Full HSMS message: bytes 0-3 = length, bytes 4-13 = header.
+// Wait bit is header byte 2 (overall byte 6), bit 7.
+func hasWaitBit(rawHex string) bool {
+	cleaned := strings.ReplaceAll(rawHex, " ", "")
+	data, err := hex.DecodeString(cleaned)
+	if err != nil || len(data) < 14 {
+		return false
+	}
+	return data[6]&0x80 != 0
 }
 
 // logTrace 处理 trace 日志并转发到通信日志系统
@@ -150,7 +180,7 @@ func (l *TraceLogger) logTrace(msg string, keysAndValues ...any) {
 		commLogger.LogRaw(direction, rawContent)
 	}
 
-	broadcast.BroadcastLog(l.engineID, direction, smlContent)
+	broadcast.BroadcastLog(l.engineID, l.engineName, direction, smlContent)
 }
 
 // Debug 实现 logger.Logger 接口

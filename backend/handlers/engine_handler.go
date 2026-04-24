@@ -55,14 +55,22 @@ func (h *EngineHandler) GetAll(c *gin.Context) {
 
 	for i := range engines {
 		if detail, ok := allStatus[engines[i].ID]; ok {
-			if detail.HSMSConnected {
-				engines[i].Status = "connected"
-			} else {
-				engines[i].Status = detail.Status
-			}
+			engines[i].Status = detail.Status
 		} else {
 			engines[i].Status = "stopped"
 		}
+	}
+
+	// Filter by status in-memory (status is not a DB field)
+	if query.Status != "" {
+		filtered := make([]models.Engine, 0, len(engines))
+		for _, e := range engines {
+			if e.Status == query.Status {
+				filtered = append(filtered, e)
+			}
+		}
+		engines = filtered
+		total = len(engines)
 	}
 
 	totalPages := (total + query.PageSize - 1) / query.PageSize
@@ -174,7 +182,7 @@ func (h *EngineHandler) Start(c *gin.Context) {
 	}
 
 	secsMgr := secs.GetManager()
-	if err := secsMgr.StartEngine(engine); err != nil {
+	if err := secsMgr.StartEngineAsync(engine); err != nil {
 		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
 		return
 	}

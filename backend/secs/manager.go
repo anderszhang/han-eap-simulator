@@ -24,11 +24,14 @@ import (
 type EngineStatus string
 
 const (
-	StatusStopped  EngineStatus = "stopped"
-	StatusStarting EngineStatus = "starting"
-	StatusRunning  EngineStatus = "running"
-	StatusError    EngineStatus = "error"
+	StatusStopped   EngineStatus = "stopped"
+	StatusStarting  EngineStatus = "starting"
+	StatusRunning   EngineStatus = "running"
+	StatusConnected EngineStatus = "connected"
+	StatusError     EngineStatus = "error"
 )
+
+func isActive(s EngineStatus) bool { return s == StatusRunning || s == StatusConnected }
 
 type tempHandlerEntry struct {
 	ID        int
@@ -80,7 +83,7 @@ func GetManager() *Manager {
 func (m *Manager) StartEngine(engine *models.Engine) error {
 	m.mu.Lock()
 	conn, exists := m.connections[engine.ID]
-	if exists && conn.Status == StatusRunning {
+	if exists && isActive(conn.Status) {
 		m.mu.Unlock()
 		return fmt.Errorf("engine %d is already running", engine.ID)
 	}
@@ -104,6 +107,39 @@ func (m *Manager) StartEngine(engine *models.Engine) error {
 	return err
 }
 
+func (m *Manager) StartEngineAsync(engine *models.Engine) error {
+	m.mu.Lock()
+	conn, exists := m.connections[engine.ID]
+	if exists && isActive(conn.Status) {
+		m.mu.Unlock()
+		return fmt.Errorf("engine %d is already running", engine.ID)
+	}
+
+	logger := NewCommLogger(engine.ID, engine.EngineName)
+	conn = &EngineConnection{
+		ID:     engine.ID,
+		Engine: engine,
+		Status: StatusStarting,
+		Logger: logger,
+	}
+	m.connections[engine.ID] = conn
+	broadcast.BroadcastStatus(engine.ID, string(StatusStarting))
+	m.mu.Unlock()
+
+	go func() {
+		err := m.startEngineSync(conn)
+		if err != nil {
+			m.mu.Lock()
+			delete(m.connections, engine.ID)
+			m.mu.Unlock()
+			log.Printf("Engine %d (%s) start failed: %v", engine.ID, engine.EngineName, err)
+			broadcast.BroadcastStatus(engine.ID, string(StatusError))
+		}
+	}()
+
+	return nil
+}
+
 func (m *Manager) startEngineSync(conn *EngineConnection) error {
 	eng := conn.Engine
 	ctx, cancel := context.WithCancel(context.Background())
@@ -116,7 +152,7 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 	opts = append(opts, hsmsss.WithTraceTraffic(true))
 
 	// 使用自定义 logger 捕获 trace 日志
-	traceLogger := NewTraceLogger(eng.ID)
+	traceLogger := NewTraceLogger(eng.ID, eng.EngineName)
 	opts = append(opts, hsmsss.WithLogger(traceLogger))
 
 	if eng.Mode == "active" {
@@ -164,10 +200,19 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 		connEntry := m.connections[engineID]
 		if connEntry != nil {
 			connEntry.HSMSConnected = newState == hsms.SelectedState
+			if newState == hsms.SelectedState {
+				connEntry.Status = StatusConnected
+			} else if connEntry.Status == StatusConnected {
+				connEntry.Status = StatusRunning
+			}
+		}
+		status := StatusStopped
+		if connEntry != nil {
+			status = connEntry.Status
 		}
 		m.mu.Unlock()
 		m.logAndBroadcast(engineID, "send", fmt.Sprintf("HSMS state: %s -> %s", prevState.String(), newState.String()))
-		broadcast.BroadcastStatus(engineID, string(connEntry.Status))
+		broadcast.BroadcastStatus(engineID, string(status))
 	})
 
 	session.AddDataMessageHandler(func(msg *hsms.DataMessage, session hsms.Session) {
@@ -188,7 +233,13 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 	// 保存连接信息
 	conn.Connection = hsmsConn
 	conn.Session = session
-	conn.Status = StatusRunning
+	// Active mode with waitOpened=true blocks until SelectedState, so it's already connected.
+	// Passive mode just starts listening — connection state change handler will update to connected later.
+	if eng.Mode == "active" {
+		conn.Status = StatusConnected
+	} else {
+		conn.Status = StatusRunning
+	}
 	conn.ctx = ctx
 	conn.cancel = cancel
 
@@ -196,7 +247,7 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 	m.logAndBroadcast(eng.ID, "send", fmt.Sprintf("Engine %s connected to %s:%d", eng.EngineName, eng.IP, eng.Port))
 
 	// 广播状态变更
-	broadcast.BroadcastStatus(eng.ID, string(StatusRunning))
+	broadcast.BroadcastStatus(eng.ID, string(conn.Status))
 
 	// 启动后台协程保持连接
 	go m.keepConnection(conn)
@@ -292,7 +343,6 @@ func (m *Manager) sendDefaultReply(engineID int, msg *hsms.DataMessage, session 
 
 // logAndBroadcast 记录日志并广播到WebSocket
 func (m *Manager) logAndBroadcast(engineID int, direction string, content string) {
-	// 记录到文件
 	if logger := GetLogger(engineID); logger != nil {
 		if direction == "send" {
 			logger.LogSend(content)
@@ -301,36 +351,45 @@ func (m *Manager) logAndBroadcast(engineID int, direction string, content string
 		}
 	}
 
-	// 广播到WebSocket
-	broadcast.BroadcastLog(engineID, direction, content)
+	var engineName string
+	m.mu.RLock()
+	if conn, ok := m.connections[engineID]; ok {
+		engineName = conn.Engine.EngineName
+	}
+	m.mu.RUnlock()
+
+	broadcast.BroadcastLog(engineID, engineName, direction, content)
 }
 
 func (m *Manager) StopEngine(engineID int) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 
 	conn, exists := m.connections[engineID]
 	if !exists {
+		m.mu.Unlock()
 		return fmt.Errorf("engine %d is not running", engineID)
 	}
 
-	// 记录停止日志
-	m.logAndBroadcast(engineID, "send", fmt.Sprintf("Engine %s disconnected", conn.Engine.EngineName))
+	engineName := conn.Engine.EngineName
+	hsmsConn := conn.Connection
+	logger := conn.Logger
 
-	if conn.Connection != nil {
-		conn.Connection.Close()
+	// Delete first, then Close(). Close() triggers ConnStateChangeHandler which acquires m.mu,
+	// so we must not hold the lock — deadlock otherwise.
+	delete(m.connections, engineID)
+	m.mu.Unlock()
+
+	m.logAndBroadcast(engineID, "send", fmt.Sprintf("Engine %s disconnected", engineName))
+
+	if hsmsConn != nil {
+		hsmsConn.Close()
 	}
 
-	// 关闭日志记录器
-	if conn.Logger != nil {
-		conn.Logger.Close()
+	if logger != nil {
+		logger.Close()
 	}
 	RemoveLogger(engineID)
 
-	conn.Status = StatusStopped
-	delete(m.connections, engineID)
-
-	// 广播状态变更
 	broadcast.BroadcastStatus(engineID, string(StatusStopped))
 
 	log.Printf("Engine %d stopped", engineID)
@@ -395,7 +454,7 @@ func (m *Manager) SendSML(engineID int, smlContent string) error {
 	conn, exists := m.connections[engineID]
 	m.mu.RUnlock()
 
-	if !exists || conn.Status != StatusRunning || conn.Session == nil {
+	if !exists || !isActive(conn.Status) || conn.Session == nil {
 		return fmt.Errorf("engine %d is not running", engineID)
 	}
 
@@ -424,7 +483,7 @@ func (m *Manager) SendRawMessage(engineID int, msg *hsms.DataMessage) error {
 	conn, exists := m.connections[engineID]
 	m.mu.RUnlock()
 
-	if !exists || conn.Status != StatusRunning || conn.Session == nil {
+	if !exists || !isActive(conn.Status) || conn.Session == nil {
 		return fmt.Errorf("engine %d is not running", engineID)
 	}
 
@@ -483,7 +542,7 @@ func (m *Manager) GetConnection(engineID int) (*EngineConnection, error) {
 	m.mu.RLock()
 	conn, exists := m.connections[engineID]
 	m.mu.RUnlock()
-	if !exists || conn.Status != StatusRunning {
+	if !exists || !isActive(conn.Status) {
 		return nil, fmt.Errorf("engine %d is not running", engineID)
 	}
 	return conn, nil

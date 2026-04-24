@@ -11,11 +11,12 @@ import (
 
 // WSMessage WebSocket消息结构
 type WSMessage struct {
-	Type      string `json:"type"`      // "log", "status", etc.
-	EngineID  int    `json:"engineId"`  // 引擎ID
-	Timestamp string `json:"timestamp"` // 时间戳
-	Direction string `json:"direction"` // "send" or "receive"
-	Content   string `json:"content"`   // 消息内容
+	Type       string `json:"type"`       // "log", "status", etc.
+	EngineID   int    `json:"engineId"`   // 引擎ID
+	EngineName string `json:"engineName"` // 引擎名称
+	Timestamp  string `json:"timestamp"`  // 时间戳
+	Direction  string `json:"direction"`  // "send" or "receive"
+	Content    string `json:"content"`    // 消息内容
 }
 
 // WSClient WebSocket客户端
@@ -75,29 +76,44 @@ func (h *WSHub) Run() {
 			log.Printf("WebSocket client unregistered for engine %d", client.EngineID)
 
 		case message := <-h.broadcast:
+			data, err := json.Marshal(message)
+			if err != nil {
+				log.Printf("Failed to marshal WebSocket message: %v", err)
+				continue
+			}
+
 			h.mu.RLock()
-			clients, ok := h.clients[message.EngineID]
-			h.mu.RUnlock()
-
-			if ok {
-				data, err := json.Marshal(message)
-				if err != nil {
-					log.Printf("Failed to marshal WebSocket message: %v", err)
-					continue
+			if message.Type == "status" || message.Type == "flow_status" {
+				// status and flow_status broadcast to ALL clients
+				for _, clients := range h.clients {
+					for client := range clients {
+						select {
+						case client.Send <- data:
+						default:
+							close(client.Send)
+							h.mu.Lock()
+							delete(h.clients[message.EngineID], client)
+							h.mu.Unlock()
+						}
+					}
 				}
-
-				for client := range clients {
-					select {
-					case client.Send <- data:
-					default:
-						// 发送失败，关闭连接
-						close(client.Send)
-						h.mu.Lock()
-						delete(h.clients[message.EngineID], client)
-						h.mu.Unlock()
+			} else {
+				// log messages only to clients subscribed to this engine
+				clients, ok := h.clients[message.EngineID]
+				if ok {
+					for client := range clients {
+						select {
+						case client.Send <- data:
+						default:
+							close(client.Send)
+							h.mu.Lock()
+							delete(h.clients[message.EngineID], client)
+							h.mu.Unlock()
+						}
 					}
 				}
 			}
+			h.mu.RUnlock()
 		}
 	}
 }
@@ -113,13 +129,14 @@ func UnregisterClient(client *WSClient) {
 }
 
 // BroadcastLog 广播日志消息到指定引擎的所有客户端
-func BroadcastLog(engineID int, direction, content string) {
+func BroadcastLog(engineID int, engineName, direction, content string) {
 	msg := &WSMessage{
-		Type:      "log",
-		EngineID:  engineID,
-		Timestamp: time.Now().Format("2006-01-02 15:04:05.000"),
-		Direction: direction,
-		Content:   content,
+		Type:       "log",
+		EngineID:   engineID,
+		EngineName: engineName,
+		Timestamp:  time.Now().Format("2006-01-02 15:04:05.000"),
+		Direction:  direction,
+		Content:    content,
 	}
 	wsHub.broadcast <- msg
 }
