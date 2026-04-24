@@ -48,6 +48,7 @@ type EngineQuery struct {
 	EngineName string `form:"engineName"`
 	IP         string `form:"ip"`
 	DeviceID   *int   `form:"deviceId"`
+	Status     string `form:"status"`
 }
 
 type EngineListResponse struct {

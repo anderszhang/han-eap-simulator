@@ -2,13 +2,18 @@ package handlers
 
 import (
 	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 
 	"eap-simulator/models"
 	"eap-simulator/service"
 	"eap-simulator/utils"
+
+	"github.com/arloliu/go-secs/sml"
 )
+
+var macroRe = regexp.MustCompile(`\{[^}]*\}`)
 
 type SMLHandler struct {
 	smlService *service.SMLService
@@ -52,6 +57,27 @@ func (h *SMLHandler) GetByID(c *gin.Context) {
 	utils.SuccessResponse(c, http.StatusOK, node)
 }
 
+func validateSML(content string) (string, bool) {
+	if macroRe.MatchString(content) {
+		return "", true
+	}
+	msgs, errs := sml.ParseHSMSSlow(content)
+	if len(errs) > 0 || len(msgs) == 0 {
+		detail := ""
+		for _, e := range errs {
+			if detail != "" {
+				detail += "; "
+			}
+			detail += e.Error()
+		}
+		if detail == "" {
+			detail = "no valid SML message found"
+		}
+		return detail, false
+	}
+	return "", true
+}
+
 func (h *SMLHandler) Create(c *gin.Context) {
 	var req models.SMLNodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -63,6 +89,13 @@ func (h *SMLHandler) Create(c *gin.Context) {
 	if !exists {
 		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
 		return
+	}
+
+	if req.Type == "sml" && req.Content != "" {
+		if detail, ok := validateSML(req.Content); !ok {
+			utils.ErrorResponse(c, http.StatusBadRequest, "Invalid SML format: "+detail)
+			return
+		}
 	}
 
 	id, err := h.smlService.Create(userID.(int), &req)
@@ -85,6 +118,13 @@ func (h *SMLHandler) Update(c *gin.Context) {
 	if !exists {
 		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
 		return
+	}
+
+	if req.Type == "sml" && req.Content != "" {
+		if detail, ok := validateSML(req.Content); !ok {
+			utils.ErrorResponse(c, http.StatusBadRequest, "Invalid SML format: "+detail)
+			return
+		}
 	}
 
 	err := h.smlService.Update(utils.ParseInt(c.Param("id")), userID.(int), &req)

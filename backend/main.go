@@ -22,9 +22,13 @@ import (
 	"eap-simulator/middleware"
 	"eap-simulator/secs"
 	"eap-simulator/service"
+
+	"github.com/arloliu/go-secs/secs2"
 )
 
 func main() {
+	secs2.UseHexLiteral()
+
 	cfg := config.Load()
 
 	db, err := config.NewDB(&cfg.Database)

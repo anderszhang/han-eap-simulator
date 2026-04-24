@@ -32,6 +32,7 @@ func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
 
 	nodes := make(map[int]*models.SMLNode)
 	parentToChildren := make(map[int][]int)
+	var rootOrder []int
 
 	for rows.Next() {
 		var n models.SMLNode
@@ -45,6 +46,8 @@ func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
 			pid := int(parentID.Int64)
 			n.ParentID = &pid
 			parentToChildren[pid] = append(parentToChildren[pid], n.ID)
+		} else {
+			rootOrder = append(rootOrder, n.ID)
 		}
 
 		nodes[n.ID] = &n
@@ -62,10 +65,8 @@ func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
 	}
 
 	var rootNodes []models.SMLNode
-	for _, node := range nodes {
-		if node.ParentID == nil {
-			rootNodes = append(rootNodes, buildTree(node.ID))
-		}
+	for _, id := range rootOrder {
+		rootNodes = append(rootNodes, buildTree(id))
 	}
 
 	return rootNodes, nil
