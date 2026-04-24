@@ -19,6 +19,7 @@ export interface EngineInfo {
 interface WSMessage {
   type: string
   engineId: number
+  engineName: string
   timestamp: string
   direction: string
   content: string
@@ -53,11 +54,16 @@ export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
           const data: WSMessage = JSON.parse(event.data)
           if (data.type === 'log') {
             const dirLabel = data.direction === 'send' ? 'Send' : 'Receive'
-            const formattedMessage = `${data.timestamp}   ${dirLabel}   ${data.content}`
+            const timeOnly = data.timestamp.split(' ')[1] || data.timestamp
+            const engineLabel = data.engineName ? `[${data.engineName}] ` : ''
+            const formattedMessage = `${timeOnly} ${engineLabel}${dirLabel} ${data.content}`
             callbacks?.onMessage?.(engine.id, formattedMessage)
           } else if (data.type === 'status') {
-            callbacks?.onStatus?.(engine.id, data.content)
-            callbacks?.onMessage?.(engine.id, `${data.timestamp}   STATUS   ${data.content}`)
+            callbacks?.onStatus?.(data.engineId, data.content)
+            if (data.engineId === engine.id) {
+              const timeOnly = data.timestamp.split(' ')[1] || data.timestamp
+              callbacks?.onMessage?.(engine.id, `${timeOnly} STATUS ${data.content}`)
+            }
           }
         } catch {
           callbacks?.onMessage?.(engine.id, event.data)

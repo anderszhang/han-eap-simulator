@@ -73,7 +73,7 @@ export function useEngines() {
             if (engine) {
               engine.status = updated.status
             }
-            if (updated.status === 'running' || updated.status === 'error') {
+            if (updated.status === 'running' || updated.status === 'connected' || updated.status === 'error') {
               clearInterval(interval)
               operatingEngines.value.delete(engineId)
               return
@@ -134,6 +134,31 @@ export function useEngines() {
     return engines.value.find(e => e.id === engineId)
   }
 
+  // 轻量状态轮询：只更新状态字段，不替换整个列表
+  let statusPollTimer: ReturnType<typeof setInterval> | null = null
+  const startStatusPoll = (interval = 2000) => {
+    if (statusPollTimer !== null) return
+    statusPollTimer = setInterval(async () => {
+      try {
+        const resp = await engineApi.getEngines({ pageSize: 1000 })
+        if (resp.data?.data) {
+          for (const updated of resp.data.data) {
+            const engine = engines.value.find(e => e.id === updated.id)
+            if (engine && engine.status !== updated.status) {
+              engine.status = updated.status
+            }
+          }
+        }
+      } catch { /* ignore */ }
+    }, interval)
+  }
+  const stopStatusPoll = () => {
+    if (statusPollTimer !== null) {
+      clearInterval(statusPollTimer)
+      statusPollTimer = null
+    }
+  }
+
   return {
     engines,
     selectedEngineId,
@@ -146,6 +171,8 @@ export function useEngines() {
     isEngineRunning,
     isEngineOperating,
     updateEngineStatus,
-    getEngine
+    getEngine,
+    startStatusPoll,
+    stopStatusPoll
   }
 }

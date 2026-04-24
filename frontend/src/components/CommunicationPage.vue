@@ -92,7 +92,9 @@ const {
   startEngine,
   stopEngine,
   updateEngineStatus,
-  getEngine
+  getEngine,
+  startStatusPoll,
+  stopStatusPoll
 } = useEngines()
 
 const {
@@ -200,12 +202,14 @@ onMounted(async () => {
   document.addEventListener('mouseup', onMouseUp)
   await loadEngines()
   await loadSmlTree()
+  startStatusPoll()
 })
 
 onUnmounted(() => {
   document.removeEventListener('mousemove', onMouseMove)
   document.removeEventListener('mouseup', onMouseUp)
-  disconnectEngine() // disconnect all
+  disconnectEngine()
+  stopStatusPoll()
 })
 
 const loadSmlTree = async () => {
