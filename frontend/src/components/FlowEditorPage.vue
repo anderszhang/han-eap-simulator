@@ -188,14 +188,58 @@
 
       <!-- Right Panel: Properties -->
       <div class="panel-right">
+        <!-- Function Editor Mode -->
+        <template v-if="editingFnId !== null">
+          <div class="props-content fn-edit-content">
+            <div class="fn-edit-header">
+              <el-button text size="small" @click="closeFnEditor">
+                <el-icon><ArrowLeft /></el-icon>
+                Functions
+              </el-button>
+              <el-button type="primary" size="small" @click="saveFlowFunction" :loading="fnSaving">
+                Save
+              </el-button>
+            </div>
+            <el-form label-width="60px" size="small" class="fn-edit-form">
+              <el-form-item label="Name" required>
+                <el-input v-model="editingFnForm.name" placeholder="Function name" />
+              </el-form-item>
+              <el-form-item label="Desc">
+                <el-input v-model="editingFnForm.description" placeholder="Function description" />
+              </el-form-item>
+              <el-form-item label="Scope">
+                <el-radio-group v-model="editingFnForm.scope">
+                  <el-radio value="global">Global</el-radio>
+                  <el-radio value="flow">Flow</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item label="Params">
+                <div class="fn-params-editor">
+                  <div v-for="(_p, idx) in editingFnParams" :key="idx" class="fn-param-row">
+                    <el-input v-model="editingFnParams[idx]" placeholder="param name" size="small" style="flex: 1" />
+                    <el-button type="danger" :icon="Delete" circle size="small" @click="editingFnParams.splice(idx, 1)" />
+                  </div>
+                  <el-button type="primary" link size="small" @click="editingFnParams.push('')">
+                    <el-icon><Plus /></el-icon> Add Param
+                  </el-button>
+                </div>
+              </el-form-item>
+            </el-form>
+            <div class="fn-edit-hint">
+              Available: <code>GoUtils.getNode(path)</code> <code>GoUtils.log(...)</code> <code>vars.x</code> <code>params.name</code>
+            </div>
+            <div ref="fnEditorRef" class="fn-editor-container"></div>
+          </div>
+        </template>
+
+        <!-- Node Properties Mode -->
+        <template v-else>
         <div v-if="selectedNode" class="props-content">
           <!-- Send: separate layout with full-width SML -->
-          <template v-if="selectedNode.data.stepType === 'send'">
+          <div class="send-panel" :class="{ 'panel-hidden': selectedNode.data.stepType !== 'send' }">
             <el-form label-width="80px" size="small">
               <el-form-item label="Type">
-                <el-tag :type="getStepTagType(selectedNode.data.stepType)" size="small">
-                  {{ selectedNode.data.stepType.toUpperCase() }}
-                </el-tag>
+                <el-tag type="success" size="small">SEND</el-tag>
               </el-form-item>
               <el-form-item label="Name">
                 <el-input
@@ -237,196 +281,53 @@
               </el-form-item>
             </el-form>
             <div ref="smlEditorRef" class="sml-editor-container"></div>
-          </template>
+          </div>
 
           <!-- Non-Send nodes: standard form -->
-          <template v-else>
+          <div class="non-send-panel" :class="{ 'panel-hidden': selectedNode.data.stepType === 'send' }">
             <el-form label-width="80px" size="small">
               <el-form-item label="Type">
                 <el-tag :type="getStepTagType(selectedNode.data.stepType)" size="small">
                   {{ selectedNode.data.stepType.toUpperCase() }}
                 </el-tag>
               </el-form-item>
-              <el-form-item label="Name">
-                <el-input v-model="selectedNode.data.name" placeholder="Step name" />
-              </el-form-item>
 
               <!-- Receive -->
               <template v-if="selectedNode.data.stepType === 'receive'">
-              <el-form-item label="Match SxFy">
-                <el-input v-model="selectedNode.data.config.matchSxFy" placeholder="e.g. S6F12" />
-              </el-form-item>
-              <el-form-item label="Timeout(s)">
-                <el-input-number v-model="selectedNode.data.config.timeout" :min="1" :max="600" controls-position="right" style="width: 100%" />
-              </el-form-item>
+                <ReceiveProperties
+                  :nodeData="selectedNode.data"
+                  :flowFunctions="flowFunctions"
+                  :nodes="nodes"
+                />
+              </template>
 
-              <el-tabs v-model="varTab" class="receive-tabs">
-                <el-tab-pane label="Node Var" name="node">
-                  <div v-for="(v, idx) in selectedNode.data.config.nodeVariables" :key="'nv'+idx" class="rule-item compact">
-                    <div class="rule-row">
-                      <el-input v-model="v.name" placeholder="Name" size="small" style="width: 80px" />
-                      <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" />
-                      <el-button type="danger" :icon="Delete" circle size="small" @click="removeNodeVariable(idx as number)" />
-                    </div>
-                  </div>
-                  <el-button type="primary" link size="small" @click="addNodeVariable" class="add-btn">
-                    <el-icon><Plus /></el-icon> Add
-                  </el-button>
-                </el-tab-pane>
-                <el-tab-pane label="Flow Var" name="flow">
-                  <div v-for="(v, idx) in selectedNode.data.config.flowVariables" :key="'fv'+idx" class="rule-item compact">
-                    <div class="rule-row">
-                      <el-input v-model="v.name" placeholder="Name" size="small" style="width: 80px" />
-                      <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" />
-                      <el-button type="danger" :icon="Delete" circle size="small" @click="removeFlowVariable(idx as number)" />
-                    </div>
-                    <div v-if="v.name" class="var-ref">{'{{' + v.name + '}}'}</div>
-                  </div>
-                  <el-button type="primary" link size="small" @click="addFlowVariable" class="add-btn">
-                    <el-icon><Plus /></el-icon> Add
-                  </el-button>
-                </el-tab-pane>
-                <el-tab-pane label="Computed" name="computed">
-                  <div v-for="(cv, idx) in selectedNode.data.config.computedVariables" :key="'cv'+idx" class="rule-item compact">
-                    <div class="rule-row">
-                      <el-input v-model="cv.name" placeholder="Var Name" size="small" style="width: 100px" />
-                      <el-select v-model="cv.functionId" placeholder="Function" size="small" style="flex: 1" @change="onComputedFnChange(cv)">
-                        <el-option v-for="fn in flowFunctions" :key="fn.id" :label="fn.name" :value="fn.id">
-                          <span>{{ fn.name }}</span>
-                          <el-tag size="small" :type="fn.scope === 'global' ? '' : 'warning'" style="margin-left: 8px">{{ fn.scope === 'global' ? 'G' : 'F' }}</el-tag>
-                        </el-option>
-                      </el-select>
-                      <el-button type="danger" :icon="Delete" circle size="small" @click="removeComputedVariable(idx as number)" />
-                    </div>
-                    <template v-if="getFnParams(cv.functionId).length > 0">
-                      <div v-for="p of getFnParams(cv.functionId)" :key="p" class="rule-row" style="margin-top: 2px">
-                        <span class="cv-param-label">{{ p }}:</span>
-                        <el-input
-                          :model-value="(cv.params || {})[p] || ''"
-                          @update:model-value="(v: string) => setCvParam(cv, p, v)"
-                          :placeholder="p"
-                          size="small"
-                          style="flex: 1"
-                        />
-                      </div>
-                    </template>
-                    <div v-if="cv.name" class="var-ref">{'{{' + cv.name + '}}'}</div>
-                  </div>
-                  <el-button type="primary" link size="small" @click="addComputedVariable" class="add-btn">
-                    <el-icon><Plus /></el-icon> Add
-                  </el-button>
-                </el-tab-pane>
-              </el-tabs>
-
-              <el-divider content-position="left">Match Rules</el-divider>
-              <div v-for="(rule, idx) in selectedNode.data.config.rules" :key="idx" class="rule-item">
-                <div class="rule-row">
-                  <el-select v-model="rule.variable" style="flex: 1" size="small" clearable placeholder="Variable">
-                    <el-option-group label="Node">
-                      <el-option v-for="nv in selectedNode.data.config.nodeVariables" :key="'n'+nv.name" :label="nv.name || '?'" :value="nv.name" />
-                    </el-option-group>
-                    <el-option-group label="Flow">
-                      <el-option v-for="fv in selectedNode.data.config.flowVariables" :key="'f'+fv.name" :label="fv.name || '?'" :value="fv.name" />
-                    </el-option-group>
-                  </el-select>
-                  <el-button type="danger" :icon="Delete" circle size="small" @click="removeRule(idx as number)" />
-                </div>
-                <div class="rule-row">
-                  <el-select v-model="rule.operator" style="width: 100px" size="small">
-                    <el-option label="Contains" value="contains" />
-                    <el-option label="Equals" value="equals" />
-                  </el-select>
-                  <el-input v-model="rule.value" placeholder="Value" size="small" style="flex: 1" />
-                </div>
-                <el-form-item label="Target →" class="rule-target">
-                  <el-select v-model="rule.targetStepIdx" style="width: 100%" size="small">
-                    <el-option v-for="(n, ni) in sortedNodes" :key="n.id" :label="`${ni}: ${n.data?.name || n.data?.stepType || 'Step'}`" :value="ni" />
-                  </el-select>
+              <!-- Delay -->
+              <template v-if="selectedNode.data.stepType === 'delay'">
+                <el-form-item label="Delay(ms)">
+                  <el-input-number v-model="selectedNode.data.config.milliseconds" :min="100" :max="60000" :step="100" controls-position="right" style="width: 100%" />
                 </el-form-item>
-              </div>
-              <el-button type="primary" link size="small" @click="addRule" class="add-btn">
-                <el-icon><Plus /></el-icon> Add Rule
-              </el-button>
-              <el-form-item label="Default →">
-                <el-select v-model="selectedNode.data.config.defaultStepIdx" style="width: 100%" size="small" clearable placeholder="Next step">
-                  <el-option v-for="(n, ni) in sortedNodes" :key="n.id" :label="`${ni}: ${n.data?.name || n.data?.stepType || 'Step'}`" :value="ni" />
-                </el-select>
-              </el-form-item>
-            </template>
+              </template>
 
-            <!-- Delay -->
-            <template v-if="selectedNode.data.stepType === 'delay'">
-              <el-form-item label="Delay(ms)">
-                <el-input-number v-model="selectedNode.data.config.milliseconds" :min="100" :max="60000" :step="100" controls-position="right" style="width: 100%" />
-              </el-form-item>
-            </template>
-
-          </el-form>
-          </template>
+            </el-form>
+          </div>
         </div>
         <div v-else class="props-empty">
           <el-icon :size="32" color="#dcdfe6"><InfoFilled /></el-icon>
           <p>Select a node to edit properties</p>
         </div>
+        </template>
       </div>
     </div>
-
-    <!-- Function Drawer -->
-    <el-drawer
-      v-model="fnDrawerVisible"
-      :title="editingFnId ? 'Edit Function' : 'New Function'"
-      size="550px"
-      :before-close="onFnDrawerClose"
-    >
-      <el-form label-width="80px" size="small">
-        <el-form-item label="Name" required>
-          <el-input v-model="editingFnForm.name" placeholder="Function name" />
-        </el-form-item>
-        <el-form-item label="Desc">
-          <el-input v-model="editingFnForm.description" placeholder="Function description" />
-        </el-form-item>
-        <el-form-item label="Scope">
-          <el-radio-group v-model="editingFnForm.scope">
-            <el-radio value="global">Global (all flows)</el-radio>
-            <el-radio value="flow">This Flow only</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="Params">
-          <div class="fn-params-editor">
-            <div v-for="(_p, idx) in editingFnParams" :key="idx" class="fn-param-row">
-              <el-input v-model="editingFnParams[idx]" placeholder="param name" size="small" style="flex: 1" />
-              <el-button type="danger" :icon="Delete" circle size="small" @click="editingFnParams.splice(idx, 1)" />
-            </div>
-            <el-button type="primary" link size="small" @click="editingFnParams.push('')">
-              <el-icon><Plus /></el-icon> Add Param
-            </el-button>
-          </div>
-        </el-form-item>
-        <el-form-item label="Script">
-          <div class="script-editor-wrapper">
-            <div class="script-hint">
-              Available: <code>GoUtils.getNode(path)</code> <code>GoUtils.log(...)</code> <code>vars.x</code> <code>params.name</code><br>
-              Return a string value as the computed variable result.
-            </div>
-            <div ref="drawerEditorRef" class="script-editor-container"></div>
-          </div>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="onFnDrawerClose">Cancel</el-button>
-        <el-button type="primary" @click="saveFlowFunction" :loading="fnSaving">Save</el-button>
-      </template>
-    </el-drawer>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick, provide } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   ArrowLeft, Check, Delete, Promotion, Message, Clock,
-  Connection, InfoFilled, Plus, VideoPlay, Upload, CircleCheck, Edit, MoreFilled
+  Connection, InfoFilled, Plus, VideoPlay, Upload, CircleCheck, MoreFilled
 } from '@element-plus/icons-vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -443,14 +344,15 @@ import { smlApi } from '../api/sml'
 import { flowFunctionApi } from '../api/flow-function'
 import type { FlowStepConfig, FlowFunction } from '../types'
 import FlowNode from './flow-editor/FlowNode.vue'
+import ReceiveProperties from './flow-editor/ReceiveProperties.vue'
 import * as monaco from 'monaco-editor'
-import loader from '@monaco-editor/loader'
+import { registerSMLLanguage } from '../utils/smlLanguage'
 
 const router = useRouter()
 const route = useRoute()
 
 // ===== VueFlow =====
-const { addNodes, addEdges, project, removeNodes } = useVueFlow()
+const { addNodes, addEdges, project, removeNodes, onNodesChange } = useVueFlow()
 const vueFlowRef = ref()
 
 const nodes = ref<Node<{ stepType: string; name: string; config: Record<string, any>; label: string }>[]>([])
@@ -468,20 +370,18 @@ const isDirty = ref(false)
 const isPublished = ref(false)
 const isLoadingFlow = ref(false)
 const isDragOver = ref(false)
-const varTab = ref('node')
 const interactionMode = ref<'select' | 'pan'>('select')
 const runEngineId = ref<number | null>(null)
 const engines = ref<any[]>([])
 
 // ===== Function Library =====
 const flowFunctions = ref<FlowFunction[]>([])
-const fnDrawerVisible = ref(false)
 const fnSaving = ref(false)
 const editingFnId = ref<number | null>(null)
 const editingFnForm = ref({ name: '', description: '', script: '', scope: 'flow' as 'global' | 'flow' })
 const editingFnParams = ref<string[]>([])
-const drawerEditorRef = ref<HTMLElement>()
-let drawerEditor: monaco.editor.IStandaloneCodeEditor | null = null
+const fnEditorRef = ref<HTMLElement>()
+let fnEditor: monaco.editor.IStandaloneCodeEditor | null = null
 
 // ===== SML Inline Editor =====
 const smlEditorRef = ref<HTMLElement>()
@@ -517,13 +417,29 @@ const stepTypes = [
 ]
 
 // ===== Selected Node =====
-const selectedNode = computed<GraphNode | null>(() => {
-  return (nodes.value as GraphNode[]).find(n => n.selected) || null
+const selectedNode = ref<GraphNode | null>(null)
+
+// Sync selectedNode from VueFlow's internal selection changes.
+// This catches cases where @node-click doesn't fire (e.g., rapid clicks, programmatic selection).
+onNodesChange((changes) => {
+  for (const change of changes) {
+    if (change.type === 'select') {
+      const node = nodes.value.find(n => n.id === change.id)
+      if (change.selected && node) {
+        selectedNode.value = node as GraphNode
+      } else if (selectedNode.value?.id === change.id) {
+        selectedNode.value = null
+      }
+    }
+  }
 })
 
 const sortedNodes = computed(() => {
   return [...nodes.value].sort((a, b) => a.position.y - b.position.y)
 })
+
+// Provide syncRuleEdges to ReceiveProperties child
+provide('onRuleConfigChange', () => nextTick(() => syncRuleEdges()))
 
 function syncRuleEdges() {
   if (isLoadingFlow.value) return
@@ -565,8 +481,8 @@ function syncRuleEdges() {
   }
 }
 
+// Only sync rule edges when config actually changes, not on selection
 watch(nodes, () => {
-  syncRuleEdges()
   markDirty()
 }, { deep: true })
 
@@ -574,22 +490,16 @@ watch(edges, () => markDirty(), { deep: true })
 
 watch(stepInterval, () => markDirty())
 
-watch(selectedNode, () => {
-}, { immediate: true })
-
-watch(fnDrawerVisible, async (visible) => {
-  if (!visible) {
-    if (drawerEditor) { drawerEditor.dispose(); drawerEditor = null }
-    return
-  }
+// ===== Function Inline Editor =====
+watch(editingFnId, async (id) => {
+  if (fnEditor) { fnEditor.dispose(); fnEditor = null }
+  if (id === null) return
   await nextTick()
-  if (!drawerEditorRef.value) return
-  const monacoInstance = await loader.init()
-  if (drawerEditor) { drawerEditor.dispose(); drawerEditor = null }
-  drawerEditor = monacoInstance.editor.create(drawerEditorRef.value, {
+  if (!fnEditorRef.value) return
+  fnEditor = monaco.editor.create(fnEditorRef.value, {
     value: editingFnForm.value.script,
     language: 'javascript',
-    theme: 'vs-dark',
+    theme: 'vs',
     fontSize: 12,
     minimap: { enabled: false },
     scrollBeyondLastLine: false,
@@ -598,8 +508,8 @@ watch(fnDrawerVisible, async (visible) => {
     automaticLayout: true,
     tabSize: 2,
   })
-  drawerEditor!.onDidChangeModelContent(() => {
-    editingFnForm.value.script = drawerEditor?.getValue() || ''
+  fnEditor!.onDidChangeModelContent(() => {
+    editingFnForm.value.script = fnEditor?.getValue() || ''
   })
 })
 
@@ -683,6 +593,12 @@ function makeDefaultConfig(type: string): FlowStepConfig {
 
 // ===== Node Events =====
 function onNodeClick({ node }: { node: GraphNode }) {
+  // Set selected node directly instead of using computed from deep watch
+  selectedNode.value = node as GraphNode
+  // Close function editor when selecting a node
+  if (editingFnId.value !== null) {
+    closeFnEditor()
+  }
   if (node.data?.stepType === 'send') {
     if (node.data?.config?.smlId) {
       smlSource.value = 'saved'
@@ -706,6 +622,11 @@ function restoreSmlFolder(smlId: number) {
 }
 
 function onPaneClick() {
+  selectedNode.value = null
+  // Close function editor when clicking empty canvas
+  if (editingFnId.value !== null) {
+    closeFnEditor()
+  }
 }
 
 function onNodeDragStop() {
@@ -722,83 +643,11 @@ function onConnect(params: VFConnection) {
   }])
 }
 
-function addRule() {
-  if (!selectedNode.value) return
-  const rules = selectedNode.value.data.config.rules || []
-  rules.push({ operator: 'equals', variable: '', value: '', targetStepIdx: undefined as unknown as number })
-  selectedNode.value.data.config.rules = rules
-}
-
-function removeRule(idx: number) {
-  if (!selectedNode.value) return
-  selectedNode.value.data.config.rules?.splice(idx, 1)
-}
-
-function addNodeVariable() {
-  if (!selectedNode.value) return
-  const vars = selectedNode.value.data.config.nodeVariables || []
-  vars.push({ name: '', indexPath: '' })
-  selectedNode.value.data.config.nodeVariables = vars
-}
-
-function removeNodeVariable(idx: number) {
-  if (!selectedNode.value) return
-  selectedNode.value.data.config.nodeVariables?.splice(idx, 1)
-}
-
-function addFlowVariable() {
-  if (!selectedNode.value) return
-  const vars = selectedNode.value.data.config.flowVariables || []
-  vars.push({ name: '', indexPath: '' })
-  selectedNode.value.data.config.flowVariables = vars
-}
-
-function removeFlowVariable(idx: number) {
-  if (!selectedNode.value) return
-  selectedNode.value.data.config.flowVariables?.splice(idx, 1)
-}
-
 function deleteSelectedNode() {
   if (!selectedNode.value) return
   const nodeId = selectedNode.value.id
   edges.value = edges.value.filter(e => e.source !== nodeId && e.target !== nodeId)
   removeNodes([nodeId])
-}
-
-// ===== Computed Variables =====
-function addComputedVariable() {
-  if (!selectedNode.value) return
-  const vars = selectedNode.value.data.config.computedVariables || []
-  vars.push({ name: '', functionId: 0 })
-  selectedNode.value.data.config.computedVariables = vars
-}
-
-function removeComputedVariable(idx: number) {
-  if (!selectedNode.value) return
-  selectedNode.value.data.config.computedVariables?.splice(idx, 1)
-}
-
-function getFnParams(fnId: number): string[] {
-  const fn = flowFunctions.value.find(f => f.id === fnId)
-  if (!fn) return []
-  try {
-    const parsed = JSON.parse(fn.params || '[]')
-    return Array.isArray(parsed) ? parsed : []
-  } catch { return [] }
-}
-
-function onComputedFnChange(cv: Record<string, any>) {
-  const params = getFnParams(cv.functionId)
-  const newParams: Record<string, string> = {}
-  for (const p of params) {
-    newParams[p] = (cv.params || {})[p] || ''
-  }
-  cv.params = newParams
-}
-
-function setCvParam(cv: Record<string, any>, paramName: string, value: string) {
-  if (!cv.params) cv.params = {}
-  cv.params[paramName] = value
 }
 
 // ===== Function Library =====
@@ -819,11 +668,15 @@ function openFunctionDrawer(fn?: FlowFunction) {
       editingFnParams.value = Array.isArray(parsed) ? parsed : []
     } catch { editingFnParams.value = [] }
   } else {
-    editingFnId.value = null
+    editingFnId.value = 0  // Use 0 as sentinel for new function
     editingFnForm.value = { name: '', description: '', script: '', scope: flowId.value ? 'flow' : 'global' }
     editingFnParams.value = []
   }
-  fnDrawerVisible.value = true
+}
+
+function closeFnEditor() {
+  editingFnId.value = null
+  if (fnEditor) { fnEditor.dispose(); fnEditor = null }
 }
 
 async function saveFlowFunction() {
@@ -843,13 +696,13 @@ async function saveFlowFunction() {
     if (editingFnForm.value.scope === 'flow' && flowId.value) {
       payload.flowId = flowId.value
     }
-    if (editingFnId.value) {
+    if (editingFnId.value && editingFnId.value !== 0) {
       await flowFunctionApi.update(editingFnId.value, payload)
     } else {
       await flowFunctionApi.create(payload)
     }
     ElMessage.success('Saved')
-    fnDrawerVisible.value = false
+    closeFnEditor()
     await loadFlowFunctions()
   } catch (e: unknown) {
     const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Save failed'
@@ -874,36 +727,47 @@ function onFnCommand(cmd: string, fn: FlowFunction) {
   if (cmd === 'delete') deleteFlowFunction(fn.id)
 }
 
-function onFnDrawerClose() {
-  fnDrawerVisible.value = false
-  if (drawerEditor) { drawerEditor.dispose(); drawerEditor = null }
-}
-
 // ===== SML Inline Editor =====
+// Create Monaco once, reuse via setValue(). Never dispose during session.
+let smlEditorReady = false
+let smlSyncing = false  // Guard: suppress change handler during setValue
+
 watch(selectedNode, async (node) => {
-  if (smlEditor) { smlEditor.dispose(); smlEditor = null }
   if (!node || node.data.stepType !== 'send') return
-  await nextTick()
-  if (!smlEditorRef.value) return
-  const monacoInstance = await loader.init()
-  smlEditor = monacoInstance.editor.create(smlEditorRef.value, {
-    value: node.data.config?.sml || '',
-    language: 'plaintext',
-    theme: 'vs',
-    fontSize: 13,
-    minimap: { enabled: false },
-    scrollBeyondLastLine: false,
-    wordWrap: 'on',
-    lineNumbers: 'on',
-    automaticLayout: true,
-    tabSize: 2,
-  })
-  smlEditor!.onDidChangeModelContent(() => {
-    if (selectedNode.value) {
-      selectedNode.value.data.config.sml = smlEditor?.getValue() || ''
-      markDirty()
-    }
-  })
+
+  if (!smlEditorReady) {
+    // First time: create the editor
+    await nextTick()
+    if (!smlEditorRef.value) return
+    registerSMLLanguage()
+    smlEditor = monaco.editor.create(smlEditorRef.value, {
+      value: node.data.config?.sml || '',
+      language: 'sml',
+      theme: 'sml-light',
+      fontSize: 13,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      wordWrap: 'on',
+      lineNumbers: 'on',
+      automaticLayout: false,
+      tabSize: 2,
+    })
+    smlEditorReady = true
+    smlEditor.onDidChangeModelContent(() => {
+      if (smlSyncing) return
+      if (selectedNode.value) {
+        selectedNode.value.data.config.sml = smlEditor?.getValue() || ''
+        markDirty()
+      }
+    })
+  } else {
+    // Always update content when switching to a (possibly different) Send node
+    const newVal = node.data.config?.sml || ''
+    smlSyncing = true
+    smlEditor?.setValue(newVal)
+    smlSyncing = false
+    nextTick(() => smlEditor?.layout())
+  }
 }, { immediate: true })
 
 // ===== SML Selector =====
@@ -938,6 +802,12 @@ async function onSmlSelected(id: number) {
         }
         target.data.name = node.name
         target.data.label = node.name
+        // Update Monaco editor content directly since watcher won't fire (same node)
+        if (smlEditor) {
+          smlSyncing = true
+          smlEditor.setValue(node.content)
+          smlSyncing = false
+        }
       }
     }
   } catch (e) {
@@ -1193,6 +1063,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeyDown)
+  if (smlEditor) { smlEditor.dispose(); smlEditor = null }
+  if (fnEditor) { fnEditor.dispose(); fnEditor = null }
 })
 </script>
 
@@ -1408,6 +1280,24 @@ onUnmounted(() => {
   align-items: center;
 }
 
+/* Send panel: avoid display:none to prevent Monaco DOM destroy.
+   Use position:absolute + opacity:0 to hide without reflow */
+.send-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.send-panel.panel-hidden {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .sml-editor-container {
   flex: 1;
   min-height: 0;
@@ -1428,97 +1318,6 @@ onUnmounted(() => {
 .props-empty p {
   margin-top: 8px;
   font-size: 13px;
-}
-
-.rule-item {
-  padding: 8px;
-  margin-bottom: 8px;
-  background: #f5f7fa;
-  border-radius: 6px;
-  border: 1px solid #e4e7ed;
-}
-
-.rule-row {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  margin-bottom: 6px;
-}
-
-.rule-target {
-  margin-bottom: 0 !important;
-}
-
-.rule-target :deep(.el-form-item__label) {
-  font-size: 11px;
-  padding-right: 4px;
-}
-
-.rule-item.compact {
-  padding: 6px 8px;
-  margin-bottom: 4px;
-}
-
-.add-btn {
-  margin-bottom: 10px;
-}
-
-.script-editor-wrapper {
-  width: 100%;
-}
-
-.script-hint {
-  font-size: 11px;
-  color: #909399;
-  margin-bottom: 6px;
-  line-height: 1.4;
-}
-
-.script-hint code {
-  background: #f5f7fa;
-  padding: 1px 4px;
-  border-radius: 3px;
-  font-size: 11px;
-  color: #409eff;
-}
-
-.script-editor-container {
-  width: 100%;
-  height: 300px;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.var-ref {
-  font-size: 11px;
-  color: #67c23a;
-  font-family: 'Courier New', monospace;
-  margin-top: 2px;
-  padding-left: 2px;
-}
-
-.receive-tabs {
-  margin-top: 4px;
-}
-
-.receive-tabs :deep(.el-tabs__header) {
-  margin: 0 0 8px;
-}
-
-.receive-tabs :deep(.el-tabs__nav-wrap::after) {
-  height: 1px;
-}
-
-.receive-tabs :deep(.el-tabs__item) {
-  font-size: 12px;
-  height: 28px;
-  line-height: 28px;
-  padding: 0 14px;
-}
-
-.receive-tabs :deep(.el-tabs__content) {
-  padding: 0;
 }
 
 .function-list {
@@ -1602,10 +1401,46 @@ onUnmounted(() => {
   align-items: center;
 }
 
-.cv-param-label {
+/* ===== Function Inline Editor ===== */
+.fn-edit-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.fn-edit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.fn-edit-form :deep(.el-form-item) {
+  margin-bottom: 8px;
+}
+
+.fn-edit-hint {
   font-size: 11px;
   color: #909399;
-  min-width: 50px;
-  text-align: right;
+  margin-bottom: 6px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.fn-edit-hint code {
+  background: #f5f7fa;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  color: #409eff;
+}
+
+.fn-editor-container {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  overflow: hidden;
 }
 </style>
