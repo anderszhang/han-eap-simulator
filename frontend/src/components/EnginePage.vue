@@ -17,6 +17,14 @@
               <el-option label="Passive" value="passive" />
             </el-select>
           </el-form-item>
+          <el-form-item label="Status">
+            <el-select v-model="searchForm.status" placeholder="All" clearable style="width: 120px">
+              <el-option label="Running" value="running" />
+              <el-option label="Stopped" value="stopped" />
+              <el-option label="Starting" value="starting" />
+              <el-option label="Error" value="error" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="Name">
             <el-input v-model="searchForm.engineName" placeholder="Engine Name" clearable style="width: 140px" />
           </el-form-item>
@@ -211,6 +219,7 @@ const formRef = ref()
 // Search form
 const searchForm = reactive({
   mode: '',
+  status: '',
   engineName: '',
   ip: '',
   port: null as number | null
@@ -299,6 +308,7 @@ const filterData = async () => {
       page: pagination.currentPage,
       pageSize: pagination.pageSize,
       mode: searchForm.mode || undefined,
+      status: searchForm.status || undefined,
       engineName: searchForm.engineName || undefined,
       ip: searchForm.ip || undefined,
     }
@@ -329,6 +339,7 @@ const handleSearch = () => {
 
 const handleReset = () => {
   searchForm.mode = ''
+  searchForm.status = ''
   searchForm.engineName = ''
   searchForm.ip = ''
   searchForm.port = null
@@ -431,6 +442,7 @@ const getStatusText = (status: string | undefined): string => {
     case 'starting':
       return 'Starting'
     case 'running':
+    case 'connected':
       return 'Running'
     case 'error':
       return 'Error'
@@ -444,6 +456,7 @@ const getStatusColor = (status: string | undefined): string => {
     case 'starting':
       return '#E6A23C'
     case 'running':
+    case 'connected':
       return '#67C23A'
     case 'error':
       return '#F56C6C'

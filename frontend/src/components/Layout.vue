@@ -14,33 +14,33 @@
          text-color="#bfcbd9"
          active-text-color="#409EFF"
        >
-          <el-menu-item index="/roles">
-            <el-icon><User /></el-icon>
-            <span>Role Management</span>
-          </el-menu-item>
           <el-menu-item index="/engine">
-            <el-icon><Setting /></el-icon>
+            <el-icon><Monitor /></el-icon>
             <span>Engine</span>
+          </el-menu-item>
+          <el-menu-item index="/sml">
+            <el-icon><Tickets /></el-icon>
+            <span>SML</span>
+          </el-menu-item>
+          <el-menu-item index="/flow">
+            <el-icon><Share /></el-icon>
+            <span>Flow</span>
           </el-menu-item>
           <el-menu-item index="/autoreply">
             <el-icon><ChatDotRound /></el-icon>
             <span>AutoReply</span>
           </el-menu-item>
-          <el-menu-item index="/sml">
-            <el-icon><Document /></el-icon>
-            <span>SML</span>
-          </el-menu-item>
           <el-menu-item index="/communication">
-            <el-icon><Connection /></el-icon>
+            <el-icon><Position /></el-icon>
             <span>Manual SECS</span>
           </el-menu-item>
-          <el-menu-item index="/flow">
-            <el-icon><SetUp /></el-icon>
-            <span>Flow</span>
-          </el-menu-item>
           <el-menu-item index="/auto-secs">
-            <el-icon><Promotion /></el-icon>
+            <el-icon><VideoPlay /></el-icon>
             <span>Auto SECS</span>
+          </el-menu-item>
+          <el-menu-item index="/roles">
+            <el-icon><User /></el-icon>
+            <span>Role Management</span>
           </el-menu-item>
         </el-menu>
      </el-aside>

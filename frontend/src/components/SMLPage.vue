@@ -4,19 +4,19 @@
       <div class="sml-layout" ref="layoutRef">
         <div class="left-panel" :style="{ width: leftWidth + 'px' }">
           <div class="panel-header">
-            <span>File Explorer</span>
+            <span>SML Explorer</span>
             <span class="header-actions">
               <el-button size="small" circle :type="showSearch ? 'primary' : ''" @click="toggleSearch" title="Search">
                 <el-icon><Search /></el-icon>
               </el-button>
-              <el-button size="small" circle @click="startCreate" title="Add">
+              <el-button size="small" circle @click="startCreateInContext('folder')" title="Add Folder">
+                <el-icon><FolderAdd /></el-icon>
+              </el-button>
+              <el-button size="small" circle @click="startCreateInContext('sml')" title="Add SML">
                 <el-icon><Plus /></el-icon>
               </el-button>
-              <el-button size="small" circle @click="expandAll" title="Expand All">
-                <el-icon><ArrowDown /></el-icon>
-              </el-button>
-              <el-button size="small" circle @click="collapseAll" title="Collapse All">
-                <el-icon><ArrowUp /></el-icon>
+              <el-button size="small" circle @click="toggleExpand" :title="allExpanded ? 'Collapse All' : 'Expand All'">
+                <el-icon><ArrowUp v-if="allExpanded" /><ArrowDown v-else /></el-icon>
               </el-button>
             </span>
           </div>
@@ -64,12 +64,30 @@
                     <span class="node-label">{{ node.label }}</span>
                   </template>
                   <span class="node-actions">
-                    <el-button type="primary" size="small" link @click.stop="handleCopy(data)" title="Copy">
-                      <el-icon><CopyDocument /></el-icon>
-                    </el-button>
-                    <el-button type="danger" size="small" link @click.stop="handleDelete(data)" title="Delete">
-                      <el-icon><Delete /></el-icon>
-                    </el-button>
+                    <el-dropdown trigger="click" @command="(cmd: string) => onNodeAction(cmd, data)" @click.stop>
+                      <el-button size="small" link @click.stop>
+                        <el-icon><MoreFilled /></el-icon>
+                      </el-button>
+                      <template #dropdown>
+                        <el-dropdown-menu>
+                          <el-dropdown-item command="addFolder">
+                            <el-icon><FolderAdd /></el-icon> Add Folder
+                          </el-dropdown-item>
+                          <el-dropdown-item command="addSml">
+                            <el-icon><DocumentAdd /></el-icon> Add SML
+                          </el-dropdown-item>
+                          <el-dropdown-item command="rename" divided>
+                            <el-icon><Edit /></el-icon> Rename
+                          </el-dropdown-item>
+                          <el-dropdown-item command="copy">
+                            <el-icon><CopyDocument /></el-icon> Copy
+                          </el-dropdown-item>
+                          <el-dropdown-item command="delete" divided>
+                            <el-icon><Delete /></el-icon> Delete
+                          </el-dropdown-item>
+                        </el-dropdown-menu>
+                      </template>
+                    </el-dropdown>
                   </span>
                 </span>
               </template>
@@ -87,17 +105,9 @@
           </div>
           <div v-show="mode !== 'idle'" class="editor-content">
             <div class="toolbar">
-              <template v-if="mode === 'edit'">
-                <el-tag :type="formData.type === 'folder' ? 'warning' : 'success'" disable-transitions>
-                  {{ formData.type === 'folder' ? 'Folder' : 'SML' }}
-                </el-tag>
-              </template>
-              <template v-else>
-                <el-select v-model="formData.type" style="width: 100px" @change="formData.content = ''">
-                  <el-option label="Folder" value="folder" />
-                  <el-option label="SML" value="sml" />
-                </el-select>
-              </template>
+              <el-tag :type="formData.type === 'folder' ? 'warning' : 'success'" disable-transitions>
+                {{ formData.type === 'folder' ? 'Folder' : 'SML' }}
+              </el-tag>
               <el-input
                 v-model="formData.name"
                 placeholder="Enter file name"
@@ -107,7 +117,7 @@
               />
               <el-tree-select
                 v-model="formData.parentId"
-                :data="flatFolderData"
+                :data="folderTreeData"
                 node-key="id"
                 :props="{ children: 'children', label: 'name' }"
                 clearable
@@ -164,7 +174,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, Plus, Folder, Document,
   CopyDocument, Delete, Edit, FolderAdd, DocumentAdd,
-  ArrowDown, ArrowUp
+  ArrowDown, ArrowUp, MoreFilled
 } from '@element-plus/icons-vue'
 import * as monaco from 'monaco-editor'
 import { smlApi } from '../api/sml'
@@ -178,7 +188,7 @@ const renameInputRef = ref<HTMLInputElement[]>()
 const searchInputRef = ref()
 const layoutRef = ref<HTMLElement>()
 
-const leftWidth = ref(350)
+const leftWidth = ref(450)
 const MIN_WIDTH = 200
 const MAX_RATIO = 0.5
 let resizing = false
@@ -216,6 +226,7 @@ const searchQuery = ref('')
 
 const mode = ref<'idle' | 'edit' | 'create'>('idle')
 const selectedNode = ref<SMLNode | null>(null)
+const activeTreeNode = ref<SMLNode | null>(null)
 const submitting = ref(false)
 
 const renamingNodeId = ref<number | null>(null)
@@ -237,19 +248,30 @@ const formData = reactive<SMLNodeRequest>({
 
 const treeProps = { children: 'children', label: 'name' }
 
-const flatFolderData = computed(() => {
-  const flatten = (nodes: SMLNode[]): SMLNode[] => {
-    let result: SMLNode[] = []
+const folderTreeData = computed(() => {
+  const filterFolders = (nodes: SMLNode[]): SMLNode[] => {
+    const result: SMLNode[] = []
     for (const node of nodes) {
       if (node.type === 'folder') {
-        result.push({ ...node, children: [] })
-        if (node.children?.length) result = result.concat(flatten(node.children))
+        const children = node.children?.length ? filterFolders(node.children) : []
+        result.push({ ...node, children })
       }
     }
     return result
   }
-  return flatten(treeData.value)
+  return filterFolders(treeData.value)
 })
+
+const sortTree = (nodes: SMLNode[]): SMLNode[] => {
+  nodes.sort((a, b) => {
+    if (a.type !== b.type) return a.type === 'folder' ? -1 : 1
+    return a.name.localeCompare(b.name)
+  })
+  for (const n of nodes) {
+    if (n.children?.length) sortTree(n.children)
+  }
+  return nodes
+}
 
 const displayData = computed(() => {
   if (!searchQuery.value.trim()) return treeData.value
@@ -335,6 +357,19 @@ const collectAllFolderIds = (nodes: SMLNode[]): number[] => {
   return ids
 }
 
+const allExpanded = computed(() => {
+  const allFolderIds = collectAllFolderIds(treeData.value)
+  return allFolderIds.length > 0 && allFolderIds.every(id => expandedKeys.value.includes(id))
+})
+
+const toggleExpand = () => {
+  if (allExpanded.value) {
+    collapseAll()
+  } else {
+    expandAll()
+  }
+}
+
 const expandAll = () => {
   const ids = collectAllFolderIds(treeData.value)
   expandedKeys.value = ids
@@ -364,8 +399,8 @@ const handleNodeCollapse = (data: SMLNode) => {
 const loadTree = async () => {
   try {
     const response = await smlApi.getTree()
-    if (response.data?.data) {
-      treeData.value = JSON.parse(JSON.stringify(response.data.data))
+      if (response.data?.data) {
+        treeData.value = sortTree(JSON.parse(JSON.stringify(response.data.data)))
     }
   } catch {
     ElMessage.error('Failed to load SML tree')
@@ -407,6 +442,7 @@ const syncEditor = () => {
 const handleNodeClick = (data: SMLNode) => {
   if (renamingNodeId.value) return
 
+  activeTreeNode.value = data
   mode.value = 'edit'
   selectedNode.value = data
   formData.type = data.type
@@ -427,6 +463,23 @@ const startCreate = () => {
   formData.type = 'sml'
   formData.name = ''
   formData.parentId = undefined
+  formData.content = ''
+
+  nextTick(() => syncEditor())
+}
+
+const startCreateInContext = (type: 'sml' | 'folder') => {
+  mode.value = 'create'
+  selectedNode.value = null
+  formData.type = type
+  formData.name = ''
+  if (activeTreeNode.value) {
+    formData.parentId = activeTreeNode.value.type === 'folder'
+      ? activeTreeNode.value.id
+      : activeTreeNode.value.parentId
+  } else {
+    formData.parentId = undefined
+  }
   formData.content = ''
 
   nextTick(() => syncEditor())
@@ -525,6 +578,17 @@ const handleContextCopy = () => {
 
 const handleContextDelete = () => {
   if (contextMenu.node) handleDelete(contextMenu.node)
+}
+
+const onNodeAction = (command: string, data: SMLNode) => {
+  contextMenu.node = data
+  switch (command) {
+    case 'addFolder': handleContextAdd('folder'); break
+    case 'addSml': handleContextAdd('sml'); break
+    case 'rename': startRename(); break
+    case 'copy': handleContextCopy(); break
+    case 'delete': handleContextDelete(); break
+  }
 }
 
 const startRename = () => {
