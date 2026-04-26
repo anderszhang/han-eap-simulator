@@ -403,6 +403,9 @@ const loadTree = async () => {
     const response = await smlApi.getTree()
       if (response.data?.data) {
         treeData.value = sortTree(JSON.parse(JSON.stringify(response.data.data)))
+        nextTick(() => {
+          expandAll()
+        })
     }
   } catch {
     ElMessage.error('Failed to load SML tree')
@@ -449,10 +452,10 @@ const handleNodeClick = (data: SMLNode) => {
     const node = treeRef.value.getNode(data.id)
     if (node) {
       if (node.expanded) {
-        treeRef.value.store.collapseNode(data.id)
+        node.expanded = false
         expandedKeys.value = expandedKeys.value.filter(k => k !== data.id)
       } else {
-        treeRef.value.store.expandNode(data.id)
+        node.expanded = true
         if (!expandedKeys.value.includes(data.id)) {
           expandedKeys.value = [...expandedKeys.value, data.id]
         }
