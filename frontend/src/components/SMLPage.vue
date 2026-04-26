@@ -37,7 +37,7 @@
               :data="displayData"
               node-key="id"
               :props="treeProps"
-              :expand-on-click-node="false"
+              :expand-on-click-node="true"
               :highlight-current="true"
               :default-expanded-keys="expandedKeys"
               @node-click="handleNodeClick"
