@@ -37,7 +37,7 @@
               :data="displayData"
               node-key="id"
               :props="treeProps"
-              :expand-on-click-node="true"
+              :expand-on-click-node="false"
               :highlight-current="true"
               :default-expanded-keys="expandedKeys"
               @node-click="handleNodeClick"
@@ -326,7 +326,9 @@ const displayData = computed(() => {
   }
   const filtered = filter(treeData.value)
   collectIds(filtered)
-  expandedKeys.value = [...expanded]
+  if (query) {
+    expandedKeys.value = [...expanded]
+  }
 
   return filtered
 })
@@ -441,6 +443,22 @@ const syncEditor = () => {
 
 const handleNodeClick = (data: SMLNode) => {
   if (renamingNodeId.value) return
+
+  // Toggle expand/collapse for folder nodes
+  if (data.type === 'folder' && treeRef.value) {
+    const node = treeRef.value.getNode(data.id)
+    if (node) {
+      if (node.expanded) {
+        treeRef.value.store.collapseNode(data.id)
+        expandedKeys.value = expandedKeys.value.filter(k => k !== data.id)
+      } else {
+        treeRef.value.store.expandNode(data.id)
+        if (!expandedKeys.value.includes(data.id)) {
+          expandedKeys.value = [...expandedKeys.value, data.id]
+        }
+      }
+    }
+  }
 
   activeTreeNode.value = data
   mode.value = 'edit'
