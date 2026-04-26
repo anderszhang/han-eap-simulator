@@ -15,10 +15,11 @@ import (
 
 // TraceLogger 实现 logger.Logger 接口，用于捕获所有通信报文
 type TraceLogger struct {
-	engineID   int
-	engineName string
-	baseLevel  gosecslogger.LogLevel
-	mu         sync.Mutex
+	engineID    int
+	engineName  string
+	baseLevel   gosecslogger.LogLevel
+	annotations *ChecklistAnnotations
+	mu          sync.Mutex
 }
 
 // NewTraceLogger 创建追踪日志记录器
@@ -28,6 +29,12 @@ func NewTraceLogger(engineID int, engineName string) *TraceLogger {
 		engineName: engineName,
 		baseLevel:  gosecslogger.InfoLevel,
 	}
+}
+
+func (l *TraceLogger) SetAnnotations(ann *ChecklistAnnotations) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.annotations = ann
 }
 
 // TraceInfo 保存解析后的 trace 信息
@@ -137,7 +144,7 @@ func decodeSMLFromRaw(rawHex string) string {
 func addSMLSpacing(sml string) string {
 	// Match type identifiers like A, U1, U2, U4, U8, I1, I2, I4, I8, F4, F8, B, L
 	// followed immediately by '[' and insert a space.
-	return string(smlTypeBracketRe.ReplaceAll([]byte(sml), []byte("$1 [$2")))
+	return string(smlTypeBracketRe.ReplaceAll([]byte(sml), []byte("$1 [")))
 }
 
 var smlTypeBracketRe = regexp.MustCompile(`(<\w+)(\[)`)
@@ -169,6 +176,18 @@ func (l *TraceLogger) logTrace(msg string, keysAndValues ...any) {
 	}
 
 	smlContent := l.formatSMLContent(info)
+
+	if info.Stream == "6" && info.Function == "11" {
+		l.mu.Lock()
+		ann := l.annotations
+		l.mu.Unlock()
+		if ann != nil && info.Raw != "" {
+			if annotated := ann.AnnotateS6F11(info.Raw); annotated != "" {
+				smlContent = annotated
+			}
+		}
+	}
+
 	rawContent := formatRawContent(info)
 
 	if commLogger := GetLogger(l.engineID); commLogger != nil {

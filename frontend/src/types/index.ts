@@ -31,6 +31,8 @@ export interface Engine {
   t8: number
   deviceId: number
   description: string
+  checklistId: number | null
+  checklistName: string
   userId: number
   username: string
   createTime: string
@@ -50,6 +52,7 @@ export interface EngineRequest {
   t8: number
   deviceId: number
   description: string
+  checklistId?: number | null
 }
 
 export interface EngineQuery {
@@ -294,4 +297,199 @@ export interface FlowFunctionRequest {
   script: string
   scope: 'global' | 'flow'
   flowId?: number | null
+}
+
+// Checklist types
+
+export interface Checklist {
+  id: number
+  name: string
+  vendor: string
+  model: string
+  description: string
+  modelDesc: string
+  userId: number
+  username: string
+  createTime: string
+  updateTime: string
+  vidCount: number
+  ceidCount: number
+}
+
+export interface ChecklistRequest {
+  name: string
+  vendor: string
+  model: string
+  description: string
+}
+
+export interface ChecklistQuery {
+  page?: number
+  pageSize?: number
+  name?: string
+  vendor?: string
+  model?: string
+}
+
+export interface ChecklistVID {
+  id: number
+  checklistId: number
+  vid: number
+  name: string
+  value: string
+  format: string
+  require: boolean
+  description: string
+  sortOrder: number
+}
+
+export interface ChecklistVIDRequest {
+  vid: number
+  name: string
+  value?: string
+  format?: string
+  require?: boolean
+  description?: string
+}
+
+export interface ChecklistRPTID {
+  id: number
+  checklistId: number
+  rptid: number
+  name: string
+  links: string
+  require: boolean
+  description: string
+  sortOrder: number
+}
+
+export interface ChecklistRPTIDRequest {
+  rptid: number
+  name: string
+  links?: string
+  require?: boolean
+  description?: string
+}
+
+export interface ChecklistCEID {
+  id: number
+  checklistId: number
+  ceid: number
+  name: string
+  links: string
+  handler: string
+  require: boolean
+  description: string
+  sortOrder: number
+}
+
+export interface ChecklistCEIDRequest {
+  ceid: number
+  name: string
+  links?: string
+  handler?: string
+  require?: boolean
+  description?: string
+}
+
+export interface ChecklistValueMap {
+  id: number
+  checklistId: number
+  vidName: string
+  key: string
+  value: string
+  sortOrder: number
+}
+
+export interface ChecklistValueMapRequest {
+  vidName: string
+  key: string
+  value: string
+}
+
+export interface Vendor {
+  id: number
+  name: string
+  englishName: string
+  fullName: string
+  country: string
+  website: string
+  description: string
+  userId: number
+  username: string
+  createTime: string
+  updateTime: string
+  modelCount: number
+}
+
+export interface VendorRequest {
+  name: string
+  englishName?: string
+  fullName?: string
+  country?: string
+  website?: string
+  description?: string
+}
+
+export interface VendorQuery {
+  page?: number
+  pageSize?: number
+  name?: string
+  country?: string
+}
+
+export interface VendorMergeRequest {
+  sourceVendorId: number
+  targetVendorId: number
+}
+
+export interface VendorMergeResult {
+  sourceVendorId: number
+  targetVendorId: number
+  movedModels: number
+  renamedModels: number
+}
+
+export interface VendorMergePreviewItem {
+  modelId: number
+  oldName: string
+  newName: string
+}
+
+export interface VendorMergePreviewResult {
+  sourceVendorId: number
+  targetVendorId: number
+  sourceVendorName: string
+  targetVendorName: string
+  movedModels: number
+  renamedModels: number
+  renamedItems: VendorMergePreviewItem[]
+}
+
+export interface EquipmentModel {
+  id: number
+  vendorId: number
+  vendorName: string
+  name: string
+  category: string
+  description: string
+  userId: number
+  username: string
+  createTime: string
+  updateTime: string
+}
+
+export interface EquipmentModelRequest {
+  vendorId: number
+  name: string
+  category: string
+  description?: string
+}
+
+export interface EquipmentModelQuery {
+  page?: number
+  pageSize?: number
+  name?: string
+  vendorId?: number
+  category?: string
 }

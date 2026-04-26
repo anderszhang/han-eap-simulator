@@ -17,23 +17,27 @@
               <el-option label="Passive" value="passive" />
             </el-select>
           </el-form-item>
-          <el-form-item label="Status">
-            <el-select v-model="searchForm.status" placeholder="All" clearable style="width: 120px">
-              <el-option label="Running" value="running" />
-              <el-option label="Stopped" value="stopped" />
-              <el-option label="Starting" value="starting" />
-              <el-option label="Error" value="error" />
-            </el-select>
-          </el-form-item>
           <el-form-item label="Name">
             <el-input v-model="searchForm.engineName" placeholder="Engine Name" clearable style="width: 140px" />
           </el-form-item>
-          <el-form-item label="IP">
-            <el-input v-model="searchForm.ip" placeholder="IP Address" clearable style="width: 140px" />
-          </el-form-item>
-          <el-form-item label="Port">
-            <el-input-number v-model="searchForm.port" :min="1" :max="65535" clearable controls-position="right" style="width: 120px" />
-          </el-form-item>
+          <template v-if="searchExpanded">
+            <el-form-item label="Status">
+              <el-select v-model="searchForm.status" placeholder="All" clearable style="width: 120px">
+                <el-option label="Running" value="running" />
+                <el-option label="Stopped" value="stopped" />
+                <el-option label="Starting" value="starting" />
+                <el-option label="Error" value="error" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="IP">
+              <el-input v-model="searchForm.ip" placeholder="IP Address" clearable style="width: 140px" />
+            </el-form-item>
+            <el-form-item label="Checklist">
+              <el-select v-model="searchForm.checklistId" placeholder="All" clearable filterable style="width: 160px">
+                <el-option v-for="cl in checklists" :key="cl.id" :label="cl.name" :value="cl.id" />
+              </el-select>
+            </el-form-item>
+          </template>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">
               <el-icon><Search /></el-icon>
@@ -42,6 +46,10 @@
             <el-button @click="handleReset">
               <el-icon><Refresh /></el-icon>
               Reset
+            </el-button>
+            <el-button link type="primary" @click="searchExpanded = !searchExpanded">
+              {{ searchExpanded ? 'Collapse' : 'More' }}
+              <el-icon><ArrowUp v-if="searchExpanded" /><ArrowDown v-else /></el-icon>
             </el-button>
           </el-form-item>
         </el-form>
@@ -62,6 +70,12 @@
           </template>
         </el-table-column>
         <el-table-column prop="deviceId" label="Dev ID" width="80" />
+        <el-table-column label="Checklist" width="140" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span v-if="row.checklistName">{{ row.checklistName }}</span>
+            <span v-else style="color: #909399">-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="description" label="Description" min-width="120" show-overflow-tooltip />
         <el-table-column label="Status" width="100">
           <template #default="{ row }">
@@ -149,6 +163,21 @@
           <el-input-number v-model="formData.deviceId" :min="0" :max="9999" controls-position="right" style="width: 100%" />
         </el-form-item>
 
+        <el-form-item v-if="formData.mode === 'active'" label="Checklist">
+          <el-select v-model="formData.checklistId" clearable filterable placeholder="Select Checklist" style="width: 100%">
+            <el-option v-for="cl in checklists" :key="cl.id" :label="cl.name" :value="cl.id" />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="Description">
+          <el-input
+            v-model="formData.description"
+            type="textarea"
+            placeholder="Enter Description"
+            :rows="3"
+          />
+        </el-form-item>
+
         <el-divider content-position="left">Timeouts (sec)</el-divider>
 
         <el-row :gutter="16">
@@ -184,15 +213,6 @@
             </el-form-item>
           </el-col>
         </el-row>
-
-        <el-form-item label="Description">
-          <el-input
-            v-model="formData.description"
-            type="textarea"
-            placeholder="Enter Description"
-            :rows="3"
-          />
-        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">Cancel</el-button>
@@ -205,8 +225,9 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause } from '@element-plus/icons-vue'
+import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause, ArrowUp, ArrowDown } from '@element-plus/icons-vue'
 import { engineApi } from '../api/engine'
+import { checklistApi } from '../api/checklist'
 import { Engine } from '../types'
 
 
@@ -215,6 +236,8 @@ const loading = ref(false)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const formRef = ref()
+const checklists = ref<{ id: number; name: string }[]>([])
+const searchExpanded = ref(false)
 
 // Search form
 const searchForm = reactive({
@@ -222,7 +245,8 @@ const searchForm = reactive({
   status: '',
   engineName: '',
   ip: '',
-  port: null as number | null
+  port: null as number | null,
+  checklistId: null as number | null
 })
 
 // Form data
@@ -238,7 +262,8 @@ const formData = reactive({
   t7: 20,
   t8: 10,
   deviceId: 0,
-  description: ''
+  description: '',
+  checklistId: null as number | null
 })
 
 // Pagination
@@ -311,6 +336,7 @@ const filterData = async () => {
       status: searchForm.status || undefined,
       engineName: searchForm.engineName || undefined,
       ip: searchForm.ip || undefined,
+      checklistId: searchForm.checklistId ?? undefined,
     }
 
     if (searchForm.port !== null && searchForm.port !== undefined) {
@@ -343,6 +369,7 @@ const handleReset = () => {
   searchForm.engineName = ''
   searchForm.ip = ''
   searchForm.port = null
+  searchForm.checklistId = null
   pagination.currentPage = 1
   filterData()
 }
@@ -373,6 +400,7 @@ const handleAdd = () => {
   formData.t8 = 10
   formData.deviceId = 0
   formData.description = ''
+  formData.checklistId = null
   dialogVisible.value = true
 }
 
@@ -391,6 +419,7 @@ const handleEdit = (row: Engine) => {
   formData.t8 = row.t8
   formData.deviceId = row.deviceId
   formData.description = row.description
+  formData.checklistId = row.checklistId || null
   dialogVisible.value = true
 }
 
@@ -481,7 +510,8 @@ const handleSubmit = async () => {
       t7: formData.t7,
       t8: formData.t8,
       deviceId: formData.deviceId,
-      description: formData.description
+      description: formData.description,
+      checklistId: formData.mode === 'active' ? formData.checklistId : null
     }
     
     if (isEdit.value) {
@@ -515,12 +545,22 @@ const handleDialogClose = () => {
 watch(() => formData.mode, (newMode) => {
   if (newMode === 'passive') {
     formData.ip = ''
+    formData.checklistId = null
   }
 })
+
+// Load checklist options
+const loadChecklists = async () => {
+  try {
+    const resp = await checklistApi.getAllNames()
+    checklists.value = resp.data?.data || []
+  } catch { /* ignore */ }
+}
 
 // Initialize data
 onMounted(() => {
   filterData()
+  loadChecklists()
 })
 </script>
 

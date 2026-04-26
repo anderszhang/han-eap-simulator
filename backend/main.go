@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -9,12 +10,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/xuri/excelize/v2"
 
 	"eap-simulator/broadcast"
 	"eap-simulator/config"
@@ -31,14 +34,34 @@ func main() {
 
 	cfg := config.Load()
 
+	dbExists, err := databaseFileExists(cfg.Database.DSN)
+	if err != nil {
+		log.Fatalf("Failed to check database file: %v", err)
+	}
+	if !dbExists {
+		if err := ensureDatabaseDir(cfg.Database.DSN); err != nil {
+			log.Fatalf("Failed to create database directory: %v", err)
+		}
+	}
+
 	db, err := config.NewDB(&cfg.Database)
 	if err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
 	defer db.Close()
 
-	if err := runMigrations(db); err != nil {
-		log.Fatalf("Failed to run migrations: %v", err)
+	if isMigrateUpCommand(os.Args) {
+		if err := migrateUp(db); err != nil {
+			log.Fatalf("Failed to apply migrations: %v", err)
+		}
+		log.Printf("Migrations applied successfully")
+		return
+	}
+
+	if !dbExists {
+		if err := initializeNewDatabase(db); err != nil {
+			log.Fatalf("Failed to initialize database: %v", err)
+		}
 	}
 
 	isDev := os.Getenv("DEV_MODE") != ""
@@ -80,9 +103,16 @@ func main() {
 	flowFunctionService := service.NewFlowFunctionService(db)
 	flowFunctionHandler := handlers.NewFlowFunctionHandler(flowFunctionService)
 
+	checklistService := service.NewChecklistService(db)
+	checklistHandler := handlers.NewChecklistHandler(checklistService)
+
+	vendorService := service.NewVendorService(db)
+	vendorHandler := handlers.NewVendorHandler(vendorService)
+
 	secsMgr := secs.GetManager()
 	secsMgr.SetAutoReplyService(autoReplyService)
 	secsMgr.SetFlowFunctionProvider(flowFunctionService)
+	secsMgr.SetDB(db)
 	service.SetSecsRunner(secsMgr)
 
 	// Initialize WebSocket handler and start hub
@@ -139,6 +169,50 @@ func main() {
 			apiAuthorized.POST("/flow-function", flowFunctionHandler.Create)
 			apiAuthorized.PUT("/flow-function/:id", flowFunctionHandler.Update)
 			apiAuthorized.DELETE("/flow-function/:id", flowFunctionHandler.Delete)
+
+			apiAuthorized.GET("/checklist", checklistHandler.GetAll)
+			apiAuthorized.GET("/checklist-options", checklistHandler.GetAllNames)
+			apiAuthorized.GET("/checklist/:id", checklistHandler.GetByID)
+			apiAuthorized.POST("/checklist", checklistHandler.Create)
+			apiAuthorized.PUT("/checklist/:id", checklistHandler.Update)
+			apiAuthorized.DELETE("/checklist/:id", checklistHandler.Delete)
+			apiAuthorized.POST("/checklist/:id/import", checklistHandler.Import)
+			apiAuthorized.GET("/checklist/:id/engines", checklistHandler.GetEngines)
+			apiAuthorized.PUT("/checklist/:id/engines", checklistHandler.SetEngines)
+			apiAuthorized.GET("/checklist/:id/vids", checklistHandler.GetVIDs)
+			apiAuthorized.POST("/checklist/:id/vids", checklistHandler.CreateVID)
+			apiAuthorized.POST("/checklist/:id/vids/batch", checklistHandler.BatchCreateVIDs)
+			apiAuthorized.PUT("/checklist/:id/vids/:vidId", checklistHandler.UpdateVID)
+			apiAuthorized.DELETE("/checklist/:id/vids/:vidId", checklistHandler.DeleteVID)
+			apiAuthorized.GET("/checklist/:id/rptids", checklistHandler.GetRPTIDs)
+			apiAuthorized.POST("/checklist/:id/rptids", checklistHandler.CreateRPTID)
+			apiAuthorized.PUT("/checklist/:id/rptids/:rptidId", checklistHandler.UpdateRPTID)
+			apiAuthorized.DELETE("/checklist/:id/rptids/:rptidId", checklistHandler.DeleteRPTID)
+			apiAuthorized.GET("/checklist/:id/ceids", checklistHandler.GetCEIDs)
+			apiAuthorized.POST("/checklist/:id/ceids", checklistHandler.CreateCEID)
+			apiAuthorized.PUT("/checklist/:id/ceids/:ceidId", checklistHandler.UpdateCEID)
+			apiAuthorized.DELETE("/checklist/:id/ceids/:ceidId", checklistHandler.DeleteCEID)
+			apiAuthorized.GET("/checklist/:id/value-maps", checklistHandler.GetValueMaps)
+			apiAuthorized.POST("/checklist/:id/value-maps", checklistHandler.CreateValueMap)
+			apiAuthorized.PUT("/checklist/:id/value-maps/:vmId", checklistHandler.UpdateValueMap)
+			apiAuthorized.DELETE("/checklist/:id/value-maps/:vmId", checklistHandler.DeleteValueMap)
+
+			apiAuthorized.GET("/vendors", vendorHandler.GetAll)
+			apiAuthorized.GET("/vendor-options", vendorHandler.GetAllSimple)
+			apiAuthorized.GET("/vendors/:id", vendorHandler.GetByID)
+			apiAuthorized.POST("/vendors", vendorHandler.Create)
+			apiAuthorized.POST("/vendors/merge-preview", vendorHandler.PreviewMerge)
+			apiAuthorized.POST("/vendors/merge", vendorHandler.Merge)
+			apiAuthorized.PUT("/vendors/:id", vendorHandler.Update)
+			apiAuthorized.DELETE("/vendors/:id", vendorHandler.Delete)
+			apiAuthorized.GET("/vendors/:id/models", vendorHandler.GetModels)
+			apiAuthorized.GET("/equipment-models", vendorHandler.GetAllModels)
+			apiAuthorized.GET("/model-options", vendorHandler.GetAllModelsSimple)
+		apiAuthorized.GET("/equipment-models/:id", vendorHandler.GetModelByID)
+		apiAuthorized.POST("/equipment-models", vendorHandler.CreateModel)
+		apiAuthorized.PUT("/equipment-models/:id", vendorHandler.UpdateModel)
+		apiAuthorized.DELETE("/equipment-models/:id", vendorHandler.DeleteModel)
+		apiAuthorized.GET("/equipment-model-categories", vendorHandler.GetCategories)
 		}
 
 		// WebSocket routes (no auth required for WebSocket)
@@ -192,129 +266,118 @@ func openBrowser(url string) {
 	exec.Command(cmd, args...).Start()
 }
 
-func runMigrations(db *sql.DB) error {
-	migrations := []string{
-		`CREATE TABLE IF NOT EXISTS roles (
-			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			"name" TEXT UNIQUE NOT NULL,
-			"description" TEXT,
-			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);`,
-		`CREATE TABLE IF NOT EXISTS users (
-			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			"username" TEXT UNIQUE NOT NULL,
-			"password" TEXT NOT NULL,
-			"role_id" INTEGER NOT NULL DEFAULT 1,
-			FOREIGN KEY (role_id) REFERENCES roles (id)
-		);`,
-		`CREATE TABLE IF NOT EXISTS engine (
-			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			"mode" TEXT NOT NULL CHECK(mode IN ('active', 'passive')),
-			"engine_name" TEXT NOT NULL,
-			"ip" TEXT,
-			"port" INTEGER NOT NULL CHECK(port > 0 AND port <= 65535),
-			"t3" INTEGER NOT NULL DEFAULT 45 CHECK(t3 >= 0 AND t3 <= 9999),
-			"t5" INTEGER NOT NULL DEFAULT 10 CHECK(t5 >= 0 AND t5 <= 9999),
-			"t6" INTEGER NOT NULL DEFAULT 60 CHECK(t6 >= 0 AND t6 <= 9999),
-			"t7" INTEGER NOT NULL DEFAULT 20 CHECK(t7 >= 0 AND t7 <= 9999),
-			"t8" INTEGER NOT NULL DEFAULT 10 CHECK(t8 >= 0 AND t8 <= 9999),
-			"device_id" INTEGER NOT NULL DEFAULT 0 CHECK(device_id >= 0 AND device_id <= 9999),
-			"description" TEXT,
-			"user_id" INTEGER NOT NULL DEFAULT 1,
-			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (user_id) REFERENCES users (id)
-		);`,
-		`CREATE TABLE IF NOT EXISTS sml_nodes (
-			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			"type" TEXT NOT NULL CHECK(type IN ('folder', 'sml')),
-			"name" TEXT NOT NULL CHECK(length(name) <= 100),
-			"parent_id" INTEGER,
-			"content" TEXT,
-			"user_id" INTEGER NOT NULL DEFAULT 1,
-			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			"update_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (parent_id) REFERENCES sml_nodes (id) ON DELETE CASCADE,
-			FOREIGN KEY (user_id) REFERENCES users (id)
-		);`,
-		`CREATE TABLE IF NOT EXISTS auto_reply (
-			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			"sx_fy" TEXT NOT NULL,
-			"match" TEXT DEFAULT '',
-			"engine_id" INTEGER,
-			"variables" TEXT DEFAULT '',
-			"sml_id" INTEGER,
-			"reply" TEXT DEFAULT '',
-			"user_id" INTEGER NOT NULL DEFAULT 1,
-			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			"update_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (engine_id) REFERENCES engine (id) ON DELETE SET NULL,
-			FOREIGN KEY (sml_id) REFERENCES sml_nodes (id) ON DELETE SET NULL,
-			FOREIGN KEY (user_id) REFERENCES users (id)
-		);`,
-		`CREATE TABLE IF NOT EXISTS flow (
-			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			"name" TEXT NOT NULL,
-			"description" TEXT DEFAULT '',
-			"step_interval" INTEGER DEFAULT 500,
-			"published" INTEGER NOT NULL DEFAULT 0,
-			"user_id" INTEGER NOT NULL DEFAULT 1,
-			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			"update_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (user_id) REFERENCES users (id)
-		);`,
-		`CREATE TABLE IF NOT EXISTS flow_step (
-			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			"flow_id" INTEGER NOT NULL,
-			"step_order" INTEGER NOT NULL,
-			"type" TEXT NOT NULL CHECK(type IN ('send', 'receive', 'delay', 'function')),
-			"name" TEXT DEFAULT '',
-			"config" TEXT DEFAULT '{}',
-			FOREIGN KEY (flow_id) REFERENCES flow (id) ON DELETE CASCADE
-		);`,
-		`CREATE TABLE IF NOT EXISTS flow_function (
-			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			"name" TEXT NOT NULL,
-			"description" TEXT DEFAULT '',
-			"params" TEXT DEFAULT '[]',
-			"script" TEXT DEFAULT '',
-			"scope" TEXT NOT NULL CHECK(scope IN ('global', 'flow')),
-			"flow_id" INTEGER,
-			"user_id" INTEGER NOT NULL DEFAULT 1,
-			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			"update_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (flow_id) REFERENCES flow (id) ON DELETE CASCADE,
-			FOREIGN KEY (user_id) REFERENCES users (id)
-		);`,
+func initializeNewDatabase(db *sql.DB) error {
+	if err := migrateUp(db); err != nil {
+		return err
 	}
 
-	for _, migration := range migrations {
-		if _, err := db.Exec(migration); err != nil {
-			return err
+	if err := seedBaseData(db); err != nil {
+		return err
+	}
+	if err := seedDemoData(db); err != nil {
+		return err
+	}
+	return nil
+}
+
+func findMigrationsDir() (string, error) {
+	candidates := []string{
+		"./migrations",
+		"../backend/migrations",
+		"./backend/migrations",
+	}
+	for _, p := range candidates {
+		info, err := os.Stat(p)
+		if err == nil && info.IsDir() {
+			return p, nil
+		}
+	}
+	return "", os.ErrNotExist
+}
+
+func isMigrateUpCommand(args []string) bool {
+	return len(args) >= 3 && args[1] == "migrate" && args[2] == "up"
+}
+
+func migrateUp(db *sql.DB) error {
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+		version TEXT NOT NULL PRIMARY KEY,
+		applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+	)`); err != nil {
+		return err
+	}
+
+	dir, err := findMigrationsDir()
+	if err != nil {
+		return err
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+
+	migrationPattern := regexp.MustCompile(`^\d{4}_.*\.sql$`)
+	var files []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if migrationPattern.MatchString(name) {
+			files = append(files, name)
 		}
 	}
 
-	// Add step_interval column if not exists (for existing databases)
-	db.Exec(`ALTER TABLE flow ADD COLUMN step_interval INTEGER DEFAULT 500`)
-	db.Exec(`ALTER TABLE flow ADD COLUMN published INTEGER NOT NULL DEFAULT 0`)
-	db.Exec(`ALTER TABLE flow ADD COLUMN edges TEXT DEFAULT ''`)
-	db.Exec(`ALTER TABLE flow ADD COLUMN comm_mode TEXT NOT NULL DEFAULT 'active'`)
+	sort.Strings(files)
 
-	db.Exec(`CREATE TABLE IF NOT EXISTS flow_step_new (
-		"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-		"flow_id" INTEGER NOT NULL,
-		"step_order" INTEGER NOT NULL,
-		"type" TEXT NOT NULL CHECK(type IN ('send', 'receive', 'delay', 'function')),
-		"name" TEXT DEFAULT '',
-		"config" TEXT DEFAULT '{}',
-		FOREIGN KEY (flow_id) REFERENCES flow (id) ON DELETE CASCADE
-	)`)
-	db.Exec(`INSERT OR IGNORE INTO flow_step_new SELECT id, flow_id, step_order, type, name, config FROM flow_step`)
-	db.Exec(`DROP TABLE IF EXISTS flow_step`)
-	db.Exec(`ALTER TABLE flow_step_new RENAME TO flow_step`)
+	for _, file := range files {
+		applied, err := migrationApplied(db, file)
+		if err != nil {
+			return err
+		}
+		if applied {
+			continue
+		}
 
-	db.Exec(`ALTER TABLE flow_function ADD COLUMN description TEXT DEFAULT ''`)
-	db.Exec(`ALTER TABLE flow_function ADD COLUMN params TEXT DEFAULT '[]'`)
+		sqlPath := filepath.Join(dir, file)
+		content, err := os.ReadFile(sqlPath)
+		if err != nil {
+			return err
+		}
 
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+
+		if _, err := tx.Exec(string(content)); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("apply migration %s: %w", file, err)
+		}
+		if _, err := tx.Exec("INSERT INTO schema_migrations (version, applied_at) VALUES (?, CURRENT_TIMESTAMP)", file); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("record migration %s: %w", file, err)
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+
+		log.Printf("Applied migration: %s", file)
+	}
+
+	return nil
+}
+
+func migrationApplied(db *sql.DB, version string) (bool, error) {
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM schema_migrations WHERE version = ?", version).Scan(&count); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+func seedBaseData(db *sql.DB) error {
 	seedData := [][]interface{}{
 		{1, "admin", "Administrator role with full access"},
 		{2, "operator", "Operator role for engine management"},
@@ -329,33 +392,251 @@ func runMigrations(db *sql.DB) error {
 		if len(seed) == 3 {
 			switch seed[0].(type) {
 			case int:
-				db.Exec("INSERT OR IGNORE INTO roles (id, name, description) VALUES (?, ?, ?)", seed[0], seed[1], seed[2])
+				if _, err := db.Exec("INSERT OR IGNORE INTO roles (id, name, description) VALUES (?, ?, ?)", seed[0], seed[1], seed[2]); err != nil {
+					return err
+				}
 			case string:
-				db.Exec("INSERT OR IGNORE INTO users (username, password, role_id) VALUES (?, ?, ?)", seed[0], seed[1], seed[2])
+				if _, err := db.Exec("INSERT OR IGNORE INTO users (username, password, role_id) VALUES (?, ?, ?)", seed[0], seed[1], seed[2]); err != nil {
+					return err
+				}
 			}
 		}
 	}
+	return nil
+}
 
+func seedDemoData(db *sql.DB) error {
 	// Seed test engines: one passive (listener) + one active (connector) for local testing
 	var testEngineCount int
-	db.QueryRow("SELECT COUNT(*) FROM engine WHERE engine_name = 'Test-Active'").Scan(&testEngineCount)
+	if err := db.QueryRow("SELECT COUNT(*) FROM engine WHERE engine_name = 'Test-Active'").Scan(&testEngineCount); err != nil {
+		return err
+	}
 	if testEngineCount == 0 {
-		db.Exec("INSERT INTO engine (mode, engine_name, ip, port, t3, t5, t6, t7, t8, device_id, description, user_id, create_time) VALUES ('passive', 'Test-Passive', '0.0.0.0', 5000, 45, 10, 60, 20, 10, 0, 'Test passive engine (listener)', 1, CURRENT_TIMESTAMP)")
-		db.Exec("INSERT INTO engine (mode, engine_name, ip, port, t3, t5, t6, t7, t8, device_id, description, user_id, create_time) VALUES ('active', 'Test-Active', '127.0.0.1', 5000, 45, 10, 60, 20, 10, 0, 'Test active engine (connector) - connects to Test-Passive', 1, CURRENT_TIMESTAMP)")
+		if _, err := db.Exec("INSERT INTO engine (mode, engine_name, ip, port, t3, t5, t6, t7, t8, device_id, description, user_id, create_time) VALUES ('passive', 'Test-Passive', '0.0.0.0', 5000, 45, 10, 60, 20, 10, 0, 'Test passive engine (listener)', 1, CURRENT_TIMESTAMP)"); err != nil {
+			return err
+		}
+		if _, err := db.Exec("INSERT INTO engine (mode, engine_name, ip, port, t3, t5, t6, t7, t8, device_id, description, user_id, create_time) VALUES ('active', 'Test-Active', '127.0.0.1', 5000, 45, 10, 60, 20, 10, 0, 'Test active engine (connector) - connects to Test-Passive', 1, CURRENT_TIMESTAMP)"); err != nil {
+			return err
+		}
 	}
 
 	// Seed SML demo files from backend/sml/
 	var smlDemoCount int
-	db.QueryRow("SELECT COUNT(*) FROM sml_nodes WHERE name = 'SML demo' AND parent_id IS NULL").Scan(&smlDemoCount)
+	if err := db.QueryRow("SELECT COUNT(*) FROM sml_nodes WHERE name = 'SML demo' AND parent_id IS NULL").Scan(&smlDemoCount); err != nil {
+		return err
+	}
 	if smlDemoCount == 0 {
 		log.Printf("Seeding SML demo files from backend/sml/")
 		seedSMLDemoFiles(db)
 		var totalSML int
-		db.QueryRow("SELECT COUNT(*) FROM sml_nodes").Scan(&totalSML)
+		if err := db.QueryRow("SELECT COUNT(*) FROM sml_nodes").Scan(&totalSML); err != nil {
+			return err
+		}
 		log.Printf("SML seed complete: %d total nodes in sml_nodes", totalSML)
 	}
 
+	if err := seedVendorsAndModelsFromExcel(db); err != nil {
+		log.Printf("Vendor/model seed skipped: %v", err)
+	}
 	return nil
+}
+
+func databaseFileExists(dsn string) (bool, error) {
+	if dsn == ":memory:" {
+		return false, nil
+	}
+	info, err := os.Stat(dsn)
+	if err == nil {
+		return !info.IsDir(), nil
+	}
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return false, err
+}
+
+func ensureDatabaseDir(dsn string) error {
+	if dsn == ":memory:" {
+		return nil
+	}
+	dir := filepath.Dir(dsn)
+	if dir == "." || dir == "" {
+		return nil
+	}
+	return os.MkdirAll(dir, 0o755)
+}
+
+func seedVendorsAndModelsFromExcel(db *sql.DB) error {
+	filePath, err := findEqpListPath()
+	if err != nil {
+		return err
+	}
+
+	f, err := excelize.OpenFile(filePath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	sheets := f.GetSheetList()
+	if len(sheets) == 0 {
+		return nil
+	}
+
+	rows, err := f.GetRows(sheets[0])
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+
+	header := rows[0]
+	vendorIdx := findColumnIndex(header, "供应商名称", "供应商", "厂商", "Vendor")
+	modelIdx := findColumnIndex(header, "设备型号", "型号", "Model")
+	categoryIdx := findColumnIndex(header, "功能字段", "设备模组", "设备名称标准", "功能", "分类")
+
+	if vendorIdx < 0 || modelIdx < 0 {
+		return nil
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	insertedVendors := 0
+	insertedModels := 0
+
+	for i := 1; i < len(rows); i++ {
+		row := rows[i]
+		vendorName := strings.TrimSpace(getCell(row, vendorIdx))
+		modelName := strings.TrimSpace(getCell(row, modelIdx))
+		if vendorName == "" || modelName == "" {
+			continue
+		}
+
+		var vendorID int64
+		err = tx.QueryRow("SELECT id FROM vendors WHERE name = ?", vendorName).Scan(&vendorID)
+		if err == sql.ErrNoRows {
+			result, execErr := tx.Exec(
+				"INSERT INTO vendors (name, english_name, full_name, country, website, description, user_id, create_time, update_time) VALUES (?, '', '', '', '', '', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+				vendorName,
+			)
+			if execErr != nil {
+				return execErr
+			}
+			vendorID, err = result.LastInsertId()
+			if err != nil {
+				return err
+			}
+			insertedVendors++
+		} else if err != nil {
+			return err
+		}
+
+		category := inferCategory(getCell(row, categoryIdx), row)
+		result, execErr := tx.Exec(
+			`INSERT OR IGNORE INTO equipment_models
+			(vendor_id, name, category, description, user_id, create_time, update_time)
+			VALUES (?, ?, ?, '', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+			vendorID, modelName, category,
+		)
+		if execErr != nil {
+			return execErr
+		}
+		affected, _ := result.RowsAffected()
+		if affected > 0 {
+			insertedModels++
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+
+	log.Printf("Vendor/model seed complete from %s: +%d vendors, +%d models", filePath, insertedVendors, insertedModels)
+	return nil
+}
+
+func findEqpListPath() (string, error) {
+	candidates := []string{
+		"../resource/eqplist.xlsx",
+		"./resource/eqplist.xlsx",
+		"../../resource/eqplist.xlsx",
+	}
+
+	for _, p := range candidates {
+		if _, err := os.Stat(p); err == nil {
+			return p, nil
+		}
+	}
+	return "", os.ErrNotExist
+}
+
+func findColumnIndex(header []string, names ...string) int {
+	for idx, h := range header {
+		normalized := strings.TrimSpace(h)
+		if normalized == "" {
+			continue
+		}
+		for _, n := range names {
+			if strings.EqualFold(normalized, n) || strings.Contains(normalized, n) {
+				return idx
+			}
+		}
+	}
+	return -1
+}
+
+func getCell(row []string, idx int) string {
+	if idx < 0 || idx >= len(row) {
+		return ""
+	}
+	return strings.TrimSpace(row[idx])
+}
+
+func inferCategory(primary string, row []string) string {
+	candidates := []string{
+		strings.TrimSpace(primary),
+		strings.TrimSpace(strings.Join(row, " ")),
+	}
+	for _, source := range candidates {
+		if source == "" {
+			continue
+		}
+		category := mapCategoryByKeyword(source)
+		if category != "其他" {
+			return category
+		}
+	}
+	return "其他"
+}
+
+func mapCategoryByKeyword(text string) string {
+	lower := strings.ToLower(text)
+
+	switch {
+	case strings.Contains(lower, "量测"), strings.Contains(lower, "测量"), strings.Contains(lower, "inspect"), strings.Contains(lower, "metrology"):
+		return "量测"
+	case strings.Contains(lower, "检测"), strings.Contains(lower, "测试"), strings.Contains(lower, "test"):
+		return "检测"
+	case strings.Contains(lower, "光刻"), strings.Contains(lower, "litho"), strings.Contains(lower, "stepper"):
+		return "光刻"
+	case strings.Contains(lower, "刻蚀"), strings.Contains(lower, "etch"):
+		return "刻蚀"
+	case strings.Contains(lower, "薄膜"), strings.Contains(lower, "沉积"), strings.Contains(lower, "pvd"), strings.Contains(lower, "cvd"), strings.Contains(lower, "ald"), strings.Contains(lower, "sputter"):
+		return "薄膜"
+	case strings.Contains(lower, "离子注入"), strings.Contains(lower, "implant"):
+		return "离子注入"
+	case strings.Contains(lower, "cmp"), strings.Contains(lower, "抛光"):
+		return "CMP"
+	case strings.Contains(lower, "清洗"), strings.Contains(lower, "clean"):
+		return "清洗"
+	default:
+		return "其他"
+	}
 }
 
 func seedSMLDemoFiles(db *sql.DB) {

@@ -2,6 +2,7 @@ package secs
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -58,6 +59,7 @@ type Manager struct {
 	mu                   sync.RWMutex
 	autoReplyService     AutoReplyProcessor
 	flowFunctionProvider FlowFunctionProvider
+	db                   *sql.DB
 }
 
 type AutoReplyProcessor interface {
@@ -154,6 +156,13 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 	// 使用自定义 logger 捕获 trace 日志
 	traceLogger := NewTraceLogger(eng.ID, eng.EngineName)
 	opts = append(opts, hsmsss.WithLogger(traceLogger))
+
+	if eng.ChecklistID != nil && m.db != nil {
+		if ann, err := LoadAnnotationsFromDB(m.db, *eng.ChecklistID); err == nil {
+			traceLogger.SetAnnotations(ann)
+			log.Printf("Engine %d: loaded checklist annotations (checklist_id=%d)", eng.ID, *eng.ChecklistID)
+		}
+	}
 
 	if eng.Mode == "active" {
 		opts = append(opts,
@@ -261,6 +270,10 @@ func (m *Manager) SetAutoReplyService(svc AutoReplyProcessor) {
 
 func (m *Manager) SetFlowFunctionProvider(p FlowFunctionProvider) {
 	m.flowFunctionProvider = p
+}
+
+func (m *Manager) SetDB(db *sql.DB) {
+	m.db = db
 }
 
 // keepConnection 保持连接运行

@@ -44,6 +44,12 @@ func (r *EngineRepository) GetAll(userID int, params models.EngineQuery) ([]mode
 		args = append(args, *params.DeviceID)
 	}
 
+	if params.ChecklistID != nil {
+		argCount++
+		whereClause += " AND e.checklist_id = ?"
+		args = append(args, *params.ChecklistID)
+	}
+
 	countQuery := "SELECT COUNT(*) FROM engine e " + whereClause
 	var total int
 	err := r.db.QueryRow(countQuery, args...).Scan(&total)
@@ -54,9 +60,10 @@ func (r *EngineRepository) GetAll(userID int, params models.EngineQuery) ([]mode
 	offset := (params.Page - 1) * params.PageSize
 
 	dataQuery := `
-		SELECT e.id, e.mode, e.engine_name, e.ip, e.port, e.t3, e.t5, e.t6, e.t7, e.t8, e.device_id, e.description, e.user_id, u.username, e.create_time
+		SELECT e.id, e.mode, e.engine_name, e.ip, e.port, e.t3, e.t5, e.t6, e.t7, e.t8, e.device_id, e.description, e.checklist_id, cl.name, e.user_id, u.username, e.create_time
 		FROM engine e
 		LEFT JOIN users u ON e.user_id = u.id
+		LEFT JOIN checklists cl ON e.checklist_id = cl.id
 		` + whereClause + `
 		ORDER BY e.create_time DESC
 		LIMIT ? OFFSET ?`
@@ -72,9 +79,18 @@ func (r *EngineRepository) GetAll(userID int, params models.EngineQuery) ([]mode
 	var engines []models.Engine
 	for rows.Next() {
 		var e models.Engine
-		err := rows.Scan(&e.ID, &e.Mode, &e.EngineName, &e.IP, &e.Port, &e.T3, &e.T5, &e.T6, &e.T7, &e.T8, &e.DeviceID, &e.Description, &e.UserID, &e.Username, &e.CreateTime)
+		var checklistID sql.NullInt64
+		var checklistName sql.NullString
+		err := rows.Scan(&e.ID, &e.Mode, &e.EngineName, &e.IP, &e.Port, &e.T3, &e.T5, &e.T6, &e.T7, &e.T8, &e.DeviceID, &e.Description, &checklistID, &checklistName, &e.UserID, &e.Username, &e.CreateTime)
 		if err != nil {
 			return nil, 0, err
+		}
+		if checklistID.Valid {
+			id := int(checklistID.Int64)
+			e.ChecklistID = &id
+		}
+		if checklistName.Valid {
+			e.ChecklistName = checklistName.String
 		}
 		engines = append(engines, e)
 	}
@@ -84,13 +100,16 @@ func (r *EngineRepository) GetAll(userID int, params models.EngineQuery) ([]mode
 
 func (r *EngineRepository) GetByID(id, userID int) (*models.Engine, error) {
 	var e models.Engine
+	var checklistID sql.NullInt64
+	var checklistName sql.NullString
 	query := `
-		SELECT e.id, e.mode, e.engine_name, e.ip, e.port, e.t3, e.t5, e.t6, e.t7, e.t8, e.device_id, e.description, e.user_id, u.username, e.create_time
+		SELECT e.id, e.mode, e.engine_name, e.ip, e.port, e.t3, e.t5, e.t6, e.t7, e.t8, e.device_id, e.description, e.checklist_id, cl.name, e.user_id, u.username, e.create_time
 		FROM engine e
 		LEFT JOIN users u ON e.user_id = u.id
+		LEFT JOIN checklists cl ON e.checklist_id = cl.id
 		WHERE e.id = ? AND e.user_id IN (SELECT id FROM users WHERE role_id = ?)`
 
-	err := r.db.QueryRow(query, id, userID).Scan(&e.ID, &e.Mode, &e.EngineName, &e.IP, &e.Port, &e.T3, &e.T5, &e.T6, &e.T7, &e.T8, &e.DeviceID, &e.Description, &e.UserID, &e.Username, &e.CreateTime)
+	err := r.db.QueryRow(query, id, userID).Scan(&e.ID, &e.Mode, &e.EngineName, &e.IP, &e.Port, &e.T3, &e.T5, &e.T6, &e.T7, &e.T8, &e.DeviceID, &e.Description, &checklistID, &checklistName, &e.UserID, &e.Username, &e.CreateTime)
 
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -98,16 +117,23 @@ func (r *EngineRepository) GetByID(id, userID int) (*models.Engine, error) {
 		}
 		return nil, err
 	}
+	if checklistID.Valid {
+		id := int(checklistID.Int64)
+		e.ChecklistID = &id
+	}
+	if checklistName.Valid {
+		e.ChecklistName = checklistName.String
+	}
 
 	return &e, nil
 }
 
 func (r *EngineRepository) Create(engine *models.Engine) (int64, error) {
 	query := `
-		INSERT INTO engine (mode, engine_name, ip, port, t3, t5, t6, t7, t8, device_id, description, user_id, create_time)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		INSERT INTO engine (mode, engine_name, ip, port, t3, t5, t6, t7, t8, device_id, description, checklist_id, user_id, create_time)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-	result, err := r.db.Exec(query, engine.Mode, engine.EngineName, engine.IP, engine.Port, engine.T3, engine.T5, engine.T6, engine.T7, engine.T8, engine.DeviceID, engine.Description, engine.UserID, engine.CreateTime)
+	result, err := r.db.Exec(query, engine.Mode, engine.EngineName, engine.IP, engine.Port, engine.T3, engine.T5, engine.T6, engine.T7, engine.T8, engine.DeviceID, engine.Description, engine.ChecklistID, engine.UserID, engine.CreateTime)
 
 	if err != nil {
 		return 0, err
@@ -118,9 +144,9 @@ func (r *EngineRepository) Create(engine *models.Engine) (int64, error) {
 }
 
 func (r *EngineRepository) Update(engine *models.Engine) error {
-	query := `UPDATE engine SET mode = ?, engine_name = ?, ip = ?, port = ?, t3 = ?, t5 = ?, t6 = ?, t7 = ?, t8 = ?, device_id = ?, description = ? WHERE id = ? AND user_id IN (SELECT id FROM users WHERE role_id = ?)`
+	query := `UPDATE engine SET mode = ?, engine_name = ?, ip = ?, port = ?, t3 = ?, t5 = ?, t6 = ?, t7 = ?, t8 = ?, device_id = ?, description = ?, checklist_id = ? WHERE id = ? AND user_id IN (SELECT id FROM users WHERE role_id = ?)`
 
-	result, err := r.db.Exec(query, engine.Mode, engine.EngineName, engine.IP, engine.Port, engine.T3, engine.T5, engine.T6, engine.T7, engine.T8, engine.DeviceID, engine.Description, engine.ID, engine.UserID)
+	result, err := r.db.Exec(query, engine.Mode, engine.EngineName, engine.IP, engine.Port, engine.T3, engine.T5, engine.T6, engine.T7, engine.T8, engine.DeviceID, engine.Description, engine.ChecklistID, engine.ID, engine.UserID)
 
 	if err != nil {
 		return err

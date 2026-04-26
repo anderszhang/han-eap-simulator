@@ -50,6 +50,7 @@ func (s *EngineService) Create(req *models.EngineRequest, userID int) (int64, er
 		T8:          req.T8,
 		DeviceID:    req.DeviceID,
 		Description: req.Description,
+		ChecklistID: req.ChecklistID,
 		UserID:      userID,
 		CreateTime:  "",
 	}
@@ -81,6 +82,7 @@ func (s *EngineService) Update(id int, req *models.EngineRequest, userID int) er
 	existing.T8 = req.T8
 	existing.DeviceID = req.DeviceID
 	existing.Description = req.Description
+	existing.ChecklistID = req.ChecklistID
 
 	return s.engineRepo.Update(existing)
 }

@@ -15,6 +15,9 @@ import FlowPage from './components/FlowPage.vue'
 import FlowEditorPage from './components/FlowEditorPage.vue'
 import AutoSecsPage from './components/AutoSecsPage.vue'
 import RoleManagement from './components/RoleManagement.vue'
+import ChecklistPage from './components/ChecklistPage.vue'
+import ChecklistDetailPage from './components/ChecklistDetailPage.vue'
+import VendorModelPage from './components/VendorModelPage.vue'
 
 const routes = [
   { path: '/', component: LoginPage },
@@ -30,7 +33,10 @@ const routes = [
       { path: 'communication', component: CommunicationPage },
       { path: 'flow', component: FlowPage },
       { path: 'flow/:id/edit', component: FlowEditorPage },
-      { path: 'auto-secs', component: AutoSecsPage }
+      { path: 'auto-secs', component: AutoSecsPage },
+      { path: 'checklist', component: ChecklistPage },
+      { path: 'checklist/:id/edit', component: ChecklistDetailPage },
+      { path: 'vendors', component: VendorModelPage }
     ]
   }
 ]

@@ -1,0 +1,2 @@
+ALTER TABLE vendors ADD COLUMN english_name TEXT DEFAULT '';
+ALTER TABLE vendors ADD COLUMN full_name TEXT DEFAULT '';

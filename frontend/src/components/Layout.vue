@@ -18,27 +18,35 @@
             <el-icon><Monitor /></el-icon>
             <span>Engine</span>
           </el-menu-item>
-          <el-menu-item index="/sml">
-            <el-icon><Tickets /></el-icon>
-            <span>SML</span>
-          </el-menu-item>
-          <el-menu-item index="/flow">
-            <el-icon><Share /></el-icon>
-            <span>Flow</span>
-          </el-menu-item>
+           <el-menu-item index="/sml">
+             <el-icon><Document /></el-icon>
+             <span>SML</span>
+           </el-menu-item>
+           <el-menu-item index="/flow">
+             <el-icon><Guide /></el-icon>
+             <span>Flow</span>
+           </el-menu-item>
           <el-menu-item index="/autoreply">
             <el-icon><ChatDotRound /></el-icon>
             <span>AutoReply</span>
           </el-menu-item>
-          <el-menu-item index="/communication">
-            <el-icon><Position /></el-icon>
-            <span>Manual SECS</span>
-          </el-menu-item>
-          <el-menu-item index="/auto-secs">
-            <el-icon><VideoPlay /></el-icon>
-            <span>Auto SECS</span>
-          </el-menu-item>
-          <el-menu-item index="/roles">
+           <el-menu-item index="/communication">
+             <el-icon><Position /></el-icon>
+             <span>Manual SECS</span>
+           </el-menu-item>
+           <el-menu-item index="/auto-secs">
+              <el-icon><MagicStick /></el-icon>
+             <span>Auto SECS</span>
+           </el-menu-item>
+            <el-menu-item index="/vendors">
+              <el-icon><OfficeBuilding /></el-icon>
+              <span>Vendor & Model</span>
+            </el-menu-item>
+            <el-menu-item index="/checklist">
+              <el-icon><List /></el-icon>
+              <span>Checklist</span>
+            </el-menu-item>
+           <el-menu-item index="/roles">
             <el-icon><User /></el-icon>
             <span>Role Management</span>
           </el-menu-item>
@@ -94,9 +102,11 @@ const isCollapsed = ref(false)
       '/autoreply': 'AutoReply - Auto Response Configuration',
       '/sml': 'SML - SECS Message Editor',
        '/communication': 'Manual SECS - Manual Communication',
-       '/flow': 'Flow - Message Flow Automation',
-       '/auto-secs': 'Auto SECS - Automated Flow Execution'
-    }
+        '/flow': 'Flow - Message Flow Automation',
+        '/auto-secs': 'Auto SECS - Automated Flow Execution',
+        '/vendors': 'Vendor & Model - Equipment Vendor Management',
+        '/checklist': 'Checklist - VID/RPTID/CEID Management'
+     }
    return titles[path] || 'EAP Simulator'
  }
 

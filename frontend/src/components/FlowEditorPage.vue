@@ -1289,7 +1289,8 @@ onUnmounted(() => {
   min-height: 0;
 }
 
-.send-panel.panel-hidden {
+.send-panel.panel-hidden,
+.non-send-panel.panel-hidden {
   position: absolute;
   width: 0;
   height: 0;

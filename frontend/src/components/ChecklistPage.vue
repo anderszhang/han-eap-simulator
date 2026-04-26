@@ -1,0 +1,430 @@
+<template>
+  <div class="checklist-page">
+    <el-card>
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <el-button type="primary" @click="handleAdd">
+            <el-icon><Plus /></el-icon>
+            Add Checklist
+          </el-button>
+          <el-button @click="handleDownloadTemplate">
+            <el-icon><Download /></el-icon>
+            Download Template
+          </el-button>
+        </div>
+        <span class="toolbar-label">Checklist</span>
+      </div>
+
+      <div class="search-bar">
+        <el-form :model="searchForm" inline>
+          <el-form-item label="Name">
+            <el-input v-model="searchForm.name" placeholder="Checklist Name" clearable style="width: 140px" @keyup.enter="handleSearch" />
+          </el-form-item>
+          <el-form-item label="Vendor">
+            <el-input v-model="searchForm.vendor" placeholder="Vendor" clearable style="width: 120px" @keyup.enter="handleSearch" />
+          </el-form-item>
+          <el-form-item label="Model">
+            <el-input v-model="searchForm.model" placeholder="Model" clearable style="width: 120px" @keyup.enter="handleSearch" />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" @click="handleSearch">
+              <el-icon><Search /></el-icon>
+              Search
+            </el-button>
+            <el-button @click="handleReset">
+              <el-icon><Refresh /></el-icon>
+              Reset
+            </el-button>
+          </el-form-item>
+        </el-form>
+      </div>
+
+      <el-table :data="tableData" style="width: 100%" v-loading="loading" class="data-table">
+        <el-table-column type="index" label="#" width="50" />
+        <el-table-column prop="name" label="Name" min-width="160">
+          <template #default="{ row }">
+            <el-link type="primary" @click="handleOpenDetail(row)">{{ row.name }}</el-link>
+          </template>
+        </el-table-column>
+        <el-table-column prop="vendor" label="Vendor" min-width="120" />
+        <el-table-column prop="model" label="EQP Model" min-width="120" />
+        <el-table-column prop="modelDesc" label="EQP Type" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="vidCount" label="VIDs" width="70" align="center" />
+        <el-table-column prop="ceidCount" label="CEIDs" width="70" align="center" />
+        <el-table-column prop="createTime" label="Created" width="140" />
+        <el-table-column label="Actions" width="160" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
+              <el-icon><Edit /></el-icon>
+            </el-button>
+            <el-button size="small" @click="handleDuplicate(row)" circle title="Duplicate">
+              <el-icon><CopyDocument /></el-icon>
+            </el-button>
+            <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
+              <el-icon><Delete /></el-icon>
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="pagination">
+        <el-pagination
+          v-model:current-page="pagination.currentPage"
+          v-model:page-size="pagination.pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="pagination.total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="loadData"
+          @current-change="loadData"
+        />
+      </div>
+    </el-card>
+
+    <el-dialog
+      v-model="dialogVisible"
+      :title="isEdit ? 'Edit Checklist' : 'Add Checklist'"
+      width="520px"
+      :destroy-on-close="true"
+    >
+      <el-form ref="formRef" :model="formData" :rules="formRules" label-width="100px">
+        <el-form-item label="Name" prop="name">
+          <el-input v-model="formData.name" placeholder="Checklist name" maxlength="100" />
+        </el-form-item>
+        <el-form-item label="Vendor" prop="vendor">
+          <el-select v-model="formData.vendor" placeholder="Select or type vendor" filterable allow-create default-first-option style="width: 100%" @change="onVendorChange">
+            <el-option v-for="v in vendorOptions" :key="v.id" :label="v.name" :value="v.name" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="EQP Model" prop="model">
+          <el-select v-model="formData.model" placeholder="Select or type model" filterable allow-create default-first-option style="width: 100%" @change="onModelChange">
+            <el-option v-for="m in modelOptions" :key="m.id" :label="m.name" :value="m.name" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="eqpType" label="EQP Type">
+          <el-input :model-value="eqpType" readonly placeholder="Auto-filled from model" />
+        </el-form-item>
+        <el-form-item label="Description">
+          <el-input v-model="formData.description" type="textarea" :rows="2" placeholder="Description" />
+        </el-form-item>
+        <el-form-item v-if="!isEdit" label="Excel File">
+          <el-upload
+            ref="uploadRef"
+            :auto-upload="false"
+            :limit="1"
+            accept=".xlsx,.xlsm"
+            :on-change="handleFileChange"
+            :on-remove="handleFileRemove"
+          >
+            <el-button><el-icon><Upload /></el-icon> Select File</el-button>
+            <template #tip>
+              <div class="el-upload__tip">.xlsx / .xlsm file with DynamicReportDefine sheet</div>
+            </template>
+          </el-upload>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">Cancel</el-button>
+        <el-button type="primary" @click="handleSubmit" :loading="submitting">{{ isEdit ? 'Save' : 'Create' }}</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Edit, Delete, Search, Refresh, Download, CopyDocument, Upload } from '@element-plus/icons-vue'
+import { checklistApi } from '../api/checklist'
+import { vendorApi } from '../api/vendor'
+import type { Checklist, Vendor, EquipmentModel } from '../types'
+import type { UploadFile } from 'element-plus'
+
+const router = useRouter()
+const loading = ref(false)
+const submitting = ref(false)
+const dialogVisible = ref(false)
+const isEdit = ref(false)
+const formRef = ref()
+const tableData = ref<Checklist[]>([])
+const selectedFile = ref<File | null>(null)
+const eqpType = ref('')
+
+const searchForm = reactive({ name: '', vendor: '', model: '' })
+const pagination = reactive({ currentPage: 1, pageSize: 10, total: 0 })
+const vendorOptions = ref<Vendor[]>([])
+const allModels = ref<EquipmentModel[]>([])
+const modelOptions = computed(() => {
+  if (!formData.vendor) return allModels.value
+  const vendor = vendorOptions.value.find(v => v.name === formData.vendor)
+  if (!vendor) return allModels.value
+  return allModels.value.filter(m => m.vendorId === vendor.id)
+})
+
+const loadVendorOptions = async () => {
+  try {
+    const resp = await vendorApi.getAllSimple()
+    vendorOptions.value = resp.data?.data || []
+  } catch { /* ignore */ }
+}
+
+const loadModelOptions = async (vendorId?: number) => {
+  try {
+    if (vendorId) {
+      const resp = await vendorApi.getModels(vendorId)
+      allModels.value = resp.data?.data || []
+    } else {
+      const resp = await vendorApi.getAllModelsSimple()
+      allModels.value = resp.data?.data || []
+    }
+  } catch { /* ignore */ }
+}
+
+const onVendorChange = () => {
+  formData.model = ''
+  eqpType.value = ''
+  const vendor = vendorOptions.value.find(v => v.name === formData.vendor)
+  if (vendor) {
+    loadModelOptions(vendor.id)
+  }
+}
+
+const onModelChange = () => {
+  const match = (modelOptions.value as EquipmentModel[]).find(m => m.name === formData.model)
+  eqpType.value = match?.description || ''
+}
+
+const formData = reactive({
+  id: null as number | null,
+  name: '',
+  vendor: '',
+  model: '',
+  description: '',
+})
+
+const formRules = {
+  name: [{ required: true, message: 'Name is required', trigger: 'blur' }]
+}
+
+const loadData = async () => {
+  loading.value = true
+  try {
+    const params: Record<string, unknown> = {
+      page: pagination.currentPage,
+      pageSize: pagination.pageSize,
+      name: searchForm.name || undefined,
+      vendor: searchForm.vendor || undefined,
+      model: searchForm.model || undefined,
+    }
+    const resp = await checklistApi.getAll(params)
+    if (resp.data?.data) {
+      tableData.value = resp.data.data.data || []
+      pagination.total = resp.data.data.total || 0
+    }
+  } catch {
+    ElMessage.error('Failed to load data')
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleSearch = () => { pagination.currentPage = 1; loadData() }
+const handleReset = () => {
+  searchForm.name = ''
+  searchForm.vendor = ''
+  searchForm.model = ''
+  pagination.currentPage = 1
+  loadData()
+}
+
+const handleAdd = () => {
+  isEdit.value = false
+  formData.id = null
+  formData.name = ''
+  formData.vendor = ''
+  formData.model = ''
+  formData.description = ''
+  eqpType.value = ''
+  selectedFile.value = null
+  dialogVisible.value = true
+}
+
+const handleEdit = (row: Checklist) => {
+  isEdit.value = true
+  formData.id = row.id
+  formData.name = row.name
+  formData.vendor = row.vendor
+  formData.model = row.model
+  formData.description = (row as any).description || ''
+  eqpType.value = (row as any).modelDesc || ''
+  selectedFile.value = null
+  const vendor = vendorOptions.value.find(v => v.name === row.vendor)
+  if (vendor) {
+    loadModelOptions(vendor.id)
+  } else {
+    loadModelOptions()
+  }
+  dialogVisible.value = true
+}
+
+const handleOpenDetail = (row: Checklist) => {
+  router.push(`/checklist/${row.id}/edit`)
+}
+
+const handleDuplicate = async (row: Checklist) => {
+  try {
+    const resp = await checklistApi.getByID(row.id)
+    const src = resp.data?.data
+    await checklistApi.create({
+      name: src.name + ' (copy)',
+      vendor: src.vendor,
+      model: src.model,
+      description: src.description,
+    })
+    ElMessage.success('Duplicated')
+    loadData()
+  } catch {
+    ElMessage.error('Duplicate failed')
+  }
+}
+
+const handleDelete = (row: Checklist) => {
+  ElMessageBox.confirm(
+    `Delete checklist "${row.name}"?`,
+    'Confirm Delete',
+    { confirmButtonText: 'Delete', cancelButtonText: 'Cancel', type: 'warning' }
+  ).then(async () => {
+    await checklistApi.delete(row.id)
+    ElMessage.success('Deleted')
+    loadData()
+  }).catch(() => {})
+}
+
+const handleFileChange = (file: UploadFile) => {
+  selectedFile.value = file.raw || null
+}
+
+const handleFileRemove = () => {
+  selectedFile.value = null
+}
+
+const handleSubmit = async () => {
+  try {
+    await formRef.value.validate()
+    submitting.value = true
+
+    if (isEdit.value && formData.id) {
+      await checklistApi.update(formData.id, {
+        name: formData.name,
+        vendor: formData.vendor,
+        model: formData.model,
+        description: formData.description,
+      })
+      ElMessage.success('Updated')
+      dialogVisible.value = false
+      loadData()
+    } else {
+      const resp = await checklistApi.create({
+        name: formData.name,
+        vendor: formData.vendor,
+        model: formData.model,
+        description: formData.description,
+      })
+      const newId = resp.data?.data?.id
+
+      if (selectedFile.value && newId) {
+        try {
+          await checklistApi.importExcel(newId, selectedFile.value)
+          ElMessage.success('Created with Excel data imported')
+        } catch {
+          ElMessage.warning('Created but Excel import failed')
+        }
+      } else {
+        ElMessage.success('Created')
+      }
+      dialogVisible.value = false
+      loadData()
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.error || 'Operation failed')
+  } finally {
+    submitting.value = false
+  }
+}
+
+const handleDownloadTemplate = () => {
+  const link = document.createElement('a')
+  link.href = '/checklist_template.xlsm'
+  link.download = 'checklist_template.xlsm'
+  link.click()
+}
+
+onMounted(() => {
+  loadData()
+  loadVendorOptions()
+  loadModelOptions()
+})
+</script>
+
+<style scoped>
+.checklist-page {
+  padding: 4px 4px 16px 4px;
+  height: calc(100vh - 85px);
+  min-height: 400px;
+  box-sizing: border-box;
+}
+
+.checklist-page :deep(.el-card) { height: 100%; }
+.checklist-page :deep(.el-card__body) {
+  height: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 12px;
+  height: 45px;
+  box-sizing: border-box;
+  border-bottom: 1px solid #dcdfe6;
+  background-color: #f5f7fa;
+  flex-shrink: 0;
+}
+
+.toolbar-left {
+  display: flex;
+  gap: 8px;
+}
+
+.toolbar-label {
+  font-weight: bold;
+  font-size: 14px;
+  color: #303133;
+}
+
+.search-bar {
+  padding: 6px 12px;
+  border-bottom: 1px solid #e4e7ed;
+  background-color: #fafafa;
+  flex-shrink: 0;
+}
+
+.search-bar :deep(.el-form-item) { margin-bottom: 6px; }
+.search-bar :deep(.el-form-item__label) { font-size: 13px; }
+
+.data-table { flex: 1; min-height: 0; }
+.data-table :deep(.el-table) { height: 100%; }
+
+.pagination {
+  padding: 12px;
+  display: flex;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  border-top: 1px solid #ebeef5;
+}
+
+:deep(.el-table .cell) { white-space: nowrap; }
+</style>

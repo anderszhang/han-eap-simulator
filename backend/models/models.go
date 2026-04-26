@@ -9,22 +9,24 @@ type User struct {
 }
 
 type Engine struct {
-	ID          int    `json:"id"`
-	Mode        string `json:"mode"`
-	EngineName  string `json:"engineName"`
-	IP          string `json:"ip"`
-	Port        int    `json:"port"`
-	T3          int    `json:"t3"`
-	T5          int    `json:"t5"`
-	T6          int    `json:"t6"`
-	T7          int    `json:"t7"`
-	T8          int    `json:"t8"`
-	DeviceID    int    `json:"deviceId"`
-	Description string `json:"description"`
-	UserID      int    `json:"userId"`
-	Username    string `json:"username"`
-	CreateTime  string `json:"createTime"`
-	Status      string `json:"status"` // running, stopped, starting, error
+	ID            int    `json:"id"`
+	Mode          string `json:"mode"`
+	EngineName    string `json:"engineName"`
+	IP            string `json:"ip"`
+	Port          int    `json:"port"`
+	T3            int    `json:"t3"`
+	T5            int    `json:"t5"`
+	T6            int    `json:"t6"`
+	T7            int    `json:"t7"`
+	T8            int    `json:"t8"`
+	DeviceID      int    `json:"deviceId"`
+	Description   string `json:"description"`
+	ChecklistID   *int   `json:"checklistId"`
+	ChecklistName string `json:"checklistName"`
+	UserID        int    `json:"userId"`
+	Username      string `json:"username"`
+	CreateTime    string `json:"createTime"`
+	Status        string `json:"status"` // running, stopped, starting, error
 }
 
 type EngineRequest struct {
@@ -39,16 +41,18 @@ type EngineRequest struct {
 	T8          int    `json:"t8" binding:"min=0,max=9999"`
 	DeviceID    int    `json:"deviceId" binding:"min=0,max=9999"`
 	Description string `json:"description"`
+	ChecklistID *int   `json:"checklistId"`
 }
 
 type EngineQuery struct {
-	Page       int    `form:"page"`
-	PageSize   int    `form:"pageSize"`
-	Mode       string `form:"mode"`
-	EngineName string `form:"engineName"`
-	IP         string `form:"ip"`
-	DeviceID   *int   `form:"deviceId"`
-	Status     string `form:"status"`
+	Page        int    `form:"page"`
+	PageSize    int    `form:"pageSize"`
+	Mode        string `form:"mode"`
+	EngineName  string `form:"engineName"`
+	IP          string `form:"ip"`
+	DeviceID    *int   `form:"deviceId"`
+	Status      string `form:"status"`
+	ChecklistID *int   `form:"checklistId"`
 }
 
 type EngineListResponse struct {
@@ -205,4 +209,232 @@ type FlowFunctionRequest struct {
 	Script      string `json:"script"`
 	Scope       string `json:"scope" binding:"required,oneof=global flow"`
 	FlowID      *int   `json:"flowId"`
+}
+
+// Checklist models
+
+type Checklist struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Vendor      string `json:"vendor"`
+	Model       string `json:"model"`
+	Description string `json:"description"`
+	ModelDesc   string `json:"modelDesc"` // from equipment_models.description
+	UserID      int    `json:"userId"`
+	Username    string `json:"username"`
+	CreateTime  string `json:"createTime"`
+	UpdateTime  string `json:"updateTime"`
+	// Computed fields (not in DB)
+	VIDCount  int      `json:"vidCount"`
+	CEIDCount int      `json:"ceidCount"`
+	Engines   []string `json:"engines,omitempty"`
+	EngineIDs []int    `json:"engineIds,omitempty"`
+}
+
+type ChecklistRequest struct {
+	Name        string `json:"name" binding:"required"`
+	Vendor      string `json:"vendor"`
+	Model       string `json:"model"`
+	Description string `json:"description"`
+	EngineIDs   []int  `json:"engineIds"`
+}
+
+type ChecklistQuery struct {
+	Page     int    `form:"page"`
+	PageSize int    `form:"pageSize"`
+	Name     string `form:"name"`
+	Vendor   string `form:"vendor"`
+	Model    string `form:"model"`
+	EngineID *int   `form:"engineId"`
+}
+
+type ChecklistListResponse struct {
+	Data       []Checklist `json:"data"`
+	Total      int         `json:"total"`
+	Page       int         `json:"page"`
+	PageSize   int         `json:"pageSize"`
+	TotalPages int         `json:"totalPages"`
+}
+
+type ChecklistVID struct {
+	ID          int    `json:"id"`
+	ChecklistID int    `json:"checklistId"`
+	VID         int    `json:"vid"`
+	Name        string `json:"name"`
+	Value       string `json:"value"`
+	Format      string `json:"format"`
+	Require     bool   `json:"require"`
+	Description string `json:"description"`
+	SortOrder   int    `json:"sortOrder"`
+}
+
+type ChecklistVIDRequest struct {
+	VID         int    `json:"vid" binding:"required"`
+	Name        string `json:"name" binding:"required"`
+	Value       string `json:"value"`
+	Format      string `json:"format"`
+	Require     *bool  `json:"require"`
+	Description string `json:"description"`
+}
+
+type ChecklistRPTID struct {
+	ID          int    `json:"id"`
+	ChecklistID int    `json:"checklistId"`
+	RPTID       int    `json:"rptid"`
+	Name        string `json:"name"`
+	Links       string `json:"links"`
+	Require     bool   `json:"require"`
+	Description string `json:"description"`
+	SortOrder   int    `json:"sortOrder"`
+}
+
+type ChecklistRPTIDRequest struct {
+	RPTID       int    `json:"rptid" binding:"required"`
+	Name        string `json:"name" binding:"required"`
+	Links       string `json:"links"`
+	Require     *bool  `json:"require"`
+	Description string `json:"description"`
+}
+
+type ChecklistCEID struct {
+	ID          int    `json:"id"`
+	ChecklistID int    `json:"checklistId"`
+	CEID        int    `json:"ceid"`
+	Name        string `json:"name"`
+	Links       string `json:"links"`
+	Handler     string `json:"handler"`
+	Require     bool   `json:"require"`
+	Description string `json:"description"`
+	SortOrder   int    `json:"sortOrder"`
+}
+
+type ChecklistCEIDRequest struct {
+	CEID        int    `json:"ceid" binding:"required"`
+	Name        string `json:"name" binding:"required"`
+	Links       string `json:"links"`
+	Handler     string `json:"handler"`
+	Require     *bool  `json:"require"`
+	Description string `json:"description"`
+}
+
+type ChecklistValueMap struct {
+	ID          int    `json:"id"`
+	ChecklistID int    `json:"checklistId"`
+	VIDName     string `json:"vidName"`
+	Key         string `json:"key"`
+	Value       string `json:"value"`
+	SortOrder   int    `json:"sortOrder"`
+}
+
+type ChecklistValueMapRequest struct {
+	VIDName string `json:"vidName" binding:"required"`
+	Key     string `json:"key" binding:"required"`
+	Value   string `json:"value" binding:"required"`
+}
+
+// Vendor models
+
+type Vendor struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	EnglishName string `json:"englishName"`
+	FullName    string `json:"fullName"`
+	Country     string `json:"country"`
+	Website     string `json:"website"`
+	Description string `json:"description"`
+	UserID      int    `json:"userId"`
+	Username    string `json:"username"`
+	CreateTime  string `json:"createTime"`
+	UpdateTime  string `json:"updateTime"`
+	ModelCount  int    `json:"modelCount"`
+}
+
+type VendorRequest struct {
+	Name        string `json:"name" binding:"required,max=100"`
+	EnglishName string `json:"englishName" binding:"max=100"`
+	FullName    string `json:"fullName" binding:"max=200"`
+	Country     string `json:"country"`
+	Website     string `json:"website"`
+	Description string `json:"description"`
+}
+
+type VendorQuery struct {
+	Page     int    `form:"page"`
+	PageSize int    `form:"pageSize"`
+	Name     string `form:"name"`
+	Country  string `form:"country"`
+}
+
+type VendorListResponse struct {
+	Data       []Vendor `json:"data"`
+	Total      int      `json:"total"`
+	Page       int      `json:"page"`
+	PageSize   int      `json:"pageSize"`
+	TotalPages int      `json:"totalPages"`
+}
+
+type VendorMergeRequest struct {
+	SourceVendorID int `json:"sourceVendorId" binding:"required"`
+	TargetVendorID int `json:"targetVendorId" binding:"required"`
+}
+
+type VendorMergeResult struct {
+	SourceVendorID int `json:"sourceVendorId"`
+	TargetVendorID int `json:"targetVendorId"`
+	MovedModels    int `json:"movedModels"`
+	RenamedModels  int `json:"renamedModels"`
+}
+
+type VendorMergePreviewItem struct {
+	ModelID int    `json:"modelId"`
+	OldName string `json:"oldName"`
+	NewName string `json:"newName"`
+}
+
+type VendorMergePreviewResult struct {
+	SourceVendorID   int                      `json:"sourceVendorId"`
+	TargetVendorID   int                      `json:"targetVendorId"`
+	SourceVendorName string                   `json:"sourceVendorName"`
+	TargetVendorName string                   `json:"targetVendorName"`
+	MovedModels      int                      `json:"movedModels"`
+	RenamedModels    int                      `json:"renamedModels"`
+	RenamedItems     []VendorMergePreviewItem `json:"renamedItems"`
+}
+
+// EquipmentModel models
+
+type EquipmentModel struct {
+	ID          int    `json:"id"`
+	VendorID    int    `json:"vendorId"`
+	VendorName  string `json:"vendorName"`
+	Name        string `json:"name"`
+	Category    string `json:"category"`
+	Description string `json:"description"`
+	UserID      int    `json:"userId"`
+	Username    string `json:"username"`
+	CreateTime  string `json:"createTime"`
+	UpdateTime  string `json:"updateTime"`
+}
+
+type EquipmentModelRequest struct {
+	VendorID    int    `json:"vendorId" binding:"required"`
+	Name        string `json:"name" binding:"required,max=100"`
+	Category    string `json:"category" binding:"required"`
+	Description string `json:"description"`
+}
+
+type EquipmentModelQuery struct {
+	Page     int    `form:"page"`
+	PageSize int    `form:"pageSize"`
+	Name     string `form:"name"`
+	VendorID *int   `form:"vendorId"`
+	Category string `form:"category"`
+}
+
+type EquipmentModelListResponse struct {
+	Data       []EquipmentModel `json:"data"`
+	Total      int              `json:"total"`
+	Page       int              `json:"page"`
+	PageSize   int              `json:"pageSize"`
+	TotalPages int              `json:"totalPages"`
 }
