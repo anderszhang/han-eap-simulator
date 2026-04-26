@@ -14,11 +14,15 @@
          text-color="#bfcbd9"
          active-text-color="#409EFF"
        >
-          <el-menu-item index="/engine">
-            <el-icon><Monitor /></el-icon>
-            <span>Engine</span>
-          </el-menu-item>
-           <el-menu-item index="/sml">
+           <el-menu-item index="/engine">
+             <el-icon><Monitor /></el-icon>
+             <span>Engine</span>
+           </el-menu-item>
+             <el-menu-item index="/checklist">
+               <el-icon><List /></el-icon>
+               <span>Checklist</span>
+             </el-menu-item>
+            <el-menu-item index="/sml">
              <el-icon><Document /></el-icon>
              <span>SML</span>
            </el-menu-item>
@@ -38,15 +42,11 @@
               <el-icon><MagicStick /></el-icon>
              <span>Auto SECS</span>
            </el-menu-item>
-            <el-menu-item index="/vendors">
-              <el-icon><OfficeBuilding /></el-icon>
-              <span>Vendor & Model</span>
-            </el-menu-item>
-            <el-menu-item index="/checklist">
-              <el-icon><List /></el-icon>
-              <span>Checklist</span>
-            </el-menu-item>
-           <el-menu-item index="/roles">
+             <el-menu-item index="/vendors">
+               <el-icon><OfficeBuilding /></el-icon>
+               <span>Vendor & Model</span>
+             </el-menu-item>
+            <el-menu-item index="/roles">
             <el-icon><User /></el-icon>
             <span>Role Management</span>
           </el-menu-item>
