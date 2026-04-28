@@ -107,5 +107,9 @@ export const checklistApi = {
 
   deleteValueMap(id: number, vmId: number): Promise<any> {
     return api.delete(`/checklist/${id}/value-maps/${vmId}`)
+  },
+
+  generateSML(id: number, data: { folderName: string; sourceFolder?: string; force?: boolean }): Promise<any> {
+    return api.post(`/checklist/${id}/generate-sml`, data)
   }
 }

@@ -82,6 +82,8 @@ type SMLNode struct {
 	Name       string    `json:"name"`
 	ParentID   *int      `json:"parentId"`
 	Content    string    `json:"content"`
+	NodeType   string    `json:"nodeType"`
+	Template   bool      `json:"template"`
 	UserID     int       `json:"userId"`
 	Username   string    `json:"username"`
 	CreateTime string    `json:"createTime"`
@@ -94,6 +96,7 @@ type SMLNodeRequest struct {
 	Name     string `json:"name" binding:"required,max=100"`
 	ParentID *int   `json:"parentId"`
 	Content  string `json:"content"`
+	NodeType string `json:"nodeType"`
 }
 
 type AutoReply struct {
@@ -220,6 +223,13 @@ type Checklist struct {
 	Model       string `json:"model"`
 	Description string `json:"description"`
 	ModelDesc   string `json:"modelDesc"` // from equipment_models.description
+	DATAIDType  string `json:"dataIdType"`
+	VIDType     string `json:"vidType"`
+	RPTIDType   string `json:"rptidType"`
+	CEIDType    string `json:"ceidType"`
+	ECIDType    string `json:"ecidType"`
+	ALIDType    string `json:"alidType"`
+	RSDCType    string `json:"rsdcType"`
 	UserID      int    `json:"userId"`
 	Username    string `json:"username"`
 	CreateTime  string `json:"createTime"`
@@ -237,6 +247,13 @@ type ChecklistRequest struct {
 	Model       string `json:"model"`
 	Description string `json:"description"`
 	EngineIDs   []int  `json:"engineIds"`
+	DATAIDType  string `json:"dataIdType"`
+	VIDType     string `json:"vidType"`
+	RPTIDType   string `json:"rptidType"`
+	CEIDType    string `json:"ceidType"`
+	ECIDType    string `json:"ecidType"`
+	ALIDType    string `json:"alidType"`
+	RSDCType    string `json:"rsdcType"`
 }
 
 type ChecklistQuery struct {

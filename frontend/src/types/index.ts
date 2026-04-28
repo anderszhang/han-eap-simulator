@@ -93,6 +93,8 @@ export interface SMLNode {
   name: string
   parentId?: number
   content?: string
+  nodeType?: string
+  template?: boolean
   userId: number
   username: string
   createTime: string
@@ -105,6 +107,7 @@ export interface SMLNodeRequest {
   name: string
   parentId?: number
   content?: string
+  nodeType?: string
 }
 
 // AutoReply related types
@@ -308,6 +311,13 @@ export interface Checklist {
   model: string
   description: string
   modelDesc: string
+  dataIdType: string
+  vidType: string
+  rptidType: string
+  ceidType: string
+  ecidType: string
+  alidType: string
+  rsdcType: string
   userId: number
   username: string
   createTime: string

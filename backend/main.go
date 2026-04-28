@@ -104,7 +104,8 @@ func main() {
 	flowFunctionHandler := handlers.NewFlowFunctionHandler(flowFunctionService)
 
 	checklistService := service.NewChecklistService(db)
-	checklistHandler := handlers.NewChecklistHandler(checklistService)
+	smlGenerator := service.NewSMLGenerator(db)
+	checklistHandler := handlers.NewChecklistHandler(checklistService, smlGenerator)
 
 	vendorService := service.NewVendorService(db)
 	vendorHandler := handlers.NewVendorHandler(vendorService)
@@ -196,6 +197,7 @@ func main() {
 			apiAuthorized.POST("/checklist/:id/value-maps", checklistHandler.CreateValueMap)
 			apiAuthorized.PUT("/checklist/:id/value-maps/:vmId", checklistHandler.UpdateValueMap)
 			apiAuthorized.DELETE("/checklist/:id/value-maps/:vmId", checklistHandler.DeleteValueMap)
+		apiAuthorized.POST("/checklist/:id/generate-sml", checklistHandler.GenerateSML)
 
 			apiAuthorized.GET("/vendors", vendorHandler.GetAll)
 			apiAuthorized.GET("/vendor-options", vendorHandler.GetAllSimple)

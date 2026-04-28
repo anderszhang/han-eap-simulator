@@ -12,10 +12,11 @@ import (
 
 type ChecklistHandler struct {
 	checklistService *service.ChecklistService
+	smlGenerator     *service.SMLGenerator
 }
 
-func NewChecklistHandler(checklistService *service.ChecklistService) *ChecklistHandler {
-	return &ChecklistHandler{checklistService: checklistService}
+func NewChecklistHandler(checklistService *service.ChecklistService, smlGenerator *service.SMLGenerator) *ChecklistHandler {
+	return &ChecklistHandler{checklistService: checklistService, smlGenerator: smlGenerator}
 }
 
 func (h *ChecklistHandler) GetAllNames(c *gin.Context) {
@@ -387,4 +388,35 @@ func (h *ChecklistHandler) DeleteValueMap(c *gin.Context) {
 		return
 	}
 	utils.SuccessResponse(c, http.StatusOK, nil)
+}
+
+func (h *ChecklistHandler) GenerateSML(c *gin.Context) {
+	id := utils.ParseInt(c.Param("id"))
+	var req struct {
+		FolderName   string `json:"folderName"`
+		SourceFolder string `json:"sourceFolder"`
+		Force        bool   `json:"force"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, "Invalid request")
+		return
+	}
+	if req.FolderName == "" {
+		utils.ErrorResponse(c, http.StatusBadRequest, "folderName is required")
+		return
+	}
+	if req.SourceFolder == "" {
+		req.SourceFolder = "SML demo"
+	}
+	userID, exists := c.Get("userID")
+	if !exists {
+		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+	folderID, err := h.smlGenerator.Generate(id, req.FolderName, req.SourceFolder, req.Force, userID.(int))
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	utils.SuccessResponse(c, http.StatusCreated, gin.H{"id": folderID})
 }

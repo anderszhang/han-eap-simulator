@@ -18,7 +18,7 @@ func NewSMLRepository(db *sql.DB) *SMLRepository {
 
 func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
 	query := `
-		SELECT n.id, n.type, n.name, n.parent_id, n.content, n.user_id, u.username, n.create_time, n.update_time
+		SELECT n.id, n.type, n.name, n.parent_id, n.content, n.template, n.node_type, n.user_id, u.username, n.create_time, n.update_time
 		FROM sml_nodes n
 		LEFT JOIN users u ON n.user_id = u.id
 		WHERE n.user_id = ?
@@ -37,7 +37,7 @@ func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
 	for rows.Next() {
 		var n models.SMLNode
 		var parentID sql.NullInt64
-		err := rows.Scan(&n.ID, &n.Type, &n.Name, &parentID, &n.Content, &n.UserID, &n.Username, &n.CreateTime, &n.UpdateTime)
+		err := rows.Scan(&n.ID, &n.Type, &n.Name, &parentID, &n.Content, &n.Template, &n.NodeType, &n.UserID, &n.Username, &n.CreateTime, &n.UpdateTime)
 		if err != nil {
 			return nil, err
 		}
@@ -75,13 +75,13 @@ func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
 func (r *SMLRepository) GetByID(id, userID int) (*models.SMLNode, error) {
 	var n models.SMLNode
 	query := `
-		SELECT n.id, n.type, n.name, n.parent_id, n.content, n.user_id, u.username, n.create_time, n.update_time
+		SELECT n.id, n.type, n.name, n.parent_id, n.content, n.template, n.node_type, n.user_id, u.username, n.create_time, n.update_time
 		FROM sml_nodes n
 		LEFT JOIN users u ON n.user_id = u.id
 		WHERE n.id = ? AND n.user_id = ?`
 
 	var parentID sql.NullInt64
-	err := r.QueryRow(query, id, userID).Scan(&n.ID, &n.Type, &n.Name, &parentID, &n.Content, &n.UserID, &n.Username, &n.CreateTime, &n.UpdateTime)
+	err := r.QueryRow(query, id, userID).Scan(&n.ID, &n.Type, &n.Name, &parentID, &n.Content, &n.Template, &n.NodeType, &n.UserID, &n.Username, &n.CreateTime, &n.UpdateTime)
 
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -121,9 +121,9 @@ func (r *SMLRepository) Create(userID int, req *models.SMLNodeRequest) (int64, e
 	}
 
 	createTime := time.Now().Format("2006-01-02 15:04:05")
-	query := `INSERT INTO sml_nodes (type, name, parent_id, content, user_id, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?)`
+	query := `INSERT INTO sml_nodes (type, name, parent_id, content, node_type, user_id, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 
-	result, err := r.Exec(query, req.Type, req.Name, req.ParentID, req.Content, userID, createTime, createTime)
+	result, err := r.Exec(query, req.Type, req.Name, req.ParentID, req.Content, req.NodeType, userID, createTime, createTime)
 	if err != nil {
 		return 0, err
 	}
@@ -170,9 +170,9 @@ func (r *SMLRepository) Update(id, userID int, req *models.SMLNodeRequest) error
 	}
 
 	updateTime := time.Now().Format("2006-01-02 15:04:05")
-	query := `UPDATE sml_nodes SET name = ?, parent_id = ?, content = ?, update_time = ? WHERE id = ? AND user_id = ?`
+	query := `UPDATE sml_nodes SET name = ?, parent_id = ?, content = ?, node_type = ?, update_time = ? WHERE id = ? AND user_id = ?`
 
-	_, err = r.Exec(query, req.Name, req.ParentID, req.Content, updateTime, id, userID)
+	_, err = r.Exec(query, req.Name, req.ParentID, req.Content, req.NodeType, updateTime, id, userID)
 	if err != nil {
 		return err
 	}
@@ -181,19 +181,26 @@ func (r *SMLRepository) Update(id, userID int, req *models.SMLNodeRequest) error
 }
 
 func (r *SMLRepository) Delete(id, userID int) error {
-	var childCount int
-	checkQuery := "SELECT COUNT(*) FROM sml_nodes WHERE parent_id = ?"
-	err := r.QueryRow(checkQuery, id).Scan(&childCount)
-	if err != nil {
+	var template bool
+	if err := r.QueryRow("SELECT template FROM sml_nodes WHERE id = ?", id).Scan(&template); err != nil {
+		if err == sql.ErrNoRows {
+			return fmt.Errorf("node not found")
+		}
 		return err
 	}
-
-	if childCount > 0 {
-		return fmt.Errorf("cannot delete node with children")
+	if template {
+		return fmt.Errorf("cannot delete template node")
 	}
 
-	query := "DELETE FROM sml_nodes WHERE id = ? AND user_id = ?"
-	_, err = r.Exec(query, id, userID)
+	var childCount int
+	if err := r.QueryRow("SELECT COUNT(*) FROM sml_nodes WHERE parent_id = ?", id).Scan(&childCount); err != nil {
+		return err
+	}
+	if childCount > 0 {
+		return r.DeleteFolderTree(id)
+	}
+
+	_, err := r.Exec("DELETE FROM sml_nodes WHERE id = ? AND user_id = ?", id, userID)
 	return err
 }
 
@@ -209,4 +216,112 @@ func (r *SMLRepository) GetParentType(id, userID int) (string, error) {
 	query := "SELECT type FROM sml_nodes WHERE id = ? AND user_id = ?"
 	err := r.QueryRow(query, id, userID).Scan(&parentType)
 	return parentType, err
+}
+
+func (r *SMLRepository) FindRootFolder(name string) (int, bool, error) {
+	var id int
+	err := r.QueryRow("SELECT id FROM sml_nodes WHERE name = ? AND parent_id IS NULL", name).Scan(&id)
+	if err == sql.ErrNoRows {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return id, true, nil
+}
+
+func (r *SMLRepository) FindChildFolder(parentID int, namePattern string) (int, bool, error) {
+	var id int
+	err := r.QueryRow("SELECT id FROM sml_nodes WHERE parent_id = ? AND name LIKE ? AND type = 'folder' LIMIT 1", parentID, "%"+namePattern+"%").Scan(&id)
+	if err == sql.ErrNoRows {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return id, true, nil
+}
+
+func (r *SMLRepository) DeleteFolderTree(folderID int) error {
+	// Collect all descendant IDs first to avoid cursor conflict
+	var ids []int
+	var collect func(pid int) error
+	collect = func(pid int) error {
+		rows, err := r.Query("SELECT id FROM sml_nodes WHERE parent_id = ?", pid)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		var children []int
+		for rows.Next() {
+			var cid int
+			if err := rows.Scan(&cid); err != nil {
+				return err
+			}
+			children = append(children, cid)
+		}
+		for _, cid := range children {
+			if err := collect(cid); err != nil {
+				return err
+			}
+			ids = append(ids, cid)
+		}
+		return nil
+	}
+	if err := collect(folderID); err != nil {
+		return err
+	}
+	// Delete children first, then root
+	for _, id := range ids {
+		if _, err := r.Exec("DELETE FROM sml_nodes WHERE id = ?", id); err != nil {
+			return err
+		}
+	}
+	_, err := r.Exec("DELETE FROM sml_nodes WHERE id = ?", folderID)
+	return err
+}
+
+func (r *SMLRepository) CopyFolderTree(sourceID int, newParentID int, skipName string, userID int) error {
+	rows, err := r.Query("SELECT id, type, name, content, node_type FROM sml_nodes WHERE parent_id = ? ORDER BY type DESC, name", sourceID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	type child struct {
+		id       int
+		typ      string
+		name     string
+		content  string
+		nodeType string
+	}
+	var children []child
+	for rows.Next() {
+		var c child
+		if err := rows.Scan(&c.id, &c.typ, &c.name, &c.content, &c.nodeType); err != nil {
+			return err
+		}
+		children = append(children, c)
+	}
+
+	for _, c := range children {
+		if c.typ == "folder" && c.name == skipName {
+			continue
+		}
+		createTime := time.Now().Format("2006-01-02 15:04:05")
+		result, err := r.Exec(
+			"INSERT INTO sml_nodes (type, name, parent_id, content, node_type, user_id, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+			c.typ, c.name, newParentID, c.content, c.nodeType, userID, createTime, createTime,
+		)
+		if err != nil {
+			return err
+		}
+		if c.typ == "folder" {
+			newID, _ := result.LastInsertId()
+			if err := r.CopyFolderTree(c.id, int(newID), skipName, userID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

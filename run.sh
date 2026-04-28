@@ -1,8 +1,19 @@
 #!/bin/bash
 
 MODE=${1:-"prod"}
+DB_PATH_VALUE=${DB_PATH:-"./database/eap.db"}
 
-if [ "$MODE" = "dev" ]; then
+if [ "$MODE" = "migrate" ]; then
+    echo "=== EAP Simulator 数据库迁移 ==="
+    echo
+    echo "📦 执行迁移..."
+    echo "数据库: $DB_PATH_VALUE"
+    echo
+    cd backend
+    DB_PATH="$DB_PATH_VALUE" go run main.go migrate up
+    cd ..
+
+elif [ "$MODE" = "dev" ]; then
     echo "=== EAP Simulator 启动脚本 (Dev 模式) ==="
     echo
 

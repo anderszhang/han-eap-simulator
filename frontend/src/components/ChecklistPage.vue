@@ -7,6 +7,10 @@
             <el-icon><Plus /></el-icon>
             Add Checklist
           </el-button>
+          <el-button @click="handleOpenGenerateSML">
+            <el-icon><DocumentAdd /></el-icon>
+            Generate SML
+          </el-button>
           <el-button @click="handleDownloadTemplate">
             <el-icon><Download /></el-icon>
             Download Template
@@ -52,13 +56,16 @@
         <el-table-column prop="vidCount" label="VIDs" width="70" align="center" />
         <el-table-column prop="ceidCount" label="CEIDs" width="70" align="center" />
         <el-table-column prop="createTime" label="Created" width="140" />
-        <el-table-column label="Actions" width="160" fixed="right">
+        <el-table-column label="Actions" width="200" fixed="right">
           <template #default="{ row }">
             <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
               <el-icon><Edit /></el-icon>
             </el-button>
             <el-button size="small" @click="handleDuplicate(row)" circle title="Duplicate">
               <el-icon><CopyDocument /></el-icon>
+            </el-button>
+            <el-button size="small" @click="handleGenerateSMLForRow(row)" circle title="Generate SML">
+              <el-icon><DocumentAdd /></el-icon>
             </el-button>
             <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
               <el-icon><Delete /></el-icon>
@@ -81,6 +88,31 @@
     </el-card>
 
     <el-dialog
+      v-model="smlDialogVisible"
+      title="Generate SML Files"
+      width="460px"
+      :destroy-on-close="true"
+    >
+      <el-form label-width="120px">
+        <el-form-item label="Checklist">
+          <el-input :model-value="smlTargetName" readonly />
+        </el-form-item>
+        <el-form-item label="Source Folder">
+          <el-select v-model="smlSourceFolder" filterable placeholder="Select source folder" style="width: 100%">
+            <el-option v-for="s in smlRootFolders" :key="s" :label="s" :value="s" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="SML Folder Name">
+          <el-input v-model="smlFolderName" placeholder="New folder name" maxlength="100" @keyup.enter="handleGenerateSML" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="smlDialogVisible = false">Cancel</el-button>
+        <el-button type="primary" @click="handleGenerateSML" :loading="smlGenerating">Generate</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
       v-model="dialogVisible"
       :title="isEdit ? 'Edit Checklist' : 'Add Checklist'"
       width="520px"
@@ -101,7 +133,7 @@
           </el-select>
         </el-form-item>
         <el-form-item v-if="eqpType" label="EQP Type">
-          <el-input :model-value="eqpType" readonly placeholder="Auto-filled from model" />
+          <span class="eqp-type-text">{{ eqpType }}</span>
         </el-form-item>
         <el-form-item label="Description">
           <el-input v-model="formData.description" type="textarea" :rows="2" placeholder="Description" />
@@ -134,9 +166,10 @@
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Edit, Delete, Search, Refresh, Download, CopyDocument, Upload } from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Search, Refresh, Download, CopyDocument, Upload, DocumentAdd } from '@element-plus/icons-vue'
 import { checklistApi } from '../api/checklist'
 import { vendorApi } from '../api/vendor'
+import { smlApi } from '../api/sml'
 import type { Checklist, Vendor, EquipmentModel } from '../types'
 import type { UploadFile } from 'element-plus'
 
@@ -149,6 +182,13 @@ const formRef = ref()
 const tableData = ref<Checklist[]>([])
 const selectedFile = ref<File | null>(null)
 const eqpType = ref('')
+const smlDialogVisible = ref(false)
+const smlFolderName = ref('')
+const smlSourceFolder = ref('SML demo')
+const smlTargetName = ref('')
+const smlGenerating = ref(false)
+const smlTargetId = ref<number | null>(null)
+const smlRootFolders = ref<string[]>([])
 
 const searchForm = reactive({ name: '', vendor: '', model: '' })
 const pagination = reactive({ currentPage: 1, pageSize: 10, total: 0 })
@@ -359,6 +399,73 @@ const handleDownloadTemplate = () => {
   link.click()
 }
 
+const handleOpenGenerateSML = () => {
+  smlTargetId.value = null
+  smlTargetName.value = ''
+  smlFolderName.value = ''
+  smlSourceFolder.value = 'SML demo'
+  loadSMLRootFolders()
+  smlDialogVisible.value = true
+}
+
+const handleGenerateSMLForRow = (row: Checklist) => {
+  smlTargetId.value = row.id
+  smlTargetName.value = row.name
+  smlFolderName.value = row.name
+  smlSourceFolder.value = 'SML demo'
+  loadSMLRootFolders()
+  smlDialogVisible.value = true
+}
+
+const loadSMLRootFolders = async () => {
+  try {
+    const resp = await smlApi.getTree()
+    const data = resp.data?.data || []
+    smlRootFolders.value = data
+      .filter((n: any) => n.type === 'folder')
+      .map((n: any) => n.name)
+      .sort()
+  } catch { /* ignore */ }
+}
+
+const handleGenerateSML = async () => {
+  const name = smlFolderName.value.trim()
+  if (!name) {
+    ElMessage.warning('Folder name is required')
+    return
+  }
+  const id = smlTargetId.value
+  if (!id) {
+    ElMessage.warning('Please select a checklist')
+    return
+  }
+  smlGenerating.value = true
+  const doGenerate = async (force: boolean) => {
+    try {
+      await checklistApi.generateSML(id, { folderName: name, sourceFolder: smlSourceFolder.value, force })
+      smlDialogVisible.value = false
+      ElMessageBox.confirm(`SML files generated in "${name}". View in SML page?`, 'Success',
+        { confirmButtonText: 'View', cancelButtonText: 'Close', type: 'success' }
+      ).then(() => { router.push('/sml') }).catch(() => {})
+    } catch (e: any) {
+      const msg = e?.response?.data?.error || 'Generate failed'
+      if (msg.includes('already exists')) {
+        smlGenerating.value = false
+        ElMessageBox.confirm(
+          `Folder "${name}" already exists. Delete its contents and regenerate?`,
+          'Folder Exists',
+          { confirmButtonText: 'Overwrite', cancelButtonText: 'Cancel', type: 'warning' }
+        ).then(() => doGenerate(true)).catch(() => {})
+        return
+      }
+      ElMessage.error(msg)
+    } finally {
+      smlGenerating.value = false
+    }
+  }
+  doGenerate(false)
+}
+
 onMounted(() => {
   loadData()
   loadVendorOptions()
@@ -425,6 +532,8 @@ onMounted(() => {
   flex-shrink: 0;
   border-top: 1px solid #ebeef5;
 }
+
+.eqp-type-text { color: #606266; font-size: 14px; }
 
 :deep(.el-table .cell) { white-space: nowrap; }
 </style>

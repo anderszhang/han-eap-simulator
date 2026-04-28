@@ -47,6 +47,13 @@ func (s *ChecklistService) Create(req *models.ChecklistRequest, userID int) (int
 		Vendor:      req.Vendor,
 		Model:       req.Model,
 		Description: req.Description,
+		DATAIDType:  req.DATAIDType,
+		VIDType:     req.VIDType,
+		RPTIDType:   req.RPTIDType,
+		CEIDType:    req.CEIDType,
+		ECIDType:    req.ECIDType,
+		ALIDType:    req.ALIDType,
+		RSDCType:    req.RSDCType,
 		UserID:      userID,
 	}
 	id, err := s.repo.Create(c)
@@ -70,6 +77,13 @@ func (s *ChecklistService) Update(id int, req *models.ChecklistRequest) error {
 	c.Vendor = req.Vendor
 	c.Model = req.Model
 	c.Description = req.Description
+	c.DATAIDType = req.DATAIDType
+	c.VIDType = req.VIDType
+	c.RPTIDType = req.RPTIDType
+	c.CEIDType = req.CEIDType
+	c.ECIDType = req.ECIDType
+	c.ALIDType = req.ALIDType
+	c.RSDCType = req.RSDCType
 	if err := s.repo.Update(c); err != nil {
 		return err
 	}

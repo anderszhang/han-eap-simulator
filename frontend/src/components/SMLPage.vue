@@ -6,6 +6,9 @@
           <div class="panel-header">
             <span>SML Explorer</span>
             <span class="header-actions">
+              <el-button size="small" circle @click="loadTree" title="Refresh">
+                <el-icon><Refresh /></el-icon>
+              </el-button>
               <el-button size="small" circle :type="showSearch ? 'primary' : ''" @click="toggleSearch" title="Search">
                 <el-icon><Search /></el-icon>
               </el-button>
@@ -30,6 +33,13 @@
             >
               <template #prefix><el-icon><Search /></el-icon></template>
             </el-input>
+          </div>
+          <div class="filter-bar">
+            <el-radio-group v-model="nodeTypeFilter" size="small" @change="onFilterChange">
+              <el-radio-button value="">All</el-radio-button>
+              <el-radio-button value="EQP">EQP</el-radio-button>
+              <el-radio-button value="HOST">HOST</el-radio-button>
+            </el-radio-group>
           </div>
           <div class="tree-container" @contextmenu.prevent="onTreeContextMenu">
             <el-tree
@@ -62,6 +72,7 @@
                   </template>
                   <template v-else>
                     <span class="node-label">{{ node.label }}</span>
+                    <el-tag v-if="data.nodeType && !data.parentId" size="small" :type="data.nodeType === 'EQP' ? 'warning' : ''" class="node-type-tag">{{ data.nodeType }}</el-tag>
                   </template>
                   <span class="node-actions">
                     <el-dropdown trigger="click" @command="(cmd: string) => onNodeAction(cmd, data)" @click.stop>
@@ -82,7 +93,7 @@
                           <el-dropdown-item command="copy">
                             <el-icon><CopyDocument /></el-icon> Copy
                           </el-dropdown-item>
-                          <el-dropdown-item command="delete" divided>
+                          <el-dropdown-item v-if="!data.template" command="delete" divided>
                             <el-icon><Delete /></el-icon> Delete
                           </el-dropdown-item>
                         </el-dropdown-menu>
@@ -125,6 +136,10 @@
                 style="width: 180px"
                 check-strictly
               />
+              <el-select v-if="!formData.parentId && formData.type === 'folder'" v-model="formData.nodeType" placeholder="Type" clearable size="default" style="width: 90px">
+                <el-option label="EQP" value="EQP" />
+                <el-option label="HOST" value="HOST" />
+              </el-select>
               <el-button type="primary" @click="handleSubmit" :loading="submitting">
                 {{ mode === 'edit' ? 'Save' : 'Create' }}
               </el-button>
@@ -174,7 +189,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, Plus, Folder, Document,
   CopyDocument, Delete, Edit, FolderAdd, DocumentAdd,
-  ArrowDown, ArrowUp, MoreFilled
+  ArrowDown, ArrowUp, MoreFilled, Refresh
 } from '@element-plus/icons-vue'
 import * as monaco from 'monaco-editor'
 import { smlApi } from '../api/sml'
@@ -223,6 +238,7 @@ const expandedKeys = ref<number[]>([])
 
 const showSearch = ref(false)
 const searchQuery = ref('')
+const nodeTypeFilter = ref('')
 
 const mode = ref<'idle' | 'edit' | 'create'>('idle')
 const selectedNode = ref<SMLNode | null>(null)
@@ -243,7 +259,8 @@ const formData = reactive<SMLNodeRequest>({
   type: 'sml',
   name: '',
   parentId: undefined,
-  content: ''
+  content: '',
+  nodeType: ''
 })
 
 const treeProps = { children: 'children', label: 'name' }
@@ -274,7 +291,11 @@ const sortTree = (nodes: SMLNode[]): SMLNode[] => {
 }
 
 const displayData = computed(() => {
-  if (!searchQuery.value.trim()) return treeData.value
+  let source = treeData.value
+  if (nodeTypeFilter.value) {
+    source = source.filter(n => n.nodeType === nodeTypeFilter.value)
+  }
+  if (!searchQuery.value.trim()) return source
 
   const query = searchQuery.value.toLowerCase().trim()
   const matches = new Set<number>()
@@ -332,6 +353,8 @@ const displayData = computed(() => {
 
   return filtered
 })
+
+const onFilterChange = () => {}
 
 const toggleSearch = () => {
   showSearch.value = !showSearch.value
@@ -403,9 +426,6 @@ const loadTree = async () => {
     const response = await smlApi.getTree()
       if (response.data?.data) {
         treeData.value = sortTree(JSON.parse(JSON.stringify(response.data.data)))
-        nextTick(() => {
-          expandAll()
-        })
     }
   } catch {
     ElMessage.error('Failed to load SML tree')
@@ -470,6 +490,7 @@ const handleNodeClick = (data: SMLNode) => {
   formData.name = data.name
   formData.parentId = data.parentId
   formData.content = data.content || ''
+  formData.nodeType = (data as any).nodeType || ''
 
   nextTick(() => syncEditor())
 }
@@ -559,12 +580,20 @@ const handleCopy = async (node: SMLNode) => {
 
 const handleDelete = async (node: SMLNode) => {
   try {
-    const childCount = await smlApi.countChildren(node.id)
-    if (childCount && childCount > 0) {
-      ElMessage.warning('Cannot delete folder with children')
-      return
+    let confirmMsg = `Delete "${node.name}"?`
+    if (node.type === 'folder') {
+      const resp = await smlApi.countChildren(node.id)
+      const childCount = resp.data?.data || 0
+      if (childCount && childCount > 0) {
+        confirmMsg = `Delete folder "${node.name}" and ALL ${childCount} child node(s) inside it? This action cannot be undone.`
+      }
     }
-    await ElMessageBox.confirm(`Delete "${node.name}"?`, 'Confirm', { type: 'warning' })
+    await ElMessageBox.confirm(confirmMsg, 'Confirm Delete', {
+      confirmButtonText: 'Delete',
+      cancelButtonText: 'Cancel',
+      confirmButtonType: 'danger',
+      type: 'error'
+    })
     await smlApi.deleteNode(node.id)
     if (selectedNode.value?.id === node.id) cancelEdit()
     ElMessage.success('Deleted')
@@ -598,6 +627,10 @@ const handleContextCopy = () => {
 }
 
 const handleContextDelete = () => {
+  if (contextMenu.node && contextMenu.node.template) {
+    ElMessage.warning('Cannot delete template node')
+    return
+  }
   if (contextMenu.node) handleDelete(contextMenu.node)
 }
 
@@ -761,14 +794,10 @@ watch(() => formData.type, () => {
   background-color: #fafafa;
 }
 
-.tree-container {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px;
-}
-
-.tree-container :deep(.el-tree) {
-  background: transparent;
+.filter-bar {
+  padding: 6px 12px;
+  border-bottom: 1px solid #e4e7ed;
+  background-color: #fafafa;
 }
 
 .tree-node {
@@ -803,17 +832,31 @@ watch(() => formData.type, () => {
 }
 
 .node-actions {
-  display: none;
+  display: flex;
+  opacity: 0;
+  transition: opacity 0.15s;
   gap: 2px;
   flex-shrink: 0;
 }
 
 .tree-node:hover .node-actions {
-  display: flex;
+  opacity: 1;
 }
 
 .node-actions :deep(.el-button) {
   padding: 2px;
+}
+.node-actions :deep(.el-icon) {
+  transform: rotate(90deg);
+}
+
+.node-type-tag {
+  margin-right: 2px;
+  font-size: 10px;
+  height: 18px;
+  line-height: 18px;
+  padding: 0 4px;
+  flex-shrink: 0;
 }
 
 .tree-container {

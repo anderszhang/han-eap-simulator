@@ -72,6 +72,13 @@ func (r *ChecklistRepository) GetAll(params models.ChecklistQuery) ([]models.Che
 	dataQuery := fmt.Sprintf(`
 		SELECT c.id, c.name, c.vendor, c.model, c.description, c.user_id, u.username,
 		       c.create_time, c.update_time,
+		       COALESCE(c.data_id_type, 'U2') AS data_id_type,
+		       COALESCE(c.vid_type, 'U4') AS vid_type,
+		       COALESCE(c.rptid_type, 'U4') AS rptid_type,
+		       COALESCE(c.ceid_type, 'U4') AS ceid_type,
+		       COALESCE(c.ecid_type, 'U4') AS ecid_type,
+		       COALESCE(c.alid_type, 'U4') AS alid_type,
+		       COALESCE(c.rsdc_type, 'U12') AS rsdc_type,
 		       COALESCE(em.description, '') AS model_desc
 		FROM checklists c
 		LEFT JOIN users u ON c.user_id = u.id
@@ -91,7 +98,7 @@ func (r *ChecklistRepository) GetAll(params models.ChecklistQuery) ([]models.Che
 	for rows.Next() {
 		var c models.Checklist
 		if err := rows.Scan(&c.ID, &c.Name, &c.Vendor, &c.Model, &c.Description,
-			&c.UserID, &c.Username, &c.CreateTime, &c.UpdateTime, &c.ModelDesc); err != nil {
+			&c.UserID, &c.Username, &c.CreateTime, &c.UpdateTime, &c.DATAIDType, &c.VIDType, &c.RPTIDType, &c.CEIDType, &c.ECIDType, &c.ALIDType, &c.RSDCType, &c.ModelDesc); err != nil {
 			return nil, 0, err
 		}
 		checklists = append(checklists, c)
@@ -130,6 +137,13 @@ func (r *ChecklistRepository) GetByID(id int) (*models.Checklist, error) {
 	var c models.Checklist
 	query := `SELECT c.id, c.name, c.vendor, c.model, c.description, c.user_id, u.username,
 	          c.create_time, c.update_time,
+	          COALESCE(c.data_id_type, 'U2') AS data_id_type,
+	          COALESCE(c.vid_type, 'U4') AS vid_type,
+	          COALESCE(c.rptid_type, 'U4') AS rptid_type,
+	          COALESCE(c.ceid_type, 'U4') AS ceid_type,
+	          COALESCE(c.ecid_type, 'U4') AS ecid_type,
+	          COALESCE(c.alid_type, 'U4') AS alid_type,
+	          COALESCE(c.rsdc_type, 'U12') AS rsdc_type,
 	          COALESCE(em.description, '') AS model_desc
 	          FROM checklists c
 	          LEFT JOIN users u ON c.user_id = u.id
@@ -137,7 +151,7 @@ func (r *ChecklistRepository) GetByID(id int) (*models.Checklist, error) {
 	          WHERE c.id = ?`
 
 	err := r.db.QueryRow(query, id).Scan(&c.ID, &c.Name, &c.Vendor, &c.Model, &c.Description,
-		&c.UserID, &c.Username, &c.CreateTime, &c.UpdateTime, &c.ModelDesc)
+		&c.UserID, &c.Username, &c.CreateTime, &c.UpdateTime, &c.DATAIDType, &c.VIDType, &c.RPTIDType, &c.CEIDType, &c.ECIDType, &c.ALIDType, &c.RSDCType, &c.ModelDesc)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, sql.ErrNoRows
@@ -150,9 +164,9 @@ func (r *ChecklistRepository) GetByID(id int) (*models.Checklist, error) {
 
 func (r *ChecklistRepository) Create(c *models.Checklist) (int64, error) {
 	result, err := r.db.Exec(
-		`INSERT INTO checklists (name, vendor, model, description, user_id, create_time, update_time)
-		 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-		c.Name, c.Vendor, c.Model, c.Description, c.UserID)
+		`INSERT INTO checklists (name, vendor, model, description, data_id_type, vid_type, rptid_type, ceid_type, ecid_type, alid_type, rsdc_type, user_id, create_time, update_time)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		c.Name, c.Vendor, c.Model, c.Description, c.DATAIDType, c.VIDType, c.RPTIDType, c.CEIDType, c.ECIDType, c.ALIDType, c.RSDCType, c.UserID)
 	if err != nil {
 		return 0, err
 	}
@@ -161,8 +175,8 @@ func (r *ChecklistRepository) Create(c *models.Checklist) (int64, error) {
 
 func (r *ChecklistRepository) Update(c *models.Checklist) error {
 	result, err := r.db.Exec(
-		`UPDATE checklists SET name=?, vendor=?, model=?, description=?, update_time=CURRENT_TIMESTAMP WHERE id=?`,
-		c.Name, c.Vendor, c.Model, c.Description, c.ID)
+		`UPDATE checklists SET name=?, vendor=?, model=?, description=?, data_id_type=?, vid_type=?, rptid_type=?, ceid_type=?, ecid_type=?, alid_type=?, rsdc_type=?, update_time=CURRENT_TIMESTAMP WHERE id=?`,
+		c.Name, c.Vendor, c.Model, c.Description, c.DATAIDType, c.VIDType, c.RPTIDType, c.CEIDType, c.ECIDType, c.ALIDType, c.RSDCType, c.ID)
 	if err != nil {
 		return err
 	}

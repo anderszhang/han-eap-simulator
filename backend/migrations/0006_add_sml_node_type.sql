@@ -1,0 +1,1 @@
+ALTER TABLE sml_nodes ADD COLUMN node_type TEXT NOT NULL DEFAULT '';

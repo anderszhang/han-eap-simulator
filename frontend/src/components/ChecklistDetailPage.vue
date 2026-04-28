@@ -13,6 +13,10 @@
           <el-tag v-if="checklist.modelDesc" size="small" effect="plain">{{ checklist.modelDesc }}</el-tag>
         </div>
         <div class="header-right">
+          <el-button @click="handleOpenGenerateSML">
+            <el-icon><DocumentAdd /></el-icon>
+            Generate SML
+          </el-button>
           <el-button @click="handleImport">
             <el-icon><Upload /></el-icon>
             Import Excel
@@ -235,8 +239,73 @@
             </el-table-column>
           </el-table>
         </el-tab-pane>
+
+        <el-tab-pane name="dataformat">
+          <template #label>
+            <span>DataFormat</span>
+          </template>
+          <div class="dataformat-panel">
+            <el-descriptions :column="2" size="small" border>
+              <el-descriptions-item label="DATAID Type">
+                <el-select v-model="dfForm.dataIdType" size="small" style="width: 120px" @change="saveDataFormat">
+                  <el-option v-for="t in dataFormatTypes" :key="t" :label="t" :value="t" />
+                </el-select>
+              </el-descriptions-item>
+              <el-descriptions-item label="VID Type">
+                <el-select v-model="dfForm.vidType" size="small" style="width: 120px" @change="saveDataFormat">
+                  <el-option v-for="t in dataFormatTypes" :key="t" :label="t" :value="t" />
+                </el-select>
+              </el-descriptions-item>
+              <el-descriptions-item label="RPTID Type">
+                <el-select v-model="dfForm.rptidType" size="small" style="width: 120px" @change="saveDataFormat">
+                  <el-option v-for="t in dataFormatTypes" :key="t" :label="t" :value="t" />
+                </el-select>
+              </el-descriptions-item>
+              <el-descriptions-item label="CEID Type">
+                <el-select v-model="dfForm.ceidType" size="small" style="width: 120px" @change="saveDataFormat">
+                  <el-option v-for="t in dataFormatTypes" :key="t" :label="t" :value="t" />
+                </el-select>
+              </el-descriptions-item>
+              <el-descriptions-item label="ECID Type">
+                <el-select v-model="dfForm.ecidType" size="small" style="width: 120px" @change="saveDataFormat">
+                  <el-option v-for="t in dataFormatTypes" :key="t" :label="t" :value="t" />
+                </el-select>
+              </el-descriptions-item>
+              <el-descriptions-item label="ALID Type">
+                <el-select v-model="dfForm.alidType" size="small" style="width: 120px" @change="saveDataFormat">
+                  <el-option v-for="t in dataFormatTypes" :key="t" :label="t" :value="t" />
+                </el-select>
+              </el-descriptions-item>
+              <el-descriptions-item label="RSDC Type">
+                <el-select v-model="dfForm.rsdcType" size="small" style="width: 120px" @change="saveDataFormat">
+                  <el-option v-for="t in dataFormatTypes" :key="t" :label="t" :value="t" />
+                </el-select>
+              </el-descriptions-item>
+            </el-descriptions>
+          </div>
+        </el-tab-pane>
       </el-tabs>
     </el-card>
+
+    <el-dialog v-model="smlDialogVisible" title="Generate SML Files" width="460px" :destroy-on-close="true">
+      <el-form label-width="120px">
+        <el-form-item label="Checklist">
+          <el-input :model-value="checklist.name" readonly />
+        </el-form-item>
+        <el-form-item label="Source Folder">
+          <el-select v-model="smlSourceFolder" filterable placeholder="Select source folder" style="width: 100%">
+            <el-option v-for="s in smlRootFolders" :key="s" :label="s" :value="s" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="SML Folder Name">
+          <el-input v-model="smlFolderName" placeholder="New folder name" maxlength="100" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="smlDialogVisible = false">Cancel</el-button>
+        <el-button type="primary" @click="handleGenerateSML" :loading="smlGenerating">Generate</el-button>
+      </template>
+    </el-dialog>
 
     <!-- Import Dialog -->
     <el-dialog v-model="showImportDialog" title="Import Excel" width="480px" :destroy-on-close="true">
@@ -355,6 +424,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Plus, Delete, Upload, DocumentAdd } from '@element-plus/icons-vue'
 import { checklistApi } from '../api/checklist'
+import { smlApi } from '../api/sml'
 import type { Checklist, ChecklistVID, ChecklistRPTID, ChecklistCEID, ChecklistValueMap } from '../types'
 import type { UploadFile } from 'element-plus'
 
@@ -412,6 +482,12 @@ const selectedCEID = ref<ChecklistCEID | null>(null)
 const showImportDialog = ref(false)
 const importFile = ref<File | null>(null)
 const importing = ref(false)
+
+const smlDialogVisible = ref(false)
+const smlFolderName = ref('')
+const smlSourceFolder = ref('SML demo')
+const smlGenerating = ref(false)
+const smlRootFolders = ref<string[]>([])
 
 const showBatchVIDDialog = ref(false)
 const batchVIDText = ref('')
@@ -483,10 +559,40 @@ const availableVIDsForRPTID = (row: ChecklistRPTID) => {
 const goBack = () => router.push('/checklist')
 
 // ---- Load ----
+// ---- Load ----
+const dataFormatTypes = ['U1', 'U2', 'U4', 'U8', 'I1', 'I2', 'I4', 'I8', 'F4', 'F8', 'Boolean', 'A', 'B']
+const dfForm = reactive({ dataIdType: 'U2', vidType: 'U4', rptidType: 'U4', ceidType: 'U4', ecidType: 'U4', alidType: 'U4', rsdcType: 'U12' })
+
+const saveDataFormat = async () => {
+  try {
+    await checklistApi.update(checklistId, {
+      name: checklist.value.name,
+      vendor: checklist.value.vendor,
+      model: checklist.value.model,
+      description: checklist.value.description,
+      dataIdType: dfForm.dataIdType,
+      vidType: dfForm.vidType,
+      rptidType: dfForm.rptidType,
+      ceidType: dfForm.ceidType,
+      ecidType: dfForm.ecidType,
+      alidType: dfForm.alidType,
+      rsdcType: dfForm.rsdcType,
+    })
+    ElMessage.success('DataFormat saved')
+  } catch { ElMessage.error('Save failed') }
+}
+
 const loadChecklist = async () => {
   try {
     const resp = await checklistApi.getByID(checklistId)
     checklist.value = resp.data?.data || {}
+    dfForm.dataIdType = checklist.value.dataIdType || 'U2'
+    dfForm.vidType = checklist.value.vidType || 'U4'
+    dfForm.rptidType = checklist.value.rptidType || 'U4'
+    dfForm.ceidType = checklist.value.ceidType || 'U4'
+    dfForm.ecidType = checklist.value.ecidType || 'U4'
+    dfForm.alidType = checklist.value.alidType || 'U4'
+    dfForm.rsdcType = checklist.value.rsdcType || 'U12'
   } catch { ElMessage.error('Failed to load checklist') }
 }
 const loadVIDs = async () => {
@@ -727,6 +833,47 @@ const handleDoImport = async () => {
   finally { importing.value = false }
 }
 
+const handleOpenGenerateSML = () => {
+  smlFolderName.value = checklist.value.name || ''
+  smlSourceFolder.value = 'SML demo'
+  loadSMLRootFolders()
+  smlDialogVisible.value = true
+}
+
+const loadSMLRootFolders = async () => {
+  try {
+    const resp = await smlApi.getTree()
+    const data = resp.data?.data || []
+    smlRootFolders.value = data.filter((n: any) => n.type === 'folder').map((n: any) => n.name).sort()
+  } catch { /* ignore */ }
+}
+
+const handleGenerateSML = async () => {
+  const name = smlFolderName.value.trim()
+  if (!name) { ElMessage.warning('Folder name is required'); return }
+  smlGenerating.value = true
+  const doGenerate = async (force: boolean) => {
+    try {
+      await checklistApi.generateSML(checklistId, { folderName: name, sourceFolder: smlSourceFolder.value, force })
+      smlDialogVisible.value = false
+      ElMessageBox.confirm(`SML files generated in "${name}". View in SML page?`, 'Success',
+        { confirmButtonText: 'View', cancelButtonText: 'Close', type: 'success' }
+      ).then(() => { router.push('/sml') }).catch(() => {})
+    } catch (e: any) {
+      const msg = e?.response?.data?.error || 'Generate failed'
+      if (msg.includes('already exists')) {
+        smlGenerating.value = false
+        ElMessageBox.confirm(`Folder "${name}" already exists. Delete its contents and regenerate?`, 'Folder Exists',
+          { confirmButtonText: 'Overwrite', cancelButtonText: 'Cancel', type: 'warning' }
+        ).then(() => doGenerate(true)).catch(() => {})
+        return
+      }
+      ElMessage.error(msg)
+    } finally { smlGenerating.value = false }
+  }
+  doGenerate(false)
+}
+
 // ---- Init ----
 onMounted(() => {
   loadChecklist()
@@ -816,4 +963,6 @@ watch(ceids, () => {
 :deep(.el-drawer__footer) { padding: 12px 20px; border-top: 1px solid #e4e7ed; display: flex; justify-content: flex-end; gap: 10px; }
 
 :deep(.el-table .cell) { white-space: nowrap; }
+
+.dataformat-panel { padding: 12px 0; }
 </style>
