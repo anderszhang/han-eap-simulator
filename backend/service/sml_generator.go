@@ -75,8 +75,9 @@ func (g *SMLGenerator) Generate(checklistID int, folderName string, sourceFolder
 	vidType := ifEmpty(cl.VIDType, "U4")
 
 	rootID, err := g.smlRepo.Create(userID, &models.SMLNodeRequest{
-		Type: "folder",
-		Name: folderName,
+		Type:     "folder",
+		Name:     folderName,
+		NodeType: "HOST",
 	})
 	if err != nil {
 		return 0, fmt.Errorf("create root folder: %w", err)

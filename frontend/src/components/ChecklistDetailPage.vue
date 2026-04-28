@@ -297,8 +297,11 @@
             <el-option v-for="s in smlRootFolders" :key="s" :label="s" :value="s" />
           </el-select>
         </el-form-item>
-        <el-form-item label="SML Folder Name">
+        <el-form-item label="Target Folder">
           <el-input v-model="smlFolderName" placeholder="New folder name" maxlength="100" />
+        </el-form-item>
+        <el-form-item label="Node Type">
+          <el-tag>HOST</el-tag>
         </el-form-item>
       </el-form>
       <template #footer>
