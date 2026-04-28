@@ -49,7 +49,6 @@
               :props="treeProps"
               :expand-on-click-node="false"
               :highlight-current="true"
-              :default-expanded-keys="expandedKeys"
               @node-click="handleNodeClick"
               @node-expand="handleNodeExpand"
               @node-collapse="handleNodeCollapse"
@@ -349,6 +348,7 @@ const displayData = computed(() => {
   collectIds(filtered)
   if (query) {
     expandedKeys.value = [...expanded]
+    nextTick(() => treeRef.value?.setExpandedKeys(expandedKeys.value))
   }
 
   return filtered
@@ -399,21 +399,14 @@ const expandAll = () => {
   const ids = collectAllFolderIds(treeData.value)
   expandedKeys.value = ids
   nextTick(() => {
-    if (!treeRef.value) return
-    ids.forEach(id => {
-      const node = treeRef.value.store.nodesMap[id]
-      if (node && !node.expanded) node.expanded = true
-    })
+    treeRef.value?.setExpandedKeys(ids)
   })
 }
 
 const collapseAll = () => {
   expandedKeys.value = []
   nextTick(() => {
-    if (!treeRef.value) return
-    Object.values(treeRef.value.store.nodesMap).forEach((node: any) => {
-      node.expanded = false
-    })
+    treeRef.value?.setExpandedKeys([])
   })
 }
 
@@ -467,20 +460,19 @@ const syncEditor = () => {
 const handleNodeClick = (data: SMLNode) => {
   if (renamingNodeId.value) return
 
-  // Toggle expand/collapse for folder nodes
-  if (data.type === 'folder' && treeRef.value) {
-    const node = treeRef.value.getNode(data.id)
-    if (node) {
-      if (node.expanded) {
-        node.expanded = false
-        expandedKeys.value = expandedKeys.value.filter(k => k !== data.id)
-      } else {
-        node.expanded = true
-        if (!expandedKeys.value.includes(data.id)) {
-          expandedKeys.value = [...expandedKeys.value, data.id]
-        }
-      }
+  // Toggle expand/collapse for folder nodes via setExpandedKeys
+  if (data.type === 'folder' && treeRef.value && data.id) {
+    const isExpanded = expandedKeys.value.includes(data.id)
+    let newKeys: number[]
+    if (isExpanded) {
+      newKeys = expandedKeys.value.filter(k => k !== data.id)
+    } else {
+      newKeys = [...expandedKeys.value, data.id]
     }
+    expandedKeys.value = newKeys
+    nextTick(() => {
+      treeRef.value?.setExpandedKeys(newKeys)
+    })
   }
 
   activeTreeNode.value = data
