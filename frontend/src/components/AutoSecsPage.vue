@@ -114,12 +114,12 @@
             <span class="log-actions">
               <el-button
                 size="small"
+                circle
                 :type="filterLinktest ? 'primary' : ''"
                 @click="filterLinktest = !filterLinktest"
                 :title="filterLinktest ? 'Showing: linktest filtered' : 'Showing: all messages'"
               >
                 <el-icon><Connection /></el-icon>
-                <span class="filter-label">Linktest</span>
               </el-button>
               <el-button size="small" circle @click="clearLogs" title="Clear Logs" :disabled="logLines.length === 0">
                 <el-icon><Delete /></el-icon>
@@ -633,10 +633,6 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.filter-label {
-  margin-left: 4px;
 }
 
 .header-controls {
