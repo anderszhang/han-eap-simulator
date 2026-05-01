@@ -3,6 +3,9 @@
     <div class="section-header">
       <span>SML Files</span>
       <span class="header-actions">
+        <el-button size="small" circle :type="showFilter ? 'primary' : ''" @click="toggleFilter" title="Filter">
+          <el-icon><Filter /></el-icon>
+        </el-button>
         <el-button size="small" circle :type="showSearch ? 'primary' : ''" @click="toggleSearch" title="Search">
           <el-icon><Search /></el-icon>
         </el-button>
@@ -28,7 +31,7 @@
         </template>
       </el-input>
     </div>
-    <div class="filter-bar">
+    <div v-if="showFilter" class="filter-bar">
       <el-radio-group v-model="nodeTypeFilter" size="small" @change="handleNodeTypeFilterChange">
         <el-radio-button value="">All</el-radio-button>
         <el-radio-button value="EQP">EQP</el-radio-button>
@@ -104,7 +107,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Refresh, Folder, Document, Search, Plus } from '@element-plus/icons-vue'
+import { Refresh, Folder, Document, Search, Plus, Filter } from '@element-plus/icons-vue'
 import { smlApi } from '../../api/sml'
 import type { SMLNode, SMLNodeRequest } from '../../types'
 
@@ -131,6 +134,7 @@ const treeKey = ref(0)
 const searchInputRef = ref()
 
 const showSearch = ref(false)
+const showFilter = ref(false)
 const searchQuery = ref('')
 const searchExpandedKeys = ref<number[]>([])
 const nodeTypeFilter = ref('')
@@ -249,6 +253,14 @@ const toggleSearch = () => {
     nextTick(() => {
       searchInputRef.value?.focus()
     })
+  }
+}
+
+const toggleFilter = () => {
+  showFilter.value = !showFilter.value
+  if (!showFilter.value) {
+    nodeTypeFilter.value = ''
+    treeKey.value++
   }
 }
 
