@@ -63,7 +63,7 @@
         <el-form-item label="Parent" prop="parentId">
           <el-tree-select
             v-model="addForm.parentId"
-            :data="flatFolderData"
+            :data="folderTreeData"
             node-key="id"
             :props="{ children: 'children', label: 'name' }"
             clearable
@@ -144,20 +144,20 @@ const treeProps = {
   label: 'name'
 }
 
-const flatFolderData = computed(() => {
-  const flatten = (nodes: SMLNode[]): SMLNode[] => {
-    let result: SMLNode[] = []
+const folderTreeData = computed(() => {
+  const filterFolders = (nodes: SMLNode[]): SMLNode[] => {
+    const result: SMLNode[] = []
     for (const node of nodes) {
       if (node.type === 'folder') {
-        result.push({ ...node, children: [] })
-        if (node.children?.length) {
-          result = result.concat(flatten(node.children))
-        }
+        result.push({
+          ...node,
+          children: node.children?.length ? filterFolders(node.children) : []
+        })
       }
     }
     return result
   }
-  return flatten(props.treeData)
+  return filterFolders(props.treeData)
 })
 
 const displayData = computed(() => {
