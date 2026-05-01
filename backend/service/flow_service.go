@@ -119,7 +119,7 @@ func (s *FlowService) RunFlow(flowID int, engineID int) error {
 
 	mgr := secsRunner
 	status, err := mgr.GetStatus(engineID)
-	if err != nil || status != "running" {
+	if err != nil || (status != "running" && status != "connected") {
 		return fmt.Errorf("engine %d is not running", engineID)
 	}
 

@@ -270,14 +270,18 @@
                 </el-select>
               </el-form-item>
               <el-form-item v-if="smlSource === 'saved' && selectedSmlFolderId" label="SML">
-                <el-select
+                <el-tree-select
                   v-model="selectedSmlId"
+                  :data="smlTreeSelectData"
+                  :props="{ label: 'name', children: 'children', disabled: 'disabled' }"
+                  node-key="id"
                   placeholder="Select SML..."
                   style="width: 100%"
+                  clearable
+                  filterable
+                  :render-after-expand="false"
                   @change="onSmlSelected"
-                >
-                  <el-option v-for="f in smlFileOptions" :key="f.value" :label="f.label" :value="f.value" />
-                </el-select>
+                />
               </el-form-item>
             </el-form>
             <div ref="smlEditorRef" class="sml-editor-container"></div>
@@ -296,6 +300,7 @@
               <template v-if="selectedNode.data.stepType === 'receive'">
                 <ReceiveProperties
                   :nodeData="selectedNode.data"
+                  :nodeId="selectedNode.id"
                   :flowFunctions="flowFunctions"
                   :nodes="nodes"
                 />
@@ -303,6 +308,9 @@
 
               <!-- Delay -->
               <template v-if="selectedNode.data.stepType === 'delay'">
+                <el-form-item label="Name">
+                  <el-input v-model="selectedNode.data.name" placeholder="Step name" />
+                </el-form-item>
                 <el-form-item label="Delay(ms)">
                   <el-input-number v-model="selectedNode.data.config.milliseconds" :min="100" :max="60000" :step="100" controls-position="right" style="width: 100%" />
                 </el-form-item>
@@ -400,13 +408,19 @@ const smlFolderOptions = computed<{ value: number; label: string }[]>(() => {
     .map(item => ({ value: item.id, label: item.name }))
 })
 
-const smlFileOptions = computed<{ value: number; label: string }[]>(() => {
+const smlTreeSelectData = computed(() => {
   if (!smlTreeData.value || !selectedSmlFolderId.value) return []
   const folder = smlTreeData.value.find((item: any) => item.id === selectedSmlFolderId.value)
   if (!folder?.children) return []
-  return folder.children
-    .filter((item: any) => item.type === 'sml')
-    .map((item: any) => ({ value: item.id, label: item.name }))
+
+  const addDisabled = (nodes: any[]): any[] => {
+    return nodes.map(node => ({
+      ...node,
+      disabled: node.type === 'folder',
+      children: node.children && node.children.length > 0 ? addDisabled(node.children) : undefined,
+    }))
+  }
+  return addDisabled(folder.children)
 })
 
 // ===== Step Types =====
@@ -450,7 +464,7 @@ function syncRuleEdges() {
 
   for (const node of nodes.value) {
     const cfg = node.data?.config
-    if (node.data?.stepType !== 'receive' || !cfg?.rules?.length) continue
+    if (node.data?.stepType !== 'receive') continue
 
     const addRuleEdge = (idx: number | undefined, label: string, suffix: string, color: string) => {
       if (idx === undefined || idx === null) return
@@ -468,14 +482,16 @@ function syncRuleEdges() {
       })
     }
 
-    for (let ri = 0; ri < cfg.rules.length; ri++) {
-      const rule = cfg.rules[ri]
-      const varName = rule.variable || '?'
-      const val = rule.value || '?'
-      addRuleEdge(rule.targetStepIdx, `${varName} ${rule.operator === 'equals' ? '=' : '∋'} ${val}`, `r${ri}`, '#e6a23c')
+    if (cfg?.rules?.length) {
+      for (let ri = 0; ri < cfg.rules.length; ri++) {
+        const rule = cfg.rules[ri]
+        const varName = rule.variable || '?'
+        const val = rule.value || '?'
+        addRuleEdge(rule.targetStepIdx, `${varName} ${rule.operator === 'equals' ? '=' : '∋'} ${val}`, `r${ri}`, '#e6a23c')
+      }
     }
 
-    if (cfg.defaultStepIdx !== undefined && cfg.defaultStepIdx !== null) {
+    if (cfg?.defaultStepIdx !== undefined && cfg?.defaultStepIdx !== null) {
       addRuleEdge(cfg.defaultStepIdx, 'default', 'def', '#909399')
     }
   }
@@ -593,17 +609,19 @@ function makeDefaultConfig(type: string): FlowStepConfig {
 
 // ===== Node Events =====
 function onNodeClick({ node }: { node: GraphNode }) {
-  // Set selected node directly instead of using computed from deep watch
-  selectedNode.value = node as GraphNode
+  // Use the node from our reactive nodes array to keep reference identity.
+  // This ensures onSmlSelected mutations are visible when switching back.
+  const target = nodes.value.find(n => n.id === node.id)
+  selectedNode.value = target ? (target as GraphNode) : (node as GraphNode)
   // Close function editor when selecting a node
   if (editingFnId.value !== null) {
     closeFnEditor()
   }
-  if (node.data?.stepType === 'send') {
-    if (node.data?.config?.smlId) {
+  if (selectedNode.value.data?.stepType === 'send') {
+    if (selectedNode.value.data?.config?.smlId) {
       smlSource.value = 'saved'
-      selectedSmlId.value = node.data.config.smlId
-      restoreSmlFolder(node.data.config.smlId)
+      selectedSmlId.value = selectedNode.value.data.config.smlId
+      restoreSmlFolder(selectedNode.value.data.config.smlId)
     } else {
       smlSource.value = 'saved'
       selectedSmlId.value = null
@@ -613,8 +631,15 @@ function onNodeClick({ node }: { node: GraphNode }) {
 
 function restoreSmlFolder(smlId: number) {
   if (!smlTreeData.value) return
+  function containsSml(nodes: any[]): boolean {
+    for (const node of nodes) {
+      if (node.id === smlId) return true
+      if (node.children && containsSml(node.children)) return true
+    }
+    return false
+  }
   for (const folder of smlTreeData.value) {
-    if (folder.children?.some((c: any) => c.id === smlId)) {
+    if (folder.type === 'folder' && folder.children && containsSml(folder.children)) {
       selectedSmlFolderId.value = folder.id
       return
     }

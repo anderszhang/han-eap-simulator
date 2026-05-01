@@ -1,6 +1,6 @@
 <template>
   <el-form-item label="Name">
-    <el-input v-model="config.name" placeholder="Step name" />
+    <el-input v-model="stepName" placeholder="Step name" />
   </el-form-item>
   <el-form-item label="Match SxFy">
     <el-input v-model="config.matchSxFy" placeholder="e.g. S6F12" />
@@ -87,7 +87,7 @@
       </div>
       <el-form-item label="Target →" class="rule-target">
         <el-select v-model="rule.targetStepIdx" style="width: 100%" size="small">
-          <el-option v-for="(n, ni) in sortedNodes" :key="n.id" :label="`${ni}: ${n.data?.name || n.data?.stepType || 'Step'}`" :value="ni" />
+          <el-option v-for="(n, ni) in targetOptions" :key="n.id" :label="`${ni}: ${n.data?.name || n.data?.stepType || 'Step'}`" :value="ni" />
         </el-select>
       </el-form-item>
     </div>
@@ -116,6 +116,7 @@ const props = defineProps<{
     config: Record<string, any>
     label: string
   }
+  nodeId: string
   flowFunctions: FlowFunction[]
   nodes: Node[]
 }>()
@@ -123,7 +124,15 @@ const props = defineProps<{
 const varTab = ref('node')
 
 const config = computed(() => props.nodeData.config)
+const stepName = computed({
+  get: () => props.nodeData.name || '',
+  set: (val) => {
+    props.nodeData.name = val
+    props.nodeData.label = val
+  },
+})
 const sortedNodes = computed(() => [...props.nodes].sort((a, b) => a.position.y - b.position.y))
+const targetOptions = computed(() => sortedNodes.value.filter(n => n.id !== props.nodeId))
 
 function addVar(key: 'nodeVariables' | 'flowVariables') {
   const arr = config.value[key] || []
