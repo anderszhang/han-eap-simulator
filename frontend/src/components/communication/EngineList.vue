@@ -2,9 +2,17 @@
   <div class="engine-section panel-section">
     <div class="section-header">
       <span>Engines</span>
-      <el-button size="small" circle @click="emit('refresh')" title="Refresh">
-        <el-icon><Refresh /></el-icon>
-      </el-button>
+      <span class="header-actions">
+        <el-button size="small" circle @click="emit('open-engine-page')" title="Manage Engines">
+          <el-icon><Setting /></el-icon>
+        </el-button>
+        <el-button size="small" circle @click="emit('open-autoreply-page')" title="Manage Auto Reply">
+          <el-icon><ChatLineRound /></el-icon>
+        </el-button>
+        <el-button size="small" circle @click="emit('refresh')" title="Refresh">
+          <el-icon><Refresh /></el-icon>
+        </el-button>
+      </span>
     </div>
     <div class="engine-list" v-loading="loading">
       <div
@@ -70,7 +78,7 @@
 </template>
 
 <script setup lang="ts">
-import { Refresh, VideoPlay, VideoPause } from '@element-plus/icons-vue'
+import { Refresh, VideoPlay, VideoPause, Setting, ChatLineRound } from '@element-plus/icons-vue'
 
 export interface EngineItem {
   id: number
@@ -97,6 +105,8 @@ interface Emits {
   (e: 'toggle-engine', engine: EngineItem): void
   (e: 'toggle-log', engine: EngineItem): void
   (e: 'refresh'): void
+  (e: 'open-engine-page'): void
+  (e: 'open-autoreply-page'): void
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -149,6 +159,11 @@ const handleToggleLog = (engine: EngineItem) => {
   background-color: #f5f7fa;
   font-weight: bold;
   border-bottom: 1px solid #dcdfe6;
+}
+
+.header-actions {
+  display: flex;
+  gap: 4px;
 }
 
 .engine-list {

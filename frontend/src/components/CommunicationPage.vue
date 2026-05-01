@@ -19,6 +19,8 @@
             @toggle-engine="handleToggleEngine"
             @toggle-log="handleToggleLog"
             @refresh="refreshData"
+            @open-engine-page="enginePageVisible = true"
+            @open-autoreply-page="autoreplyPageVisible = true"
           />
 
           <SmlTree
@@ -64,6 +66,14 @@
         </div>
       </div>
     </el-card>
+
+    <el-dialog v-model="enginePageVisible" title="Engine Management" width="90%" top="5vh" destroy-on-close class="embedded-page-dialog">
+      <EnginePage />
+    </el-dialog>
+
+    <el-dialog v-model="autoreplyPageVisible" title="Auto Reply Management" width="90%" top="5vh" destroy-on-close class="embedded-page-dialog">
+      <AutoReplyPage />
+    </el-dialog>
   </div>
 </template>
 
@@ -79,6 +89,8 @@ import EngineList from './communication/EngineList.vue'
 import SmlTree from './communication/SmlTree.vue'
 import CommLogs from './communication/CommLogs.vue'
 import SmlEditor from './communication/SmlEditor.vue'
+import EnginePage from './EnginePage.vue'
+import AutoReplyPage from './AutoReplyPage.vue'
 
 const SmlEditorInner = SmlEditor
 
@@ -152,6 +164,9 @@ const activeSendEngineId = computed(() => {
   return commLogsRef.value?.activeTabId ?? null
 })
 const layoutRef = ref<HTMLElement>()
+
+const enginePageVisible = ref(false)
+const autoreplyPageVisible = ref(false)
 
 const leftCollapsed = ref(false)
 const rightCollapsed = ref(false)
@@ -434,5 +449,24 @@ function updateSmlNodeContent(nodes: SMLNode[], id: number, content: string) {
 .resizer-btn:hover {
   background: #409eff;
   color: #fff;
+}
+
+.embedded-page-dialog :deep(.el-dialog__body) {
+  padding: 10px 16px 16px;
+  max-height: 70vh;
+  overflow: auto;
+}
+
+.embedded-page-dialog :deep(.engine-page),
+.embedded-page-dialog :deep(.autoreply-page) {
+  height: auto;
+  min-height: 400px;
+  padding: 0;
+}
+
+.embedded-page-dialog :deep(.engine-page .el-card),
+.embedded-page-dialog :deep(.autoreply-page .el-card) {
+  box-shadow: none;
+  border: none;
 }
 </style>
