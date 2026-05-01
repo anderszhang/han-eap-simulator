@@ -28,7 +28,14 @@
         </template>
       </el-input>
     </div>
-    <div class="sml-tree-container">
+    <div class="filter-bar">
+      <el-radio-group v-model="nodeTypeFilter" size="small" @change="handleNodeTypeFilterChange">
+        <el-radio-button value="">All</el-radio-button>
+        <el-radio-button value="EQP">EQP</el-radio-button>
+        <el-radio-button value="HOST">HOST</el-radio-button>
+      </el-radio-group>
+    </div>
+    <div class="sml-tree-container" :key="treeKey">
       <el-tree
         ref="treeRef"
         :key="treeKey"
@@ -47,6 +54,7 @@
             <el-icon v-if="data.type === 'folder'"><Folder /></el-icon>
             <el-icon v-else><Document /></el-icon>
             <span class="node-label">{{ node.label }}</span>
+            <el-tag v-if="data.nodeType && !data.parentId" size="small" :type="data.nodeType === 'EQP' ? 'warning' : ''" class="node-type-tag">{{ data.nodeType }}</el-tag>
           </span>
         </template>
       </el-tree>
@@ -77,6 +85,12 @@
         </el-form-item>
         <el-form-item v-if="addForm.type === 'sml'" label="Content" prop="content">
           <el-input v-model="addForm.content" type="textarea" :rows="6" placeholder="SML content" />
+        </el-form-item>
+        <el-form-item v-if="addForm.type === 'folder' && !addForm.parentId" label="Type">
+          <el-select v-model="addForm.nodeType" placeholder="Type" clearable style="width: 100%">
+            <el-option label="EQP" value="EQP" />
+            <el-option label="HOST" value="HOST" />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -119,6 +133,7 @@ const searchInputRef = ref()
 const showSearch = ref(false)
 const searchQuery = ref('')
 const searchExpandedKeys = ref<number[]>([])
+const nodeTypeFilter = ref('')
 
 const addDialogVisible = ref(false)
 const addSubmitting = ref(false)
@@ -161,9 +176,13 @@ const folderTreeData = computed(() => {
 })
 
 const displayData = computed(() => {
+  let source = props.treeData
+  if (nodeTypeFilter.value) {
+    source = source.filter(n => n.nodeType === nodeTypeFilter.value)
+  }
   if (!searchQuery.value.trim()) {
     searchExpandedKeys.value = [...props.expandedKeys]
-    return props.treeData
+    return source
   }
   const query = searchQuery.value.toLowerCase().trim()
   const matches = new Set<number>()
@@ -190,7 +209,7 @@ const displayData = computed(() => {
       if (node.children?.length) findMatches(node.children)
     }
   }
-  findMatches(props.treeData)
+  findMatches(source)
 
   const filter = (nodes: SMLNode[]): SMLNode[] => {
     const result: SMLNode[] = []
@@ -267,9 +286,14 @@ const openAddDialog = () => {
     type: 'sml',
     name: '',
     parentId: undefined,
-    content: ''
+    content: '',
+    nodeType: ''
   }
   addDialogVisible.value = true
+}
+
+const handleNodeTypeFilterChange = () => {
+  treeKey.value++
 }
 
 const handleAddSubmit = async () => {
@@ -326,6 +350,16 @@ watch(() => props.expandedKeys, (keys) => {
   padding: 6px 12px;
   border-bottom: 1px solid #e4e7ed;
   background-color: #fafafa;
+}
+
+.filter-bar {
+  padding: 6px 12px;
+  border-bottom: 1px solid #e4e7ed;
+  background-color: #fafafa;
+}
+
+.node-type-tag {
+  margin-left: 4px;
 }
 
 .sml-tree-container {
