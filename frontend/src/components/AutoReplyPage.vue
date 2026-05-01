@@ -32,7 +32,7 @@
         </el-form>
       </div>
 
-      <el-table :data="tableData" style="width: 100%" v-loading="loading" class="data-table">
+      <el-table border :data="tableData" style="width: 100%" v-loading="loading" class="data-table">
         <el-table-column type="index" label="#" width="50" />
         <el-table-column prop="sxFy" label="SxFy" width="100" />
         <el-table-column prop="engineName" label="Engine" width="130">

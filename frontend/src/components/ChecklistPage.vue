@@ -43,7 +43,7 @@
         </el-form>
       </div>
 
-      <el-table :data="tableData" style="width: 100%" v-loading="loading" class="data-table">
+      <el-table border :data="tableData" style="width: 100%" v-loading="loading" class="data-table">
         <el-table-column type="index" label="#" width="50" />
         <el-table-column prop="name" label="Name" min-width="160">
           <template #default="{ row }">

@@ -55,7 +55,7 @@
         </el-form>
       </div>
 
-      <el-table :data="tableData" style="width: 100%" v-loading="loading" class="engine-table">
+      <el-table border :data="tableData" style="width: 100%" v-loading="loading" class="engine-table">
         <el-table-column prop="mode" label="Mode" width="90">
           <template #default="{ row }">
             <el-tag :type="row.mode === 'active' ? 'success' : 'warning'" size="small">

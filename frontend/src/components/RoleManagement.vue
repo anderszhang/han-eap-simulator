@@ -2,7 +2,7 @@
   <div class="role-management">
     <el-card class="mb-4">
       
-      <el-table :data="roles" style="width: 100%">
+      <el-table border :data="roles" style="width: 100%">
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="Role Name" />
         <el-table-column prop="description" label="Description" />
@@ -17,7 +17,7 @@
 
     <el-card>
       
-      <el-table :data="users" style="width: 100%">
+      <el-table border :data="users" style="width: 100%">
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="username" label="Username" />
         <el-table-column prop="roleName" label="Role" />

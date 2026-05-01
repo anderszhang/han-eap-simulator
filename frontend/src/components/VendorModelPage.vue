@@ -92,7 +92,7 @@
               </el-select>
             </div>
 
-            <el-table :data="filteredModels" style="width: 100%" v-loading="modelLoading" class="data-table" size="small">
+            <el-table border :data="filteredModels" style="width: 100%" v-loading="modelLoading" class="data-table" size="small">
               <el-table-column prop="name" label="EQP Model" min-width="140" />
               <el-table-column prop="category" label="Category" width="100" />
               <el-table-column prop="description" label="Description" min-width="160" show-overflow-tooltip />
@@ -199,7 +199,7 @@
           <el-tag type="info">Move: {{ mergePreview.movedModels }}</el-tag>
           <el-tag :type="mergePreview.renamedModels > 0 ? 'warning' : 'success'">Renamed: {{ mergePreview.renamedModels }}</el-tag>
         </div>
-        <el-table v-if="mergePreview.renamedItems.length > 0" :data="mergePreview.renamedItems" size="small" max-height="200">
+        <el-table border v-if="mergePreview.renamedItems.length > 0" :data="mergePreview.renamedItems" size="small" max-height="200">
           <el-table-column prop="oldName" label="Original Name" min-width="180" />
           <el-table-column prop="newName" label="Merged Name" min-width="220" />
         </el-table>

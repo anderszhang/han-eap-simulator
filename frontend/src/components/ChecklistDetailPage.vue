@@ -109,7 +109,7 @@
             <el-button size="small" @click="showBatchVIDDialog = true"><el-icon><DocumentAdd /></el-icon> Batch Add</el-button>
             <el-input v-model="vidSearch" placeholder="Search VID..." clearable style="width: 200px" size="small" />
           </div>
-          <el-table :data="filteredVIDs" size="small" v-loading="vidLoading" max-height="calc(100vh - 260px)" row-key="id" :expand-row-keys="expandedVIDRows" @expand-change="handleVIDExpand">
+          <el-table border :data="filteredVIDs" size="small" v-loading="vidLoading" max-height="calc(100vh - 260px)" row-key="id" :expand-row-keys="expandedVIDRows" @expand-change="handleVIDExpand">
             <el-table-column type="expand">
               <template #default="{ row }">
                 <div class="vm-expand-panel">
@@ -180,7 +180,7 @@
             <el-button type="primary" size="small" @click="handleAddRPTID"><el-icon><Plus /></el-icon> Add RPTID</el-button>
             <el-input v-model="rptidSearch" placeholder="Search RPTID..." clearable style="width: 200px" size="small" />
           </div>
-          <el-table :data="filteredRPTIDs" size="small" v-loading="rptidLoading" max-height="calc(100vh - 260px)" row-key="id">
+          <el-table border :data="filteredRPTIDs" size="small" v-loading="rptidLoading" max-height="calc(100vh - 260px)" row-key="id">
             <el-table-column type="expand">
               <template #default="{ row }">
                 <div class="rptid-vid-expand">
