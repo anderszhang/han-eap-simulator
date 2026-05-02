@@ -939,6 +939,7 @@ async function loadFlow(id: number) {
     edges.value = newEdges
     await nextTick()
     isLoadingFlow.value = false
+    syncRuleEdges()
   } catch (e) {
     ElMessage.error('Failed to load flow')
   }
