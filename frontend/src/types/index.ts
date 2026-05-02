@@ -95,6 +95,7 @@ export interface SMLNode {
   content?: string
   nodeType?: string
   template?: boolean
+  isProtected?: boolean
   userId: number
   username: string
   createTime: string
@@ -201,6 +202,20 @@ export interface Flow {
   createTime: string
   updateTime: string
   steps?: FlowStep[]
+}
+
+export interface FlowTemplate {
+  id: number
+  name: string
+  description: string
+  commMode: 'active' | 'passive'
+  stepInterval: number
+  edges: string
+  steps: string
+  userId: number
+  username: string
+  createTime: string
+  updateTime: string
 }
 
 export interface FlowStep {

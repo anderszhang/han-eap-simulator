@@ -57,7 +57,8 @@
             <el-icon v-if="data.type === 'folder'"><Folder /></el-icon>
             <el-icon v-else><Document /></el-icon>
             <span class="node-label">{{ node.label }}</span>
-            <el-tag v-if="data.nodeType && !data.parentId" size="small" :type="data.nodeType === 'EQP' ? 'warning' : ''" class="node-type-tag">{{ data.nodeType }}</el-tag>
+            <el-tag v-if="data.isProtected" size="small" type="danger" class="node-type-tag">模板</el-tag>
+            <el-tag v-else-if="data.nodeType && !data.parentId" size="small" :type="data.nodeType === 'EQP' ? 'warning' : ''" class="node-type-tag">{{ data.nodeType }}</el-tag>
           </span>
         </template>
       </el-tree>

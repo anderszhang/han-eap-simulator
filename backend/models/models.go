@@ -77,18 +77,19 @@ type RoleUser struct {
 }
 
 type SMLNode struct {
-	ID         int       `json:"id"`
-	Type       string    `json:"type"`
-	Name       string    `json:"name"`
-	ParentID   *int      `json:"parentId"`
-	Content    string    `json:"content"`
-	NodeType   string    `json:"nodeType"`
-	Template   bool      `json:"template"`
-	UserID     int       `json:"userId"`
-	Username   string    `json:"username"`
-	CreateTime string    `json:"createTime"`
-	UpdateTime string    `json:"updateTime"`
-	Children   []SMLNode `json:"children,omitempty"`
+	ID          int       `json:"id"`
+	Type        string    `json:"type"`
+	Name        string    `json:"name"`
+	ParentID    *int      `json:"parentId"`
+	Content     string    `json:"content"`
+	NodeType    string    `json:"nodeType"`
+	Template    bool      `json:"template"`
+	IsProtected bool      `json:"isProtected"`
+	UserID      int       `json:"userId"`
+	Username    string    `json:"username"`
+	CreateTime  string    `json:"createTime"`
+	UpdateTime  string    `json:"updateTime"`
+	Children    []SMLNode `json:"children,omitempty"`
 }
 
 type SMLNodeRequest struct {
@@ -189,6 +190,35 @@ type FlowRunStatus struct {
 	CurrentIdx int    `json:"currentIdx"`
 	StepName   string `json:"stepName"`
 	Message    string `json:"message"`
+}
+
+type FlowTemplate struct {
+	ID           int    `json:"id"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	CommMode     string `json:"commMode"`
+	StepInterval int    `json:"stepInterval"`
+	Edges        string `json:"edges"`
+	Steps        string `json:"steps"`
+	UserID       int    `json:"userId"`
+	Username     string `json:"username"`
+	CreateTime   string `json:"createTime"`
+	UpdateTime   string `json:"updateTime"`
+}
+
+type FlowTemplateRequest struct {
+	Name         string            `json:"name" binding:"required,max=100"`
+	Description  string            `json:"description"`
+	CommMode     string            `json:"commMode" binding:"required,oneof=active passive"`
+	StepInterval int               `json:"stepInterval"`
+	Edges        string            `json:"edges"`
+	Steps        []FlowStepRequest `json:"steps" binding:"required,min=1"`
+}
+
+type FlowTemplateQuery struct {
+	Page     int    `form:"page"`
+	PageSize int    `form:"pageSize"`
+	Name     string `form:"name"`
 }
 
 type FlowFunction struct {

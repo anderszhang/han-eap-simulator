@@ -1,106 +1,155 @@
 <template>
   <div class="flow-page">
     <el-card>
-      <div class="toolbar">
-        <el-button type="primary" @click="handleAdd">
-          <el-icon><Plus /></el-icon>
-          Add Flow
-        </el-button>
-        <span class="toolbar-label">Flow</span>
-      </div>
+      <el-tabs v-model="activeTab" class="flow-tabs" @tab-change="onTabChange">
+        <!-- Flow Tab -->
+        <el-tab-pane label="Flow" name="flow">
+          <div class="toolbar">
+            <el-button type="primary" @click="handleAdd">
+              <el-icon><Plus /></el-icon> Add Flow
+            </el-button>
+          </div>
 
-      <div class="search-bar">
-        <el-form :model="searchForm" inline>
-          <el-form-item label="Name">
-            <el-input v-model="searchForm.name" placeholder="Flow Name" clearable style="width: 160px" />
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" @click="handleSearch">
-              <el-icon><Search /></el-icon>
-              Search
-            </el-button>
-            <el-button @click="handleReset">
-              <el-icon><Refresh /></el-icon>
-              Reset
-            </el-button>
-          </el-form-item>
-        </el-form>
-      </div>
+          <div class="search-bar">
+            <el-form :model="searchForm" inline>
+              <el-form-item label="Name">
+                <el-input v-model="searchForm.name" placeholder="Flow Name" clearable style="width: 160px" />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" @click="handleSearch">
+                  <el-icon><Search /></el-icon> Search
+                </el-button>
+                <el-button @click="handleReset">
+                  <el-icon><Refresh /></el-icon> Reset
+                </el-button>
+              </el-form-item>
+            </el-form>
+          </div>
 
-      <el-table border :data="tableData" style="width: 100%" v-loading="loading" class="data-table">
-        <el-table-column type="index" label="#" width="50" />
-        <el-table-column prop="name" label="Name" width="180">
-          <template #default="{ row }">
-            <el-link type="primary" @click="handleEdit(row)">{{ row.name }}</el-link>
-          </template>
-        </el-table-column>
-        <el-table-column prop="description" label="Description" min-width="200" show-overflow-tooltip />
-        <el-table-column label="Interval" width="90">
-          <template #default="{ row }">
-            {{ row.stepInterval || 0 }}ms
-          </template>
-        </el-table-column>
-        <el-table-column label="Mode" width="80">
-          <template #default="{ row }">
-            <el-tag :type="row.commMode === 'passive' ? 'warning' : ''" size="small">{{ row.commMode === 'passive' ? 'Passive' : 'Active' }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="Steps" width="70">
-          <template #default="{ row }">
-            {{ row.steps?.length || 0 }}
-          </template>
-        </el-table-column>
-        <el-table-column label="Status" width="100">
-          <template #default="{ row }">
-            <el-tag v-if="row.published" type="success" size="small">Published</el-tag>
-            <el-tag v-else type="info" size="small">Draft</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="createTime" label="Created" width="140" />
-        <el-table-column label="Actions" width="160" fixed="right">
-          <template #default="{ row }">
-            <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit Flow">
-              <el-icon><Edit /></el-icon>
-            </el-button>
-            <el-button size="small" @click="handleEditProps(row)" circle title="Edit Properties">
-              <el-icon><SetUp /></el-icon>
-            </el-button>
-            <el-button size="small" @click="handleDuplicate(row)" circle title="Duplicate">
-              <el-icon><CopyDocument /></el-icon>
-            </el-button>
-            <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
-              <el-icon><Delete /></el-icon>
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+          <el-table border :data="tableData" style="width: 100%" v-loading="loading" class="data-table">
+            <el-table-column type="index" label="#" width="50" />
+            <el-table-column prop="name" label="Name" width="180">
+              <template #default="{ row }">
+                <el-link type="primary" @click="handleEdit(row)">{{ row.name }}</el-link>
+              </template>
+            </el-table-column>
+            <el-table-column prop="description" label="Description" min-width="200" show-overflow-tooltip />
+            <el-table-column label="Interval" width="90">
+              <template #default="{ row }">{{ row.stepInterval || 0 }}ms</template>
+            </el-table-column>
+            <el-table-column label="Mode" width="80">
+              <template #default="{ row }">
+                <el-tag :type="row.commMode === 'passive' ? 'warning' : ''" size="small">{{ row.commMode === 'passive' ? 'Passive' : 'Active' }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="Steps" width="70">
+              <template #default="{ row }">{{ row.steps?.length || 0 }}</template>
+            </el-table-column>
+            <el-table-column label="Status" width="100">
+              <template #default="{ row }">
+                <el-tag v-if="row.published" type="success" size="small">Published</el-tag>
+                <el-tag v-else type="info" size="small">Draft</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="createTime" label="Created" width="140" />
+            <el-table-column label="Actions" width="160" fixed="right">
+              <template #default="{ row }">
+                <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit Flow"><el-icon><Edit /></el-icon></el-button>
+                <el-button size="small" @click="handleEditProps(row)" circle title="Edit Properties"><el-icon><SetUp /></el-icon></el-button>
+                <el-button size="small" @click="handleDuplicate(row)" circle title="Duplicate"><el-icon><CopyDocument /></el-icon></el-button>
+                <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete"><el-icon><Delete /></el-icon></el-button>
+              </template>
+            </el-table-column>
+          </el-table>
 
-      <div class="pagination">
-        <el-pagination
-          v-model:current-page="pagination.currentPage"
-          v-model:page-size="pagination.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="pagination.total"
-          layout="total, sizes, prev, pager, next, jumper"
-          @size-change="loadData"
-          @current-change="loadData"
-        />
-      </div>
+          <div class="pagination">
+            <el-pagination
+              v-model:current-page="pagination.currentPage"
+              v-model:page-size="pagination.pageSize"
+              :page-sizes="[10, 20, 50, 100]"
+              :total="pagination.total"
+              layout="total, sizes, prev, pager, next, jumper"
+              @size-change="loadData"
+              @current-change="loadData"
+            />
+          </div>
+        </el-tab-pane>
+
+        <!-- Flow Template Tab -->
+        <el-tab-pane label="Flow Template" name="template">
+          <div class="toolbar">
+            <span />
+          </div>
+
+          <div class="search-bar">
+            <el-form :model="templateSearchForm" inline>
+              <el-form-item label="Name">
+                <el-input v-model="templateSearchForm.name" placeholder="Template Name" clearable style="width: 160px" />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" @click="handleTemplateSearch">
+                  <el-icon><Search /></el-icon> Search
+                </el-button>
+                <el-button @click="handleTemplateReset">
+                  <el-icon><Refresh /></el-icon> Reset
+                </el-button>
+              </el-form-item>
+            </el-form>
+          </div>
+
+          <el-table border :data="templateTableData" style="width: 100%" v-loading="templateLoading" class="data-table">
+            <el-table-column type="index" label="#" width="50" />
+            <el-table-column prop="name" label="Name" width="180" />
+            <el-table-column prop="description" label="Description" min-width="200" show-overflow-tooltip />
+            <el-table-column label="Interval" width="90">
+              <template #default="{ row }">{{ row.stepInterval || 0 }}ms</template>
+            </el-table-column>
+            <el-table-column label="Mode" width="80">
+              <template #default="{ row }">
+                <el-tag :type="row.commMode === 'passive' ? 'warning' : ''" size="small">{{ row.commMode === 'passive' ? 'Passive' : 'Active' }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="Steps" width="70">
+              <template #default="{ row }">{{ row.steps ? JSON.parse(row.steps).length : 0 }}</template>
+            </el-table-column>
+            <el-table-column prop="username" label="Creator" width="100" />
+            <el-table-column prop="createTime" label="Created" width="140" />
+            <el-table-column label="Actions" width="120" fixed="right">
+              <template #default="{ row }">
+                <el-button size="small" type="primary" @click="handleUseTemplate(row)" circle title="Use Template"><el-icon><CopyDocument /></el-icon></el-button>
+                <el-button size="small" type="danger" @click="handleDeleteTemplate(row)" circle title="Delete"><el-icon><Delete /></el-icon></el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div class="pagination">
+            <el-pagination
+              v-model:current-page="templatePagination.currentPage"
+              v-model:page-size="templatePagination.pageSize"
+              :page-sizes="[10, 20, 50, 100]"
+              :total="templatePagination.total"
+              layout="total, sizes, prev, pager, next, jumper"
+              @size-change="loadTemplates"
+              @current-change="loadTemplates"
+            />
+          </div>
+        </el-tab-pane>
+      </el-tabs>
     </el-card>
 
-    <!-- Simple Create Dialog -->
-    <el-dialog
-      v-model="dialogVisible"
-      title="Add Flow"
-      width="480px"
-      :destroy-on-close="true"
-    >
-        <el-form :model="formData" label-width="100px">
+    <!-- Create Flow Dialog -->
+    <el-dialog v-model="dialogVisible" title="Add Flow" width="480px" :destroy-on-close="true">
+      <el-form :model="formData" label-width="100px">
         <el-form-item label="Name" required>
           <el-input v-model="formData.name" placeholder="Flow name" maxlength="100" />
         </el-form-item>
         <el-form-item label="Description">
           <el-input v-model="formData.description" placeholder="Description" />
+        </el-form-item>
+        <el-form-item label="Template">
+          <el-select v-model="formData.templateId" placeholder="Select template (optional)" clearable style="width: 100%" @change="onTemplateChange">
+            <el-option v-for="t in allTemplates" :key="t.id" :label="t.name" :value="t.id" />
+          </el-select>
         </el-form-item>
         <el-form-item label="Interval">
           <el-input-number v-model="formData.stepInterval" :min="0" :max="60000" :step="100" controls-position="right" />
@@ -113,7 +162,6 @@
           </el-radio-group>
         </el-form-item>
       </el-form>
-
       <template #footer>
         <el-button @click="dialogVisible = false">Cancel</el-button>
         <el-button type="primary" @click="handleCreate">Create & Edit</el-button>
@@ -121,13 +169,8 @@
     </el-dialog>
 
     <!-- Edit Properties Dialog -->
-    <el-dialog
-      v-model="editPropsVisible"
-      title="Edit Properties"
-      width="480px"
-      :destroy-on-close="true"
-    >
-        <el-form :model="editPropsData" label-width="100px">
+    <el-dialog v-model="editPropsVisible" title="Edit Properties" width="480px" :destroy-on-close="true">
+      <el-form :model="editPropsData" label-width="100px">
         <el-form-item label="Name" required>
           <el-input v-model="editPropsData.name" placeholder="Flow name" maxlength="100" />
         </el-form-item>
@@ -145,7 +188,6 @@
           </el-radio-group>
         </el-form-item>
       </el-form>
-
       <template #footer>
         <el-button @click="editPropsVisible = false">Cancel</el-button>
         <el-button type="primary" @click="handleSaveProps">Save</el-button>
@@ -158,27 +200,36 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import {
-  Plus, Edit, Delete, Search, Refresh, CopyDocument, SetUp
-} from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Search, Refresh, CopyDocument, SetUp } from '@element-plus/icons-vue'
 import { flowApi } from '../api/flow'
-import type { Flow } from '../types'
+import { flowTemplateApi } from '../api/flow-template'
+import type { Flow, FlowTemplate } from '../types'
 
 const router = useRouter()
+const activeTab = ref('flow')
+
+// ===== Flow Tab =====
 const loading = ref(false)
 const dialogVisible = ref(false)
 const editPropsVisible = ref(false)
 const editPropsId = ref(0)
 const tableData = ref<Flow[]>([])
-
 const searchForm = reactive({ name: '' })
 const pagination = reactive({ currentPage: 1, pageSize: 10, total: 0 })
+
+// ===== Template Tab =====
+const templateLoading = ref(false)
+const templateTableData = ref<FlowTemplate[]>([])
+const templateSearchForm = reactive({ name: '' })
+const templatePagination = reactive({ currentPage: 1, pageSize: 10, total: 0 })
+const allTemplates = ref<FlowTemplate[]>([])
 
 const formData = reactive({
   name: '',
   description: '',
   stepInterval: 500,
   commMode: 'active' as 'active' | 'passive',
+  templateId: null as number | null,
 })
 
 const editPropsData = reactive({
@@ -202,7 +253,7 @@ const loadData = async () => {
       pagination.total = resp.data.data.total || 0
     }
   } catch {
-    ElMessage.error('Failed to load data')
+    ElMessage.error('Failed to load flows')
   } finally {
     loading.value = false
   }
@@ -215,12 +266,69 @@ const handleReset = () => {
   loadData()
 }
 
+const loadTemplates = async () => {
+  templateLoading.value = true
+  try {
+    const resp = await flowTemplateApi.getAll({
+      page: templatePagination.currentPage,
+      pageSize: templatePagination.pageSize,
+      name: templateSearchForm.name || undefined,
+    })
+    if (resp.data?.data) {
+      templateTableData.value = resp.data.data.data || []
+      templatePagination.total = resp.data.data.total || 0
+    }
+  } catch {
+    ElMessage.error('Failed to load templates')
+  } finally {
+    templateLoading.value = false
+  }
+}
+
+const handleTemplateSearch = () => { templatePagination.currentPage = 1; loadTemplates() }
+const handleTemplateReset = () => {
+  templateSearchForm.name = ''
+  templatePagination.currentPage = 1
+  loadTemplates()
+}
+
+const loadAllTemplates = async () => {
+  try {
+    const resp = await flowTemplateApi.getAll({ page: 1, pageSize: 1000 })
+    allTemplates.value = resp.data?.data?.data || []
+  } catch {
+    /* ignore */
+  }
+}
+
+const onTabChange = (tab: string) => {
+  if (tab === 'template') {
+    loadTemplates()
+  }
+}
+
 const handleAdd = () => {
   formData.name = ''
   formData.description = ''
   formData.stepInterval = 500
   formData.commMode = 'active'
+  formData.templateId = null
   dialogVisible.value = true
+  loadAllTemplates()
+}
+
+const onTemplateChange = async (id: number) => {
+  if (!id) return
+  try {
+    const resp = await flowTemplateApi.getByID(id)
+    const t = resp.data?.data || resp.data
+    if (t) {
+      formData.stepInterval = t.stepInterval || 500
+      formData.commMode = (t.commMode || 'active') as 'active' | 'passive'
+    }
+  } catch {
+    /* ignore */
+  }
 }
 
 const handleCreate = async () => {
@@ -229,13 +337,29 @@ const handleCreate = async () => {
     return
   }
   try {
-    const resp = await flowApi.create({
+    let payload: Record<string, any> = {
       name: formData.name,
       description: formData.description,
       stepInterval: formData.stepInterval,
       commMode: formData.commMode,
       steps: [{ type: 'send', name: 'Send step', config: '{"sml":""}' }],
-    })
+    }
+    if (formData.templateId) {
+      const resp = await flowTemplateApi.getByID(formData.templateId)
+      const t = resp.data?.data || resp.data
+      if (t) {
+        const steps = JSON.parse(t.steps || '[]')
+        payload = {
+          name: formData.name,
+          description: formData.description || t.description,
+          stepInterval: formData.stepInterval,
+          commMode: formData.commMode,
+          edges: t.edges || '',
+          steps: Array.isArray(steps) ? steps : [{ type: 'send', name: 'Send step', config: '{"sml":""}' }],
+        }
+      }
+    }
+    const resp = await flowApi.create(payload)
     const id = resp.data?.data?.id
     dialogVisible.value = false
     if (id) {
@@ -325,6 +449,48 @@ const handleDelete = (row: Flow) => {
   }).catch(() => { /* cancelled */ })
 }
 
+const handleUseTemplate = async (row: FlowTemplate) => {
+  try {
+    const resp = await flowTemplateApi.getByID(row.id)
+    const t = resp.data?.data || resp.data
+    if (!t) {
+      ElMessage.error('Template not found')
+      return
+    }
+    const steps = JSON.parse(t.steps || '[]')
+    const createResp = await flowApi.create({
+      name: t.name + ' (from template)',
+      description: t.description,
+      stepInterval: t.stepInterval || 500,
+      commMode: t.commMode || 'active',
+      edges: t.edges || '',
+      steps: Array.isArray(steps) ? steps : [{ type: 'send', name: 'Send step', config: '{"sml":""}' }],
+    })
+    const id = createResp.data?.data?.id
+    if (id) {
+      router.push(`/flow/${id}/edit`)
+    } else {
+      activeTab.value = 'flow'
+      loadData()
+    }
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Create from template failed'
+    ElMessage.error(msg)
+  }
+}
+
+const handleDeleteTemplate = (row: FlowTemplate) => {
+  ElMessageBox.confirm(
+    `This will permanently delete template "${row.name}". Continue?`,
+    '⚠ Confirm Delete',
+    { confirmButtonText: 'Delete', cancelButtonText: 'Cancel', type: 'error', confirmButtonClass: 'el-button--danger' }
+  ).then(async () => {
+    await flowTemplateApi.delete(row.id)
+    ElMessage.success('Deleted')
+    loadTemplates()
+  }).catch(() => { /* cancelled */ })
+}
+
 onMounted(() => {
   loadData()
 })
@@ -346,22 +512,49 @@ onMounted(() => {
   flex-direction: column;
 }
 
+.flow-tabs {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.flow-tabs :deep(.el-tabs__header) {
+  margin: 0;
+  padding: 0 12px;
+  background: #f5f7fa;
+  border-bottom: 1px solid #dcdfe6;
+  flex-shrink: 0;
+}
+
+.flow-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; }
+
+.flow-tabs :deep(.el-tabs__item) {
+  height: 44px;
+  line-height: 44px;
+  font-size: 14px;
+}
+
+.flow-tabs :deep(.el-tabs__content) {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.flow-tabs :deep(.el-tab-pane) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
 .toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0 12px;
-  height: 45px;
+  padding: 8px 12px;
   box-sizing: border-box;
-  border-bottom: 1px solid #dcdfe6;
-  background-color: #f5f7fa;
+  border-bottom: 1px solid #e4e7ed;
+  background-color: #fafafa;
   flex-shrink: 0;
-}
-
-.toolbar-label {
-  font-weight: bold;
-  font-size: 14px;
-  color: #303133;
 }
 
 .search-bar {

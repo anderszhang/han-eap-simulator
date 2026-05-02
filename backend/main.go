@@ -100,6 +100,9 @@ func main() {
 	flowService := service.NewFlowService(db)
 	flowHandler := handlers.NewFlowHandler(flowService)
 
+	flowTemplateService := service.NewFlowTemplateService(db)
+	flowTemplateHandler := handlers.NewFlowTemplateHandler(flowTemplateService)
+
 	flowFunctionService := service.NewFlowFunctionService(db)
 	flowFunctionHandler := handlers.NewFlowFunctionHandler(flowFunctionService)
 
@@ -164,6 +167,12 @@ func main() {
 			apiAuthorized.GET("/flow/:id/status", flowHandler.GetStatus)
 			apiAuthorized.POST("/flow/:id/publish", flowHandler.Publish)
 			apiAuthorized.POST("/flow/:id/unpublish", flowHandler.Unpublish)
+
+			apiAuthorized.GET("/flow-template", flowTemplateHandler.GetAll)
+			apiAuthorized.GET("/flow-template/:id", flowTemplateHandler.GetByID)
+			apiAuthorized.POST("/flow-template", flowTemplateHandler.Create)
+			apiAuthorized.PUT("/flow-template/:id", flowTemplateHandler.Update)
+			apiAuthorized.DELETE("/flow-template/:id", flowTemplateHandler.Delete)
 
 			apiAuthorized.GET("/flow-function", flowFunctionHandler.List)
 			apiAuthorized.GET("/flow-function/:id", flowFunctionHandler.GetByID)

@@ -71,7 +71,8 @@
                   </template>
                   <template v-else>
                     <span class="node-label">{{ node.label }}</span>
-                    <el-tag v-if="data.nodeType && !data.parentId" size="small" :type="data.nodeType === 'EQP' ? 'warning' : ''" class="node-type-tag">{{ data.nodeType }}</el-tag>
+                    <el-tag v-if="data.isProtected" size="small" type="danger" class="node-type-tag">模板</el-tag>
+                    <el-tag v-else-if="data.nodeType && !data.parentId" size="small" :type="data.nodeType === 'EQP' ? 'warning' : ''" class="node-type-tag">{{ data.nodeType }}</el-tag>
                   </template>
                   <span class="node-actions">
                     <el-dropdown trigger="click" @command="(cmd: string) => onNodeAction(cmd, data)" @click.stop>
@@ -92,7 +93,7 @@
                           <el-dropdown-item command="copy">
                             <el-icon><CopyDocument /></el-icon> Copy
                           </el-dropdown-item>
-                          <el-dropdown-item v-if="!data.template" command="delete" divided>
+                          <el-dropdown-item v-if="!data.template && !data.isProtected" command="delete" divided>
                             <el-icon><Delete /></el-icon> Delete
                           </el-dropdown-item>
                         </el-dropdown-menu>
@@ -619,8 +620,8 @@ const handleContextCopy = () => {
 }
 
 const handleContextDelete = () => {
-  if (contextMenu.node && contextMenu.node.template) {
-    ElMessage.warning('Cannot delete template node')
+  if (contextMenu.node && (contextMenu.node.template || contextMenu.node.isProtected)) {
+    ElMessage.warning('Cannot delete protected node')
     return
   }
   if (contextMenu.node) handleDelete(contextMenu.node)

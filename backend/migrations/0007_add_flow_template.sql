@@ -1,0 +1,12 @@
+CREATE TABLE IF NOT EXISTS flow_template (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    comm_mode TEXT NOT NULL DEFAULT 'active',
+    step_interval INTEGER DEFAULT 500,
+    edges TEXT DEFAULT '',
+    steps TEXT NOT NULL DEFAULT '[]',
+    user_id INTEGER NOT NULL DEFAULT 1,
+    create_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

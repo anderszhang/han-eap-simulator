@@ -56,6 +56,9 @@ func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
 	var buildTree func(id int) models.SMLNode
 	buildTree = func(id int) models.SMLNode {
 		node := *nodes[id]
+		if node.Template {
+			node.IsProtected = true
+		}
 		childIDs := parentToChildren[id]
 		node.Children = make([]models.SMLNode, 0, len(childIDs))
 		for _, cid := range childIDs {

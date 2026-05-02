@@ -61,6 +61,10 @@
           <el-icon><Check /></el-icon>
           Save
         </el-button>
+        <el-button type="info" @click="openSaveTemplateDialog" size="small">
+          <el-icon><Plus /></el-icon>
+          Save as Template
+        </el-button>
       </div>
     </div>
 
@@ -303,6 +307,7 @@
                   :nodeId="selectedNode.id"
                   :flowFunctions="flowFunctions"
                   :nodes="nodes"
+                  :smlList="smlTreeData"
                 />
               </template>
 
@@ -326,6 +331,22 @@
         </template>
       </div>
     </div>
+
+    <!-- Save as Template Dialog -->
+    <el-dialog v-model="saveTemplateVisible" title="Save as Template" width="480px" :destroy-on-close="true">
+      <el-form :model="saveTemplateForm" label-width="100px">
+        <el-form-item label="Name" required>
+          <el-input v-model="saveTemplateForm.name" placeholder="Template name" maxlength="100" />
+        </el-form-item>
+        <el-form-item label="Description">
+          <el-input v-model="saveTemplateForm.description" type="textarea" :rows="3" placeholder="Description" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="saveTemplateVisible = false">Cancel</el-button>
+        <el-button type="primary" :loading="saveTemplateLoading" @click="handleSaveTemplate">Save</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -347,6 +368,7 @@ import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
 import { flowApi } from '../api/flow'
+import { flowTemplateApi } from '../api/flow-template'
 import { engineApi } from '../api/engine'
 import { smlApi } from '../api/sml'
 import { flowFunctionApi } from '../api/flow-function'
@@ -381,6 +403,11 @@ const isDragOver = ref(false)
 const interactionMode = ref<'select' | 'pan'>('select')
 const runEngineId = ref<number | null>(null)
 const engines = ref<any[]>([])
+
+// ===== Save as Template =====
+const saveTemplateVisible = ref(false)
+const saveTemplateLoading = ref(false)
+const saveTemplateForm = ref({ name: '', description: '' })
 
 // ===== Function Library =====
 const flowFunctions = ref<FlowFunction[]>([])
@@ -765,7 +792,15 @@ let smlEditorReady = false
 let smlSyncing = false  // Guard: suppress change handler during setValue
 
 watch(selectedNode, async (node) => {
-  if (!node || node.data.stepType !== 'send') return
+  if (!node || node.data.stepType !== 'send') {
+    // Dispose editor when Send panel is hidden/destroyed (e.g. click blank area)
+    if (smlEditor) {
+      smlEditor.dispose()
+      smlEditor = null
+      smlEditorReady = false
+    }
+    return
+  }
 
   if (!smlEditorReady || !smlEditor) {
     // First time: create the editor
@@ -1044,6 +1079,61 @@ async function handleSave() {
     ElMessage.error(msg)
   } finally {
     saving.value = false
+  }
+}
+
+function openSaveTemplateDialog() {
+  saveTemplateForm.value.name = flowName.value + ' Template'
+  saveTemplateForm.value.description = flowDescription.value
+  saveTemplateVisible.value = true
+}
+
+async function handleSaveTemplate() {
+  if (!saveTemplateForm.value.name.trim()) {
+    ElMessage.warning('Template name is required')
+    return
+  }
+  if (nodes.value.length === 0) {
+    ElMessage.warning('Add at least one step')
+    return
+  }
+
+  saveTemplateLoading.value = true
+  try {
+    const sorted = [...nodes.value].sort((a, b) => a.position.y - b.position.y)
+    const steps = sorted.map(n => {
+      const d = n.data as { stepType: string; name: string; config: Record<string, unknown> }
+      return {
+        type: d.stepType,
+        name: d.name || d.stepType,
+        config: JSON.stringify(d.config || {}),
+      }
+    })
+
+    await flowTemplateApi.create({
+      name: saveTemplateForm.value.name,
+      description: saveTemplateForm.value.description,
+      commMode: commMode.value,
+      stepInterval: stepInterval.value,
+      edges: JSON.stringify({
+        edges: edges.value.map(e => ({
+          id: e.id,
+          source: e.source,
+          target: e.target,
+        })),
+        positions: Object.fromEntries(nodes.value.map(n => [
+          n.id, { x: n.position.x, y: n.position.y },
+        ])),
+      }),
+      steps,
+    })
+    saveTemplateVisible.value = false
+    ElMessage.success('Template saved')
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Save template failed'
+    ElMessage.error(msg)
+  } finally {
+    saveTemplateLoading.value = false
   }
 }
 

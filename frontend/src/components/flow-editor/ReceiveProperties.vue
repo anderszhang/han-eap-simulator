@@ -15,6 +15,7 @@
           <div class="rule-row">
             <el-input v-model="v.name" placeholder="Name" size="small" style="width: 80px" />
             <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" />
+            <el-button type="primary" :icon="MapLocation" circle size="small" title="Pick from SML" @click="openSmlPicker('nodeVariables', idx as number)" />
             <el-button type="danger" :icon="Delete" circle size="small" @click="config.nodeVariables.splice(idx, 1)" />
           </div>
         </div>
@@ -27,6 +28,7 @@
           <div class="rule-row">
             <el-input v-model="v.name" placeholder="Name" size="small" style="width: 80px" />
             <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" />
+            <el-button type="primary" :icon="MapLocation" circle size="small" title="Pick from SML" @click="openSmlPicker('flowVariables', idx as number)" />
             <el-button type="danger" :icon="Delete" circle size="small" @click="config.flowVariables.splice(idx, 1)" />
           </div>
         </div>
@@ -94,6 +96,67 @@
     <el-button type="primary" link size="small" @click="addRule" class="add-btn">
       <el-icon><Plus /></el-icon> Add Rule
     </el-button>
+
+    <el-dialog v-model="smlPickerVisible" title="Pick Index Path" width="900px" append-to-body>
+      <div class="sml-picker-toolbar">
+        <el-radio-group v-model="nodeTypeFilter" size="small">
+          <el-radio-button value="">All</el-radio-button>
+          <el-radio-button value="EQP">EQP</el-radio-button>
+          <el-radio-button value="HOST">HOST</el-radio-button>
+        </el-radio-group>
+        <el-tree-select
+          v-model="selectedSmlId"
+          :data="filteredSmlTree"
+          node-key="id"
+          :default-expanded-keys="defaultExpandedKeys"
+          :props="{ label: 'name', children: 'children', disabled: 'disabled' }"
+          placeholder="Select SML file..."
+          style="flex: 1; margin-left: 8px"
+          clearable
+          @change="onSmlSelected"
+        />
+      </div>
+      <div v-if="selectedSmlName" style="margin-bottom: 8px">
+        <el-tag size="small" type="info"><el-icon style="margin-right:4px;vertical-align:middle"><Document /></el-icon>{{ selectedSmlName }}</el-tag>
+      </div>
+
+      <div class="sml-picker-split">
+        <div class="sml-picker-left">
+          <div ref="monacoContainerRef" class="monaco-container"></div>
+        </div>
+        <div class="sml-picker-right">
+          <el-tree
+            v-if="smlTreeData.length"
+            ref="smlTreeRef"
+            :data="smlTreeData"
+            :props="{ label: 'label', children: 'children' }"
+            node-key="key"
+            highlight-current
+            @node-click="onSmlTreeNodeClick"
+            style="height: 100%; overflow: auto;"
+          />
+          <el-empty v-else description="Select or paste SML, then click Parse" style="padding-top: 60px" />
+        </div>
+      </div>
+
+      <div style="margin-top: 10px; text-align: center">
+        <el-button type="primary" size="small" @click="parseSml">
+          <el-icon style="margin-right:4px"><RefreshRight /></el-icon> Parse SML
+        </el-button>
+      </div>
+
+      <template #footer>
+        <div class="sml-picker-footer">
+          <span v-if="selectedTreeNode" class="sml-picker-preview">Path: <strong>{{ selectedTreeNode.indexPath }}</strong> ({{ selectedTreeNode.type }})</span>
+          <span v-else class="sml-picker-preview">Click a tree node to select path</span>
+          <div>
+            <el-button size="small" @click="smlPickerVisible = false">Cancel</el-button>
+            <el-button type="primary" size="small" :disabled="!selectedTreeNode" @click="confirmSmlPicker">Confirm</el-button>
+          </div>
+        </div>
+      </template>
+    </el-dialog>
+
     <el-form-item label="Default →">
       <el-select v-model="config.defaultStepIdx" style="width: 100%" size="small" clearable placeholder="Next step">
         <el-option v-for="(n, ni) in sortedNodes" :key="n.id" :label="`${ni}: ${n.data?.name || n.data?.stepType || 'Step'}`" :value="ni" />
@@ -102,8 +165,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, inject, watch } from 'vue'
-import { Delete, Plus } from '@element-plus/icons-vue'
+import { ref, computed, inject, watch, nextTick } from 'vue'
+import { Delete, Plus, MapLocation, Document, RefreshRight } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import * as monaco from 'monaco-editor'
+import { parseSMLToTree, type SMLTreeNode } from '../../utils/smlParser'
+import { registerSMLLanguage } from '../../utils/smlLanguage'
+import { smlApi } from '../../api/sml'
 import type { FlowFunction } from '../../types'
 import type { Node } from '@vue-flow/core'
 
@@ -119,9 +187,22 @@ const props = defineProps<{
   nodeId: string
   flowFunctions: FlowFunction[]
   nodes: Node[]
+  smlList?: any[]
 }>()
 
 const varTab = ref('node')
+const smlPickerVisible = ref(false)
+const smlPickerInput = ref('')
+const smlTreeData = ref<SMLTreeNode[]>([])
+const smlPickerTarget = ref<{ key: 'nodeVariables' | 'flowVariables'; idx: number } | null>(null)
+const selectedTreeNode = ref<SMLTreeNode | null>(null)
+const monacoContainerRef = ref<HTMLElement>()
+const smlTreeRef = ref<any>(null)
+let monacoEditor: monaco.editor.IStandaloneCodeEditor | null = null
+
+const nodeTypeFilter = ref('')
+const selectedSmlId = ref<number | null>(null)
+const selectedSmlName = ref('')
 
 const config = computed(() => props.nodeData.config)
 const stepName = computed({
@@ -134,11 +215,117 @@ const stepName = computed({
 const sortedNodes = computed(() => [...props.nodes].sort((a, b) => a.position.y - b.position.y))
 const targetOptions = computed(() => sortedNodes.value.filter(n => n.id !== props.nodeId))
 
+const filteredSmlTree = computed(() => {
+  if (!props.smlList?.length) return []
+  if (!nodeTypeFilter.value) return props.smlList
+  return props.smlList.filter((n: any) => n.nodeType === nodeTypeFilter.value)
+})
+
+const defaultExpandedKeys = computed(() => {
+  return filteredSmlTree.value.map((n: any) => n.id).filter(Boolean)
+})
+
+const currentVarIndexPath = computed(() => {
+  if (!smlPickerTarget.value) return ''
+  const { key, idx } = smlPickerTarget.value
+  return config.value[key]?.[idx]?.indexPath || ''
+})
+
+async function highlightExistingNode() {
+  if (!smlTreeRef.value || !smlTreeData.value.length) return
+  const targetPath = currentVarIndexPath.value
+  if (!targetPath) return
+  await nextTick()
+  const findNode = (nodes: SMLTreeNode[]): SMLTreeNode | null => {
+    for (const n of nodes) {
+      if (n.indexPath === targetPath) return n
+      if (n.children) {
+        const found = findNode(n.children)
+        if (found) return found
+      }
+    }
+    return null
+  }
+  const node = findNode(smlTreeData.value)
+  if (node) {
+    smlTreeRef.value.setCurrentKey(node.key)
+    selectedTreeNode.value = node
+  }
+}
+
 function addVar(key: 'nodeVariables' | 'flowVariables') {
   const arr = config.value[key] || []
   arr.push({ name: '', indexPath: '' })
   config.value[key] = arr
   onRuleConfigChange()
+}
+
+function openSmlPicker(key: 'nodeVariables' | 'flowVariables', idx: number) {
+  smlPickerTarget.value = { key, idx }
+  selectedTreeNode.value = null
+  // Restore saved SML selection from config if component was recreated
+  if (!selectedSmlId.value && config.value.smlId) {
+    selectedSmlId.value = config.value.smlId
+  }
+  smlPickerVisible.value = true
+}
+
+async function loadSmlContent(id: number) {
+  try {
+    const resp = await smlApi.getNode(id)
+    const node = resp.data?.data || resp.data
+    if (node?.content) {
+      selectedSmlName.value = node.name || ''
+      smlPickerInput.value = node.content
+      config.value.smlName = node.name || ''
+      if (monacoEditor) monacoEditor.setValue(node.content)
+      smlTreeData.value = parseSMLToTree(node.content)
+    }
+  } catch {
+    ElMessage.error('Failed to load SML content')
+  }
+}
+
+async function onSmlSelected(id: number) {
+  if (!id) {
+    smlPickerInput.value = ''
+    selectedSmlName.value = ''
+    config.value.smlId = null
+    if (monacoEditor) monacoEditor.setValue('')
+    smlTreeData.value = []
+    return
+  }
+  await loadSmlContent(id)
+  config.value.smlId = id
+}
+
+function parseSml() {
+  try {
+    const content = monacoEditor?.getValue() || smlPickerInput.value
+    smlTreeData.value = parseSMLToTree(content)
+    if (smlTreeData.value.length === 0) {
+      ElMessage.warning('No valid SML structure found')
+    }
+  } catch {
+    ElMessage.error('Failed to parse SML')
+    smlTreeData.value = []
+  }
+}
+
+function onSmlTreeNodeClick(data: SMLTreeNode) {
+  selectedTreeNode.value = data
+}
+
+function confirmSmlPicker() {
+  if (!selectedTreeNode.value || !smlPickerTarget.value) return
+  const { key, idx } = smlPickerTarget.value
+  const arr = config.value[key] || []
+  if (arr[idx]) {
+    arr[idx].indexPath = selectedTreeNode.value.indexPath
+    config.value[key] = [...arr]
+    onRuleConfigChange()
+  }
+  smlPickerVisible.value = false
 }
 
 function addComputedVariable() {
@@ -178,9 +365,48 @@ function setCvParam(cv: Record<string, any>, paramName: string, value: string) {
   cv.params[paramName] = value
 }
 
+watch(smlPickerVisible, async (visible) => {
+  if (!visible) {
+    if (monacoEditor) {
+      monacoEditor.dispose()
+      monacoEditor = null
+    }
+    return
+  }
+  await nextTick()
+  await nextTick()
+  if (!monacoContainerRef.value) return
+  registerSMLLanguage()
+  monacoEditor = monaco.editor.create(monacoContainerRef.value, {
+    value: smlPickerInput.value,
+    theme: 'sml-light',
+    language: 'sml',
+    automaticLayout: true,
+    fontSize: 13,
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    wordWrap: 'on',
+    lineNumbers: 'on',
+    tabSize: 2,
+  })
+  if (selectedSmlId.value) {
+    await loadSmlContent(selectedSmlId.value)
+  } else if (config.value.smlId) {
+    selectedSmlId.value = config.value.smlId
+    await loadSmlContent(config.value.smlId)
+  }
+})
+
+watch(smlTreeData, () => {
+  if (smlPickerVisible.value) {
+    highlightExistingNode()
+  }
+})
+
 // Watch rules/target changes that happen via v-model in template
 watch(() => config.value.rules, () => onRuleConfigChange(), { deep: true })
-watch(() => config.value.defaultStepIdx, () => onRuleConfigChange())</script>
+watch(() => config.value.defaultStepIdx, () => onRuleConfigChange())
+</script>
 
 <style scoped>
 .rule-item {
@@ -244,5 +470,53 @@ watch(() => config.value.defaultStepIdx, () => onRuleConfigChange())</script>
 
 .receive-tabs :deep(.el-tabs__content) {
   padding: 0;
+}
+
+.sml-picker-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+
+.sml-picker-preview {
+  font-size: 12px;
+  color: #606266;
+}
+
+.sml-picker-toolbar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sml-picker-split {
+  display: flex;
+  gap: 12px;
+  height: 400px;
+}
+
+.sml-picker-left {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.sml-picker-right {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  padding: 8px;
+  overflow: auto;
+}
+
+.monaco-container {
+  width: 100%;
+  height: 100%;
 }
 </style>
