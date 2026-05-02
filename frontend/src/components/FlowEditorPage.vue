@@ -458,7 +458,6 @@ provide('onRuleConfigChange', () => nextTick(() => syncRuleEdges()))
 function syncRuleEdges() {
   if (isLoadingFlow.value) return
   const sorted = sortedNodes.value
-  const nodeIdxToId = (idx: number) => sorted[idx]?.id
 
   edges.value = edges.value.filter(e => !e.id.startsWith('_rule_'))
 
@@ -466,9 +465,17 @@ function syncRuleEdges() {
     const cfg = node.data?.config
     if (node.data?.stepType !== 'receive') continue
 
-    const addRuleEdge = (idx: number | undefined, label: string, suffix: string, color: string) => {
+    const addRuleEdge = (idx: number | undefined, label: string, suffix: string, color: string, useFiltered: boolean = false) => {
       if (idx === undefined || idx === null) return
-      const targetId = nodeIdxToId(idx)
+      let targetId: string | undefined
+      if (useFiltered) {
+        // Rule target index is based on filtered list (excluding current node)
+        const filtered = sorted.filter(n => n.id !== node.id)
+        targetId = filtered[idx]?.id
+      } else {
+        // Default target index is based on full sorted list
+        targetId = sorted[idx]?.id
+      }
       if (!targetId || targetId === node.id) return
       edges.value.push({
         id: `_rule_${node.id}_${suffix}`,
@@ -487,7 +494,7 @@ function syncRuleEdges() {
         const rule = cfg.rules[ri]
         const varName = rule.variable || '?'
         const val = rule.value || '?'
-        addRuleEdge(rule.targetStepIdx, `${varName} ${rule.operator === 'equals' ? '=' : '∋'} ${val}`, `r${ri}`, '#e6a23c')
+        addRuleEdge(rule.targetStepIdx, `${varName} ${rule.operator === 'equals' ? '=' : '∋'} ${val}`, `r${ri}`, '#e6a23c', true)
       }
     }
 
