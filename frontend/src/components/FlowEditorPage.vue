@@ -767,12 +767,15 @@ let smlSyncing = false  // Guard: suppress change handler during setValue
 watch(selectedNode, async (node) => {
   if (!node || node.data.stepType !== 'send') return
 
-  if (!smlEditorReady) {
+  if (!smlEditorReady || !smlEditor) {
     // First time: create the editor
     await nextTick()
+    await nextTick()
     if (!smlEditorRef.value) return
+    const el = smlEditorRef.value
+    if (el.offsetWidth === 0 || el.offsetHeight === 0) return
     registerSMLLanguage()
-    smlEditor = monaco.editor.create(smlEditorRef.value, {
+    smlEditor = monaco.editor.create(el, {
       value: node.data.config?.sml || '',
       language: 'sml',
       theme: 'sml-light',
@@ -781,7 +784,7 @@ watch(selectedNode, async (node) => {
       scrollBeyondLastLine: false,
       wordWrap: 'on',
       lineNumbers: 'on',
-      automaticLayout: false,
+      automaticLayout: true,
       tabSize: 2,
     })
     smlEditorReady = true
@@ -796,9 +799,9 @@ watch(selectedNode, async (node) => {
     // Always update content when switching to a (possibly different) Send node
     const newVal = node.data.config?.sml || ''
     smlSyncing = true
-    smlEditor?.setValue(newVal)
+    smlEditor.setValue(newVal)
     smlSyncing = false
-    nextTick(() => smlEditor?.layout())
+    smlEditor.layout()
   }
 }, { immediate: true })
 
@@ -1095,7 +1098,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeyDown)
-  if (smlEditor) { smlEditor.dispose(); smlEditor = null }
+  if (smlEditor) { smlEditor.dispose(); smlEditor = null; smlEditorReady = false }
   if (fnEditor) { fnEditor.dispose(); fnEditor = null }
 })
 </script>
