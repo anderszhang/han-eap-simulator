@@ -14,11 +14,11 @@ func NewFlowFunctionRepository(db *sql.DB) *FlowFunctionRepository {
 	return &FlowFunctionRepository{db: db}
 }
 
-const flowFunctionCols = `ff.id, ff.name, ff.description, ff.params, ff.script, ff.scope, ff.flow_id, ff.user_id, u.username, ff.create_time, ff.update_time`
+const flowFunctionCols = `ff.id, ff.name, ff.description, ff.params, ff.script, ff.script_js, ff.scope, ff.flow_id, ff.user_id, u.username, ff.create_time, ff.update_time`
 
 func scanFlowFunction(scanner interface{ Scan(...interface{}) error }) (*models.FlowFunction, error) {
 	var f models.FlowFunction
-	if err := scanner.Scan(&f.ID, &f.Name, &f.Description, &f.Params, &f.Script, &f.Scope, &f.FlowID, &f.UserID, &f.Username, &f.CreateTime, &f.UpdateTime); err != nil {
+	if err := scanner.Scan(&f.ID, &f.Name, &f.Description, &f.Params, &f.Script, &f.ScriptJs, &f.Scope, &f.FlowID, &f.UserID, &f.Username, &f.CreateTime, &f.UpdateTime); err != nil {
 		return nil, err
 	}
 	return &f, nil
@@ -66,8 +66,8 @@ func (r *FlowFunctionRepository) GetByID(id int) (*models.FlowFunction, error) {
 
 func (r *FlowFunctionRepository) Create(f *models.FlowFunction) (int64, error) {
 	result, err := r.db.Exec(
-		`INSERT INTO flow_function (name, description, params, script, scope, flow_id, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		f.Name, f.Description, f.Params, f.Script, f.Scope, f.FlowID, f.UserID,
+		`INSERT INTO flow_function (name, description, params, script, script_js, scope, flow_id, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		f.Name, f.Description, f.Params, f.Script, f.ScriptJs, f.Scope, f.FlowID, f.UserID,
 	)
 	if err != nil {
 		return 0, err
@@ -77,8 +77,8 @@ func (r *FlowFunctionRepository) Create(f *models.FlowFunction) (int64, error) {
 
 func (r *FlowFunctionRepository) Update(f *models.FlowFunction) error {
 	_, err := r.db.Exec(
-		`UPDATE flow_function SET name=?, description=?, params=?, script=?, scope=?, flow_id=?, update_time=CURRENT_TIMESTAMP WHERE id=?`,
-		f.Name, f.Description, f.Params, f.Script, f.Scope, f.FlowID, f.ID,
+		`UPDATE flow_function SET name=?, description=?, params=?, script=?, script_js=?, scope=?, flow_id=?, update_time=CURRENT_TIMESTAMP WHERE id=?`,
+		f.Name, f.Description, f.Params, f.Script, f.ScriptJs, f.Scope, f.FlowID, f.ID,
 	)
 	return err
 }

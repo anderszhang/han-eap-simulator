@@ -179,6 +179,7 @@ func main() {
 			apiAuthorized.POST("/flow-function", flowFunctionHandler.Create)
 			apiAuthorized.PUT("/flow-function/:id", flowFunctionHandler.Update)
 			apiAuthorized.DELETE("/flow-function/:id", flowFunctionHandler.Delete)
+			apiAuthorized.POST("/flow-function/test", flowFunctionHandler.Test)
 
 			apiAuthorized.GET("/checklist", checklistHandler.GetAll)
 			apiAuthorized.GET("/checklist-options", checklistHandler.GetAllNames)

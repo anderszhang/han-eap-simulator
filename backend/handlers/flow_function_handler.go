@@ -106,3 +106,19 @@ func (h *FlowFunctionHandler) Delete(c *gin.Context) {
 
 	utils.SuccessResponse(c, http.StatusOK, gin.H{"id": id})
 }
+
+func (h *FlowFunctionHandler) Test(c *gin.Context) {
+	var req models.FlowFunctionTestRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	resp, err := h.fnService.Test(&req)
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	utils.SuccessResponse(c, http.StatusOK, resp)
+}

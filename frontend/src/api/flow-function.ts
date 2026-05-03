@@ -21,5 +21,9 @@ export const flowFunctionApi = {
 
   delete(id: number): Promise<any> {
     return api.delete(`/flow-function/${id}`)
+  },
+
+  test(data: { script: string; params?: Record<string, string>; sampleSml?: string; vars?: Record<string, string> }): Promise<any> {
+    return api.post('/flow-function/test', data)
   }
 }

@@ -818,6 +818,7 @@ type StepConfig struct {
 	FlowVariables     []FlowVariable     `json:"flowVariables,omitempty"`
 	NodeVariables     []FlowVariable     `json:"nodeVariables,omitempty"`
 	Script            string             `json:"script,omitempty"`
+	ScriptJs          string             `json:"scriptJs,omitempty"`
 	ComputedVariables []ComputedVariable `json:"computedVariables,omitempty"`
 }
 
@@ -850,7 +851,7 @@ func (e *flowExec) doFunction(m *Manager, cfg StepConfig) error {
 
 	logEntries := make([]string, 0)
 	vm.Set("GoUtils", map[string]any{
-		"getNode": func(call goja.FunctionCall) goja.Value {
+		"parseLastRecv": func(call goja.FunctionCall) goja.Value {
 			if len(call.Arguments) < 1 {
 				return goja.Undefined()
 			}
@@ -864,6 +865,28 @@ func (e *flowExec) doFunction(m *Manager, cfg StepConfig) error {
 			}
 			return vm.ToValue(node)
 		},
+		"getContext": func(call goja.FunctionCall) goja.Value {
+			info := map[string]any{
+				"sxFy":    "",
+				"summary": "",
+				"raw":     e.lastRecv,
+				"node":    nil,
+			}
+			if e.lastRecv != "" {
+				msgs, errs := sml.ParseHSMSSlow(e.lastRecv)
+				if len(errs) == 0 && len(msgs) > 0 {
+					msg := msgs[0]
+					info["sxFy"] = fmt.Sprintf("S%dF%d", msg.StreamCode(), msg.FunctionCode())
+					summary := e.lastRecv
+					if len(summary) > 200 {
+						summary = summary[:200] + "..."
+					}
+					info["summary"] = summary
+					info["node"] = e.getNodeByPath("")
+				}
+			}
+			return vm.ToValue(info)
+		},
 		"log": func(call goja.FunctionCall) goja.Value {
 			parts := make([]string, len(call.Arguments))
 			for i, arg := range call.Arguments {
@@ -875,10 +898,23 @@ func (e *flowExec) doFunction(m *Manager, cfg StepConfig) error {
 		},
 	})
 
-	wrappedScript := "(function() {\n" + cfg.Script + "\n})()"
-	value, err := vm.RunString(wrappedScript)
+	scriptToRun := cfg.ScriptJs
+	if scriptToRun == "" {
+		scriptToRun = cfg.Script
+	}
+	_, err := vm.RunString(scriptToRun)
 	if err != nil {
 		return fmt.Errorf("script error: %v", err)
+	}
+
+	mainVal := vm.Get("main")
+	if mainVal == nil {
+		return fmt.Errorf("main function not defined")
+	}
+
+	value, err := vm.RunString("main()")
+	if err != nil {
+		return fmt.Errorf("main() error: %v", err)
 	}
 
 	for _, entry := range logEntries {
@@ -901,95 +937,12 @@ func (e *flowExec) doFunction(m *Manager, cfg StepConfig) error {
 }
 
 func (e *flowExec) executeFunctionScript(m *Manager, script string, params map[string]string) (string, error) {
-	vm := goja.New()
-
-	varsMap := vm.NewObject()
-	for k, v := range e.vars {
-		varsMap.Set(k, v)
-	}
-	vm.Set("vars", varsMap)
-
-	if len(params) > 0 {
-		paramsMap := vm.NewObject()
-		for k, v := range params {
-			paramsMap.Set(k, v)
-		}
-		vm.Set("params", paramsMap)
-	} else {
-		vm.Set("params", vm.NewObject())
-	}
-
-	vm.Set("GoUtils", map[string]any{
-		"getNode": func(call goja.FunctionCall) goja.Value {
-			if len(call.Arguments) < 1 {
-				return goja.Undefined()
-			}
-			path, ok := call.Arguments[0].Export().(string)
-			if !ok {
-				return goja.Undefined()
-			}
-			node := e.getNodeByPath(path)
-			if node == nil {
-				return goja.Null()
-			}
-			return vm.ToValue(node)
-		},
-		"log": func(call goja.FunctionCall) goja.Value {
-			return goja.Undefined()
-		},
-	})
-
-	wrappedScript := "(function() {\n" + script + "\n})()"
-	value, err := vm.RunString(wrappedScript)
-	if err != nil {
-		return "", fmt.Errorf("script error: %v", err)
-	}
-
-	switch v := value.Export().(type) {
-	case string:
-		return v, nil
-	default:
-		return fmt.Sprintf("%v", v), nil
-	}
+	result, _, err := RunFunctionScript(e.lastRecv, e.vars, script, params)
+	return result, err
 }
 
 func (e *flowExec) getNodeByPath(indexPath string) map[string]any {
-	if e.lastRecv == "" {
-		return nil
-	}
-	msgs, errs := sml.ParseHSMSSlow(e.lastRecv)
-	if len(errs) > 0 || len(msgs) == 0 {
-		return nil
-	}
-	msg := msgs[0]
-	root := msg.Item()
-
-	indices := strings.Split(indexPath, ",")
-	indexPathInts := make([]int, 0, len(indices))
-	for _, idx := range indices {
-		idx = strings.TrimSpace(idx)
-		if idx == "" {
-			continue
-		}
-		n, err := strconv.Atoi(idx)
-		if err != nil {
-			return nil
-		}
-		indexPathInts = append(indexPathInts, n)
-	}
-
-	var target secs2.Item
-	if len(indexPathInts) == 0 {
-		target = root
-	} else {
-		var err error
-		target, err = root.Get(indexPathInts...)
-		if err != nil {
-			return nil
-		}
-	}
-
-	return itemToMap(target)
+	return GetNodeByPath(e.lastRecv, indexPath)
 }
 
 func itemToMap(item secs2.Item) map[string]any {

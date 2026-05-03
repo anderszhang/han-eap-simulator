@@ -116,10 +116,6 @@
           @change="onSmlSelected"
         />
       </div>
-      <div v-if="selectedSmlName" style="margin-bottom: 8px">
-        <el-tag size="small" type="info"><el-icon style="margin-right:4px;vertical-align:middle"><Document /></el-icon>{{ selectedSmlName }}</el-tag>
-      </div>
-
       <div class="sml-picker-split">
         <div class="sml-picker-left">
           <div ref="monacoContainerRef" class="monaco-container"></div>
@@ -397,9 +393,15 @@ watch(smlPickerVisible, async (visible) => {
   }
 })
 
-watch(smlTreeData, () => {
+watch(smlTreeData, async () => {
   if (smlPickerVisible.value) {
     highlightExistingNode()
+    await nextTick()
+    if (smlTreeRef.value && smlTreeData.value.length) {
+      smlTreeData.value.forEach((node: any) => {
+        smlTreeRef.value.expandNode(node)
+      })
+    }
   }
 })
 

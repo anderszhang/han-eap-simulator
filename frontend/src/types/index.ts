@@ -300,6 +300,7 @@ export interface FlowFunction {
   description: string
   params: string
   script: string
+  scriptJs: string
   scope: 'global' | 'flow'
   flowId: number | null
   userId: number
@@ -313,6 +314,7 @@ export interface FlowFunctionRequest {
   description: string
   params: string
   script: string
+  scriptJs: string
   scope: 'global' | 'flow'
   flowId?: number | null
 }

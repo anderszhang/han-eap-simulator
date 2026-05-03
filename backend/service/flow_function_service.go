@@ -6,6 +6,7 @@ import (
 
 	"eap-simulator/models"
 	"eap-simulator/repository"
+	"eap-simulator/secs"
 )
 
 type FlowFunctionService struct {
@@ -43,6 +44,7 @@ func (s *FlowFunctionService) Create(req *models.FlowFunctionRequest, userID int
 		Description: req.Description,
 		Params:      req.Params,
 		Script:      req.Script,
+		ScriptJs:    req.ScriptJs,
 		Scope:       req.Scope,
 		FlowID:      req.FlowID,
 		UserID:      userID,
@@ -61,6 +63,7 @@ func (s *FlowFunctionService) Update(id int, req *models.FlowFunctionRequest) er
 		Description: req.Description,
 		Params:      req.Params,
 		Script:      req.Script,
+		ScriptJs:    req.ScriptJs,
 		Scope:       req.Scope,
 		FlowID:      req.FlowID,
 	}
@@ -73,4 +76,19 @@ func (s *FlowFunctionService) Delete(id int) error {
 
 func (s *FlowFunctionService) GetByIDs(ids []int) ([]models.FlowFunction, error) {
 	return s.repo.GetByIDs(ids)
+}
+
+func (s *FlowFunctionService) Test(req *models.FlowFunctionTestRequest) (*models.FlowFunctionTestResponse, error) {
+	result, logs, err := secs.RunFunctionScript(req.SampleSML, req.Vars, req.Script, req.Params)
+	if err != nil {
+		return &models.FlowFunctionTestResponse{
+			Result: "",
+			Logs:   logs,
+			Error:  err.Error(),
+		}, nil
+	}
+	return &models.FlowFunctionTestResponse{
+		Result: result,
+		Logs:   logs,
+	}, nil
 }

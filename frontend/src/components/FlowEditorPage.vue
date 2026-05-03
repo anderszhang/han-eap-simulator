@@ -57,7 +57,7 @@
           <el-icon><Upload /></el-icon>
           Publish
         </el-button>
-        <el-button type="primary" @click="handleSave" :loading="saving">
+        <el-button type="primary" @click="handleSave" :loading="saving" size="small">
           <el-icon><Check /></el-icon>
           Save
         </el-button>
@@ -192,52 +192,6 @@
 
       <!-- Right Panel: Properties -->
       <div class="panel-right">
-        <!-- Function Editor Mode -->
-        <template v-if="editingFnId !== null">
-          <div class="props-content fn-edit-content">
-            <div class="fn-edit-header">
-              <el-button text size="small" @click="closeFnEditor">
-                <el-icon><ArrowLeft /></el-icon>
-                Functions
-              </el-button>
-              <el-button type="primary" size="small" @click="saveFlowFunction" :loading="fnSaving">
-                Save
-              </el-button>
-            </div>
-            <el-form label-width="60px" size="small" class="fn-edit-form">
-              <el-form-item label="Name" required>
-                <el-input v-model="editingFnForm.name" placeholder="Function name" />
-              </el-form-item>
-              <el-form-item label="Desc">
-                <el-input v-model="editingFnForm.description" placeholder="Function description" />
-              </el-form-item>
-              <el-form-item label="Scope">
-                <el-radio-group v-model="editingFnForm.scope">
-                  <el-radio value="global">Global</el-radio>
-                  <el-radio value="flow">Flow</el-radio>
-                </el-radio-group>
-              </el-form-item>
-              <el-form-item label="Params">
-                <div class="fn-params-editor">
-                  <div v-for="(_p, idx) in editingFnParams" :key="idx" class="fn-param-row">
-                    <el-input v-model="editingFnParams[idx]" placeholder="param name" size="small" style="flex: 1" />
-                    <el-button type="danger" :icon="Delete" circle size="small" @click="editingFnParams.splice(idx, 1)" />
-                  </div>
-                  <el-button type="primary" link size="small" @click="editingFnParams.push('')">
-                    <el-icon><Plus /></el-icon> Add Param
-                  </el-button>
-                </div>
-              </el-form-item>
-            </el-form>
-            <div class="fn-edit-hint">
-              Available: <code>GoUtils.getNode(path)</code> <code>GoUtils.log(...)</code> <code>vars.x</code> <code>params.name</code>
-            </div>
-            <div ref="fnEditorRef" class="fn-editor-container"></div>
-          </div>
-        </template>
-
-        <!-- Node Properties Mode -->
-        <template v-else>
         <div v-if="selectedNode" class="props-content">
           <!-- Send: separate layout with full-width SML -->
           <div class="send-panel" :class="{ 'panel-hidden': selectedNode.data.stepType !== 'send' }">
@@ -328,7 +282,6 @@
           <el-icon :size="32" color="#dcdfe6"><InfoFilled /></el-icon>
           <p>Select a node to edit properties</p>
         </div>
-        </template>
       </div>
     </div>
 
@@ -347,6 +300,117 @@
         <el-button type="primary" :loading="saveTemplateLoading" @click="handleSaveTemplate">Save</el-button>
       </template>
     </el-dialog>
+
+    <!-- Function Editor Dialog -->
+    <el-dialog
+      v-model="fnDialogVisible"
+      :title="editingFnId && editingFnId !== 0 ? 'Edit Function' : 'New Function'"
+      width="1100px"
+      :destroy-on-close="true"
+      :close-on-click-modal="false"
+      @close="closeFnEditor"
+    >
+      <div class="fn-dialog-body">
+        <div class="fn-dialog-left">
+          <el-form label-width="60px" size="small" class="fn-edit-form">
+            <el-form-item label="Name" required>
+              <el-input v-model="editingFnForm.name" placeholder="Function name" />
+            </el-form-item>
+            <el-form-item label="Desc">
+              <el-input v-model="editingFnForm.description" placeholder="Function description" />
+            </el-form-item>
+            <el-form-item label="Scope">
+              <el-radio-group v-model="editingFnForm.scope">
+                <el-radio value="global">Global</el-radio>
+                <el-radio value="flow">Flow</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item label="Params">
+              <div class="fn-params-editor">
+                <div v-for="(_p, idx) in editingFnParams" :key="idx" class="fn-param-row">
+                  <el-input v-model="editingFnParams[idx]" placeholder="param name" size="small" style="flex: 1" />
+                  <el-button type="danger" :icon="Delete" circle size="small" @click="editingFnParams.splice(idx, 1)" />
+                </div>
+                <el-button type="primary" link size="small" @click="editingFnParams.push('')">
+                  <el-icon><Plus /></el-icon> Add Param
+                </el-button>
+              </div>
+            </el-form-item>
+          </el-form>
+          <div class="fn-edit-hint">
+            Available: <code>GoUtils.parseLastRecv(path)</code> <code>GoUtils.log(...)</code> <code>vars.x</code> <code>params.name</code>
+          </div>
+          <div ref="fnEditorRef" class="fn-editor-container"></div>
+        </div>
+        <div class="fn-dialog-right" :class="{ collapsed: fnTestPanelCollapsed }">
+          <template v-if="!fnTestPanelCollapsed">
+            <div class="fn-test-panel">
+              <div class="fn-test-header">
+                <span class="fn-test-title">Test Function</span>
+                <div class="fn-test-header-actions">
+                  <el-button type="primary" size="small" @click="runFunctionTest" :loading="fnTestLoading">Run</el-button>
+                  <el-button text size="small" title="Collapse test panel" @click="fnTestPanelCollapsed = true">
+                    <el-icon><ArrowRight /></el-icon>
+                  </el-button>
+                </div>
+              </div>
+            <el-form label-width="80px" size="small">
+              <el-form-item label="SML Source">
+                <el-select-v2
+                  v-model="selectedTestSmlId"
+                  :options="smlFlatOptions"
+                  placeholder="Quick select from SML library..."
+                  size="small"
+                  clearable
+                  style="width: 100%"
+                  @change="onTestSmlSelected"
+                />
+              </el-form-item>
+              <el-form-item label="Sample SML">
+                <el-input v-model="fnTestSampleSML" type="textarea" :rows="15" placeholder="Paste received SML here..." />
+                <div class="fn-test-hint">GoUtils.parseLastRecv() parses from the SML above (lastRecv context)</div>
+              </el-form-item>
+              <el-form-item label="Vars">
+                <div class="fn-test-vars">
+                  <div v-for="(_key, idx) in fnTestVarKeys" :key="idx" class="fn-test-var-row">
+                    <el-input v-model="fnTestVarKeys[idx]" placeholder="name" size="small" style="width: 100px" />
+                    <el-input v-model="fnTestVars[fnTestVarKeys[idx]]" placeholder="value" size="small" style="flex: 1" />
+                    <el-button type="danger" :icon="Delete" circle size="small" @click="fnTestVarKeys.splice(idx, 1)" />
+                  </div>
+                  <el-button type="primary" link size="small" @click="fnTestVarKeys.push('')">
+                    <el-icon><Plus /></el-icon> Add Var
+                  </el-button>
+                </div>
+              </el-form-item>
+            </el-form>
+            <div v-if="fnTestError" class="fn-test-error">
+              <el-alert :title="fnTestError" type="error" :closable="false" />
+            </div>
+            <div v-if="fnTestResult !== '' || fnTestLogs.length > 0" class="fn-test-result">
+              <div v-if="fnTestResult !== ''" class="fn-test-result-section">
+                <div class="fn-test-label">Result:</div>
+                <pre class="result-pre">{{ formattedTestResult }}</pre>
+              </div>
+              <div v-if="fnTestLogs.length > 0" class="fn-test-result-section">
+                <div class="fn-test-label">Logs:</div>
+                <pre class="logs-pre">{{ fnTestLogs.join('\n') }}</pre>
+              </div>
+            </div>
+          </div>
+          </template>
+          <div v-else class="fn-test-collapsed-bar">
+            <el-button text size="small" title="Expand test panel" @click="fnTestPanelCollapsed = false">
+              <el-icon><ArrowLeft /></el-icon>
+            </el-button>
+            <span class="fn-test-collapsed-label">Test</span>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="closeFnEditor">Cancel</el-button>
+        <el-button type="primary" :loading="fnSaving" @click="saveFlowFunction">Save</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -355,7 +419,7 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick, provide } from 
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
-  ArrowLeft, Check, Delete, Promotion, Message, Clock,
+  ArrowLeft, ArrowRight, Check, Delete, Promotion, Message, Clock,
   Connection, InfoFilled, Plus, VideoPlay, Upload, CircleCheck, MoreFilled
 } from '@element-plus/icons-vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
@@ -377,6 +441,17 @@ import FlowNode from './flow-editor/FlowNode.vue'
 import ReceiveProperties from './flow-editor/ReceiveProperties.vue'
 import * as monaco from 'monaco-editor'
 import { registerSMLLanguage } from '../utils/smlLanguage'
+import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
+import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
+
+self.MonacoEnvironment = {
+  getWorker(_: any, label: string) {
+    if (label === 'typescript' || label === 'javascript') {
+      return new tsWorker()
+    }
+    return new editorWorker()
+  }
+}
 
 const router = useRouter()
 const route = useRoute()
@@ -400,7 +475,7 @@ const isDirty = ref(false)
 const isPublished = ref(false)
 const isLoadingFlow = ref(false)
 const isDragOver = ref(false)
-const interactionMode = ref<'select' | 'pan'>('select')
+const interactionMode = ref<'select' | 'pan'>('pan')
 const runEngineId = ref<number | null>(null)
 const engines = ref<any[]>([])
 
@@ -417,6 +492,88 @@ const editingFnForm = ref({ name: '', description: '', script: '', scope: 'flow'
 const editingFnParams = ref<string[]>([])
 const fnEditorRef = ref<HTMLElement>()
 let fnEditor: monaco.editor.IStandaloneCodeEditor | null = null
+const fnDialogVisible = ref(false)
+
+// ===== Function Test =====
+const fnTestSampleSML = ref('')
+const fnTestVars = ref<Record<string, string>>({})
+const fnTestResult = ref('')
+const fnTestLogs = ref<string[]>([])
+const fnTestError = ref('')
+const fnTestLoading = ref(false)
+const fnTestPanelCollapsed = ref(true)
+const fnTestVarKeys = ref<string[]>([])
+const selectedTestSmlId = ref<number | null>(null)
+
+function extractScriptRefs(script: string): { vars: string[]; params: string[] } {
+  const vars = new Set<string>()
+  const params = new Set<string>()
+  const varRe = /vars\.(\w+)/g
+  const paramRe = /params\.(\w+)/g
+  let m: RegExpExecArray | null
+  while ((m = varRe.exec(script)) !== null) vars.add(m[1])
+  while ((m = paramRe.exec(script)) !== null) params.add(m[1])
+  return { vars: Array.from(vars), params: Array.from(params) }
+}
+
+function getFnTestStorageKey(fnId: number | null): string {
+  return `eap_fn_test_${fnId || 'draft'}`
+}
+
+function saveFnTestData(fnId: number | null) {
+  const data = {
+    sampleSml: fnTestSampleSML.value,
+    vars: Object.fromEntries(fnTestVarKeys.value.filter(k => k.trim()).map(k => [k, fnTestVars.value[k] || ''])),
+    smlId: selectedTestSmlId.value,
+  }
+  localStorage.setItem(getFnTestStorageKey(fnId), JSON.stringify(data))
+}
+
+function loadFnTestData(fnId: number | null, script: string) {
+  const raw = localStorage.getItem(getFnTestStorageKey(fnId))
+  const refs = extractScriptRefs(script)
+  if (raw) {
+    try {
+      const data = JSON.parse(raw)
+      fnTestSampleSML.value = data.sampleSml || ''
+      selectedTestSmlId.value = data.smlId || null
+      const savedVars: Record<string, string> = data.vars || {}
+      const keys = [...new Set([...Object.keys(savedVars), ...refs.vars])]
+      fnTestVarKeys.value = keys
+      fnTestVars.value = Object.fromEntries(keys.map(k => [k, savedVars[k] || '']))
+      return
+    } catch { /* ignore */ }
+  }
+  fnTestSampleSML.value = ''
+  selectedTestSmlId.value = null
+  fnTestVarKeys.value = refs.vars
+  fnTestVars.value = Object.fromEntries(refs.vars.map(k => [k, '']))
+}
+
+const formattedTestResult = computed(() => {
+  const r = fnTestResult.value
+  if (!r) return ''
+  try {
+    const obj = JSON.parse(r)
+    return JSON.stringify(obj, null, 2)
+  } catch {
+    return r
+  }
+})
+
+const smlFlatOptions = computed(() => {
+  const options: { value: number; label: string }[] = []
+  function walk(nodes: any[]) {
+    for (const n of nodes || []) {
+      if (n.type === 'sml') {
+        options.push({ value: n.id, label: n.name })
+      }
+      if (n.children) walk(n.children)
+    }
+  }
+  walk(smlTreeData.value)
+  return options
+})
 
 // ===== SML Inline Editor =====
 const smlEditorRef = ref<HTMLElement>()
@@ -541,14 +698,52 @@ watch(edges, () => markDirty(), { deep: true })
 watch(stepInterval, () => markDirty())
 
 // ===== Function Inline Editor =====
-watch(editingFnId, async (id) => {
+watch(fnDialogVisible, async (visible) => {
   if (fnEditor) { fnEditor.dispose(); fnEditor = null }
-  if (id === null) return
+  if (!visible) return
   await nextTick()
   if (!fnEditorRef.value) return
+
+  const tsModule = (monaco.languages as any).typescript
+  if (tsModule && tsModule.typescriptDefaults) {
+    tsModule.typescriptDefaults.addExtraLib(
+      `declare const vars: { [key: string]: string };\n` +
+      `declare const params: { [key: string]: string };\n` +
+      `declare interface SecsNode {\n` +
+      `  type: string;\n` +
+      `  size: number;\n` +
+      `  value: string;\n` +
+      `  children?: SecsNode[];\n` +
+      `}\n` +
+      `declare interface SecsContext {\n` +
+      `  sxFy: string;\n` +
+      `  summary: string;\n` +
+      `  raw: string;\n` +
+      `  node: SecsNode | null;\n` +
+      `}\n` +
+      `declare namespace GoUtils {\n` +
+      `  /** 解析 lastRecv（最后收到的 SECS 报文）中指定索引路径的节点 */\n` +
+      `  export function parseLastRecv(path: string): SecsNode | null;\n` +
+      `  /** 获取当前脚本执行的上下文信息（lastRecv 的 SxFy 和摘要） */\n` +
+      `  export function getContext(): SecsContext;\n` +
+      `  export function log(...args: any[]): void;\n` +
+      `}\n`,
+      'file:///flow-function.d.ts'
+    )
+    tsModule.typescriptDefaults.setCompilerOptions({
+      allowNonTsExtensions: true,
+      target: tsModule.ScriptTarget?.ES2015 || 2,
+      noEmit: false,
+      lib: ['es2015'],
+    })
+    console.log('[Monaco] TypeScript extra lib added')
+  } else {
+    console.warn('[Monaco] TypeScript module not available')
+  }
+
   fnEditor = monaco.editor.create(fnEditorRef.value, {
     value: editingFnForm.value.script,
-    language: 'javascript',
+    language: 'typescript',
     theme: 'vs',
     fontSize: 12,
     minimap: { enabled: false },
@@ -557,9 +752,14 @@ watch(editingFnId, async (id) => {
     lineNumbers: 'on',
     automaticLayout: true,
     tabSize: 2,
+    quickSuggestions: true,
+    suggestOnTriggerCharacters: true,
   })
   fnEditor!.onDidChangeModelContent(() => {
     editingFnForm.value.script = fnEditor?.getValue() || ''
+  })
+  fnEditor!.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+    runFunctionTest()
   })
 })
 
@@ -682,10 +882,6 @@ function restoreSmlFolder(smlId: number) {
 
 function onPaneClick() {
   selectedNode.value = null
-  // Close function editor when clicking empty canvas
-  if (editingFnId.value !== null) {
-    closeFnEditor()
-  }
 }
 
 function onNodeDragStop() {
@@ -726,16 +922,101 @@ function openFunctionDrawer(fn?: FlowFunction) {
       const parsed = JSON.parse(fn.params || '[]')
       editingFnParams.value = Array.isArray(parsed) ? parsed : []
     } catch { editingFnParams.value = [] }
+    loadFnTestData(fn.id, fn.script)
   } else {
-    editingFnId.value = 0  // Use 0 as sentinel for new function
-    editingFnForm.value = { name: '', description: '', script: '', scope: flowId.value ? 'flow' : 'global' }
+    editingFnId.value = 0
+    editingFnForm.value = {
+      name: '',
+      description: '',
+      script: 'function main() {\n  \n}',
+      scope: flowId.value ? 'flow' : 'global'
+    }
     editingFnParams.value = []
+    loadFnTestData(null, editingFnForm.value.script)
   }
+  fnDialogVisible.value = true
 }
 
 function closeFnEditor() {
+  saveFnTestData(editingFnId.value)
+  fnDialogVisible.value = false
   editingFnId.value = null
   if (fnEditor) { fnEditor.dispose(); fnEditor = null }
+}
+
+async function compileScript(): Promise<string> {
+  const code = fnEditor?.getValue() || editingFnForm.value.script
+  // Quick path: no obvious TypeScript syntax, return as-is
+  if (!/:\s*(string|number|boolean|any|void|SecsNode|SecsContext|Record|Map|Array)\b/.test(code)) {
+    return code
+  }
+  // Try Monaco TypeScript worker
+  const model = fnEditor?.getModel()
+  if (model) {
+    try {
+      const tsModule = monaco.languages.typescript as any
+      const worker = await tsModule.getTypeScriptWorker()
+      const client = await worker(model.uri)
+      const result = await client.getEmitOutput(model.uri.toString())
+      if (result.outputFiles && result.outputFiles.length > 0 && result.outputFiles[0].text) {
+        const compiled = result.outputFiles[0].text.trim()
+        // Verify: compiled code should not contain TS annotations
+        if (!/:\s*(string|number|boolean|any|void|SecsNode|SecsContext)\b/.test(compiled)) {
+          return compiled
+        }
+      }
+    } catch (e) {
+      console.warn('[Monaco] getEmitOutput failed:', e)
+    }
+  }
+  throw new Error('TypeScript compilation failed. Please remove type annotations (e.g. :string, :SecsNode) or check syntax.')
+}
+
+async function runFunctionTest() {
+  if (!editingFnForm.value.script.trim()) {
+    ElMessage.warning('Script is empty')
+    return
+  }
+  fnTestLoading.value = true
+  fnTestError.value = ''
+  fnTestResult.value = ''
+  fnTestLogs.value = []
+  saveFnTestData(editingFnId.value)
+  try {
+    const vars: Record<string, string> = {}
+    for (const key of fnTestVarKeys.value) {
+      if (key.trim()) vars[key.trim()] = fnTestVars.value[key] || ''
+    }
+    const params: Record<string, string> = {}
+    for (let i = 0; i < editingFnParams.value.length; i++) {
+      const p = editingFnParams.value[i]
+      if (p.trim()) params[p.trim()] = ''
+    }
+    let jsScript: string
+    try {
+      jsScript = await compileScript()
+    } catch (compileErr: any) {
+      fnTestError.value = compileErr.message
+      fnTestLoading.value = false
+      return
+    }
+    const resp = await flowFunctionApi.test({
+      script: jsScript,
+      params,
+      sampleSml: fnTestSampleSML.value,
+      vars,
+    })
+    const data = resp.data?.data || resp.data
+    fnTestResult.value = data.result || ''
+    fnTestLogs.value = data.logs || []
+    if (data.error) {
+      fnTestError.value = data.error
+    }
+  } catch (e: any) {
+    fnTestError.value = e.response?.data?.error || e.message || 'Test failed'
+  } finally {
+    fnTestLoading.value = false
+  }
 }
 
 async function saveFlowFunction() {
@@ -745,11 +1026,20 @@ async function saveFlowFunction() {
   }
   fnSaving.value = true
   try {
+    let jsScript: string
+    try {
+      jsScript = await compileScript()
+    } catch (compileErr: any) {
+      ElMessage.error(compileErr.message)
+      fnSaving.value = false
+      return
+    }
     const payload: any = {
       name: editingFnForm.value.name,
       description: editingFnForm.value.description,
       params: JSON.stringify(editingFnParams.value.filter(p => p.trim())),
       script: editingFnForm.value.script,
+      scriptJs: jsScript,
       scope: editingFnForm.value.scope,
     }
     if (editingFnForm.value.scope === 'flow' && flowId.value) {
@@ -854,6 +1144,20 @@ async function loadSmlTree() {
     const resp = await smlApi.getTree()
     smlTreeData.value = resp.data?.data || resp.data || []
   } catch { smlTreeData.value = [] }
+}
+
+async function onTestSmlSelected(id: number | string) {
+  if (!id) {
+    fnTestSampleSML.value = ''
+    return
+  }
+  try {
+    const resp = await smlApi.getNode(Number(id))
+    const node = resp.data?.data || resp.data
+    if (node?.content) {
+      fnTestSampleSML.value = node.content
+    }
+  } catch { /* ignore */ }
 }
 
 async function onSmlSelected(id: number) {
@@ -1427,7 +1731,7 @@ onUnmounted(() => {
 
 .sml-editor-container {
   flex: 1;
-  min-height: 0;
+  min-height: 320px;
   border: 1px solid #dcdfe6;
   border-radius: 4px;
   overflow: hidden;
@@ -1528,19 +1832,54 @@ onUnmounted(() => {
   align-items: center;
 }
 
-/* ===== Function Inline Editor ===== */
-.fn-edit-content {
+/* ===== Function Dialog ===== */
+.fn-dialog-body {
   display: flex;
-  flex-direction: column;
-  height: 100%;
+  gap: 16px;
+  height: 600px;
 }
 
-.fn-edit-header {
+.fn-dialog-left {
+  flex: 1.2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fn-dialog-right {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-left: 1px solid #e4e7ed;
+  padding-left: 16px;
+}
+
+.fn-dialog-right.collapsed {
+  flex: 0 0 36px;
+  padding-left: 4px;
+  align-items: center;
+}
+
+.fn-test-collapsed-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 8px;
+  gap: 4px;
+}
+
+.fn-test-collapsed-label {
+  writing-mode: vertical-rl;
+  font-size: 11px;
+  color: #909399;
+  letter-spacing: 2px;
+}
+
+.fn-test-header-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  flex-shrink: 0;
+  gap: 4px;
 }
 
 .fn-edit-form :deep(.el-form-item) {
@@ -1565,9 +1904,91 @@ onUnmounted(() => {
 
 .fn-editor-container {
   flex: 1;
-  min-height: 0;
+  min-height: 200px;
   border: 1px solid #dcdfe6;
   border-radius: 4px;
   overflow: hidden;
+}
+
+.fn-test-panel {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  background: #f5f7fa;
+}
+
+.fn-test-hint {
+  font-size: 11px;
+  color: #909399;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+.fn-test-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.fn-test-title {
+  font-weight: 600;
+  font-size: 13px;
+  color: #303133;
+}
+
+.fn-test-vars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fn-test-var-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.fn-test-error {
+  margin-top: 10px;
+}
+
+.fn-test-result {
+  margin-top: 10px;
+}
+
+.fn-test-result-section {
+  margin-bottom: 8px;
+}
+
+.fn-test-result-section pre {
+  margin: 4px 0 0 0;
+  padding: 8px;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.result-pre {
+  background: #f0f9ff;
+  border-color: #91caff;
+  color: #0958d9;
+}
+
+.logs-pre {
+  background: #f6ffed;
+  border-color: #b7eb8f;
+  color: #389e0d;
+}
+
+.fn-test-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #606266;
 }
 </style>

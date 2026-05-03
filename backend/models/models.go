@@ -227,6 +227,7 @@ type FlowFunction struct {
 	Description string `json:"description"`
 	Params      string `json:"params"`
 	Script      string `json:"script"`
+	ScriptJs    string `json:"scriptJs"`
 	Scope       string `json:"scope"`
 	FlowID      *int   `json:"flowId"`
 	UserID      int    `json:"userId"`
@@ -240,8 +241,22 @@ type FlowFunctionRequest struct {
 	Description string `json:"description"`
 	Params      string `json:"params"`
 	Script      string `json:"script"`
+	ScriptJs    string `json:"scriptJs"`
 	Scope       string `json:"scope" binding:"required,oneof=global flow"`
 	FlowID      *int   `json:"flowId"`
+}
+
+type FlowFunctionTestRequest struct {
+	Script    string            `json:"script" binding:"required"`
+	Params    map[string]string `json:"params"`
+	SampleSML string            `json:"sampleSml"`
+	Vars      map[string]string `json:"vars"`
+}
+
+type FlowFunctionTestResponse struct {
+	Result string   `json:"result"`
+	Logs   []string `json:"logs"`
+	Error  string   `json:"error,omitempty"`
 }
 
 // Checklist models

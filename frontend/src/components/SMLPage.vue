@@ -576,7 +576,7 @@ const handleDelete = async (node: SMLNode) => {
     let confirmMsg = `Delete "${node.name}"?`
     if (node.type === 'folder') {
       const resp = await smlApi.countChildren(node.id)
-      const childCount = resp.data?.data || 0
+      const childCount = ((resp as any).data?.data) || 0
       if (childCount && childCount > 0) {
         confirmMsg = `Delete folder "${node.name}" and ALL ${childCount} child node(s) inside it? This action cannot be undone.`
       }
