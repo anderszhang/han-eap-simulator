@@ -15,6 +15,11 @@
               <el-form-item label="Name">
                 <el-input v-model="searchForm.name" placeholder="Flow Name" clearable style="width: 160px" />
               </el-form-item>
+              <el-form-item label="User">
+                <el-select v-model="searchForm.userId" placeholder="All" clearable filterable style="width: 140px">
+                  <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.id" />
+                </el-select>
+              </el-form-item>
               <el-form-item>
                 <el-button type="primary" @click="handleSearch">
                   <el-icon><Search /></el-icon> Search
@@ -51,13 +56,14 @@
                 <el-tag v-else type="info" size="small">Draft</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="createTime" label="Created" width="140" />
+            <el-table-column prop="username" label="Creator" width="100" />
+            <el-table-column prop="createTime" label="Created" width="165" />
             <el-table-column label="Actions" width="160" fixed="right">
               <template #default="{ row }">
-                <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit Flow"><el-icon><Edit /></el-icon></el-button>
-                <el-button size="small" @click="handleEditProps(row)" circle title="Edit Properties"><el-icon><SetUp /></el-icon></el-button>
+                <el-button v-if="row.userId === currentUser?.id" size="small" type="primary" @click="handleEdit(row)" circle title="Edit Flow"><el-icon><Edit /></el-icon></el-button>
+                <el-button v-if="row.userId === currentUser?.id" size="small" @click="handleEditProps(row)" circle title="Edit Properties"><el-icon><SetUp /></el-icon></el-button>
                 <el-button size="small" @click="handleDuplicate(row)" circle title="Duplicate"><el-icon><CopyDocument /></el-icon></el-button>
-                <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete"><el-icon><Delete /></el-icon></el-button>
+                <el-button v-if="row.userId === currentUser?.id" size="small" type="danger" @click="handleDelete(row)" circle title="Delete"><el-icon><Delete /></el-icon></el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -113,11 +119,11 @@
               <template #default="{ row }">{{ row.steps ? JSON.parse(row.steps).length : 0 }}</template>
             </el-table-column>
             <el-table-column prop="username" label="Creator" width="100" />
-            <el-table-column prop="createTime" label="Created" width="140" />
+            <el-table-column prop="createTime" label="Created" width="165" />
             <el-table-column label="Actions" width="120" fixed="right">
               <template #default="{ row }">
                 <el-button size="small" type="primary" @click="handleUseTemplate(row)" circle title="Use Template"><el-icon><CopyDocument /></el-icon></el-button>
-                <el-button size="small" type="danger" @click="handleDeleteTemplate(row)" circle title="Delete"><el-icon><Delete /></el-icon></el-button>
+                <el-button v-if="row.userId === currentUser?.id" size="small" type="danger" @click="handleDeleteTemplate(row)" circle title="Delete"><el-icon><Delete /></el-icon></el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -203,10 +209,22 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Edit, Delete, Search, Refresh, CopyDocument, SetUp } from '@element-plus/icons-vue'
 import { flowApi } from '../api/flow'
 import { flowTemplateApi } from '../api/flow-template'
+import { userApi } from '../api/user'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import type { Flow, FlowTemplate } from '../types'
 
 const router = useRouter()
 const activeTab = ref('flow')
+
+const { currentUser } = useCurrentUser()
+const userOptions = ref<{ id: number; username: string }[]>([])
+
+const loadUsers = async () => {
+  try {
+    const resp = await userApi.getAll()
+    userOptions.value = resp.data?.data || []
+  } catch { /* ignore */ }
+}
 
 // ===== Flow Tab =====
 const loading = ref(false)
@@ -214,7 +232,7 @@ const dialogVisible = ref(false)
 const editPropsVisible = ref(false)
 const editPropsId = ref(0)
 const tableData = ref<Flow[]>([])
-const searchForm = reactive({ name: '' })
+const searchForm = reactive({ name: '', userId: null as number | null })
 const pagination = reactive({ currentPage: 1, pageSize: 10, total: 0 })
 
 // ===== Template Tab =====
@@ -246,6 +264,7 @@ const loadData = async () => {
       page: pagination.currentPage,
       pageSize: pagination.pageSize,
       name: searchForm.name || undefined,
+      userId: searchForm.userId ?? undefined,
     }
     const resp = await flowApi.getAll(params)
     if (resp.data?.data) {
@@ -262,6 +281,7 @@ const loadData = async () => {
 const handleSearch = () => { pagination.currentPage = 1; loadData() }
 const handleReset = () => {
   searchForm.name = ''
+  searchForm.userId = null
   pagination.currentPage = 1
   loadData()
 }
@@ -492,7 +512,11 @@ const handleDeleteTemplate = (row: FlowTemplate) => {
 }
 
 onMounted(() => {
+  if (currentUser.value && currentUser.value.roleId !== 1) {
+    searchForm.userId = currentUser.value.id
+  }
   loadData()
+  loadUsers()
 })
 </script>
 

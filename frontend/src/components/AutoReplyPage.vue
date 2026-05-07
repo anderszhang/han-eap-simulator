@@ -19,6 +19,11 @@
               <el-option v-for="e in engines" :key="e.id" :label="e.engineName" :value="e.id" />
             </el-select>
           </el-form-item>
+          <el-form-item label="User">
+            <el-select v-model="searchForm.userId" placeholder="All" clearable filterable style="width: 140px">
+              <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.id" />
+            </el-select>
+          </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">
               <el-icon><Search /></el-icon>
@@ -42,17 +47,20 @@
         </el-table-column>
         <el-table-column prop="match" label="Match" width="160" show-overflow-tooltip />
         <el-table-column prop="reply" label="Reply Content" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="username" label="Creator" width="100" />
         <el-table-column label="Actions" width="120" fixed="right">
           <template #default="{ row }">
             <el-button size="small" @click="handleCopy(row)" circle title="Copy">
               <el-icon><CopyDocument /></el-icon>
             </el-button>
-            <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
-              <el-icon><Edit /></el-icon>
-            </el-button>
-            <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
-              <el-icon><Delete /></el-icon>
-            </el-button>
+            <template v-if="row.userId === currentUser?.id">
+              <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
+                <el-icon><Edit /></el-icon>
+              </el-button>
+              <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
+                <el-icon><Delete /></el-icon>
+              </el-button>
+            </template>
           </template>
         </el-table-column>
       </el-table>
@@ -145,6 +153,8 @@ import { Plus, Edit, Delete, Search, Refresh, CopyDocument } from '@element-plus
 import { autoReplyApi } from '../api/autoReply'
 import { engineApi } from '../api/engine'
 import { smlApi } from '../api/sml'
+import { userApi } from '../api/user'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import type { AutoReply, SMLNode } from '../types'
 
 const loading = ref(false)
@@ -156,7 +166,17 @@ const engines = ref<any[]>([])
 const smlTree = ref<SMLNode[]>([])
 const smlTemplateContent = ref('')
 
-const searchForm = reactive({ sxFy: '', engineId: null as number | null })
+const { currentUser } = useCurrentUser()
+const userOptions = ref<{ id: number; username: string }[]>([])
+
+const loadUsers = async () => {
+  try {
+    const resp = await userApi.getAll()
+    userOptions.value = resp.data?.data || []
+  } catch { /* ignore */ }
+}
+
+const searchForm = reactive({ sxFy: '', engineId: null as number | null, userId: null as number | null })
 const formData = reactive({
   id: null as number | null,
   sxFy: '',
@@ -194,7 +214,8 @@ const loadData = async () => {
       page: pagination.currentPage,
       pageSize: pagination.pageSize,
       sxFy: searchForm.sxFy || undefined,
-      engineId: searchForm.engineId ?? undefined
+      engineId: searchForm.engineId ?? undefined,
+      userId: searchForm.userId ?? undefined,
     }
     const resp = await autoReplyApi.getAll(params)
     if (resp.data?.data) {
@@ -226,6 +247,7 @@ const handleSearch = () => { pagination.currentPage = 1; loadData() }
 const handleReset = () => {
   searchForm.sxFy = ''
   searchForm.engineId = null
+  searchForm.userId = null
   pagination.currentPage = 1
   loadData()
 }
@@ -323,9 +345,13 @@ const handleDialogClose = () => {
 }
 
 onMounted(() => {
+  if (currentUser.value && currentUser.value.roleId !== 1) {
+    searchForm.userId = currentUser.value.id
+  }
   loadData()
   loadEngines()
   loadSmlTree()
+  loadUsers()
 })
 </script>
 

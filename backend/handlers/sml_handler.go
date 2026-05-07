@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -26,13 +27,14 @@ func NewSMLHandler(smlService *service.SMLService) *SMLHandler {
 }
 
 func (h *SMLHandler) GetTree(c *gin.Context) {
-	userID, exists := c.Get("userID")
-	if !exists {
-		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
-		return
+	queryUserID := 0
+	if qid := c.Query("userId"); qid != "" {
+		if parsed, err := strconv.Atoi(qid); err == nil && parsed > 0 {
+			queryUserID = parsed
+		}
 	}
 
-	nodes, err := h.smlService.GetTree(userID.(int))
+	nodes, err := h.smlService.GetTree(queryUserID)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "Database error")
 		return

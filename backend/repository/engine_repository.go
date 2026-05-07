@@ -16,9 +16,15 @@ func NewEngineRepository(db *sql.DB) *EngineRepository {
 }
 
 func (r *EngineRepository) GetAll(userID int, params models.EngineQuery) ([]models.Engine, int, error) {
-	whereClause := "WHERE e.user_id IN (SELECT id FROM users WHERE role_id = ?)"
-	args := []interface{}{userID}
-	argCount := 1
+	whereClause := "WHERE 1=1"
+	var args []interface{}
+	argCount := 0
+
+	if userID > 0 {
+		argCount++
+		whereClause += " AND e.user_id = ?"
+		args = append(args, userID)
+	}
 
 	if params.Mode != "" {
 		argCount++
@@ -107,7 +113,7 @@ func (r *EngineRepository) GetByID(id, userID int) (*models.Engine, error) {
 		FROM engine e
 		LEFT JOIN users u ON e.user_id = u.id
 		LEFT JOIN checklists cl ON e.checklist_id = cl.id
-		WHERE e.id = ? AND e.user_id IN (SELECT id FROM users WHERE role_id = ?)`
+		WHERE e.id = ? AND e.user_id = ?`
 
 	err := r.db.QueryRow(query, id, userID).Scan(&e.ID, &e.Mode, &e.EngineName, &e.IP, &e.Port, &e.T3, &e.T5, &e.T6, &e.T7, &e.T8, &e.DeviceID, &e.Description, &checklistID, &checklistName, &e.UserID, &e.Username, &e.CreateTime)
 
@@ -144,7 +150,7 @@ func (r *EngineRepository) Create(engine *models.Engine) (int64, error) {
 }
 
 func (r *EngineRepository) Update(engine *models.Engine) error {
-	query := `UPDATE engine SET mode = ?, engine_name = ?, ip = ?, port = ?, t3 = ?, t5 = ?, t6 = ?, t7 = ?, t8 = ?, device_id = ?, description = ?, checklist_id = ? WHERE id = ? AND user_id IN (SELECT id FROM users WHERE role_id = ?)`
+	query := `UPDATE engine SET mode = ?, engine_name = ?, ip = ?, port = ?, t3 = ?, t5 = ?, t6 = ?, t7 = ?, t8 = ?, device_id = ?, description = ?, checklist_id = ? WHERE id = ? AND user_id = ?`
 
 	result, err := r.db.Exec(query, engine.Mode, engine.EngineName, engine.IP, engine.Port, engine.T3, engine.T5, engine.T6, engine.T7, engine.T8, engine.DeviceID, engine.Description, engine.ChecklistID, engine.ID, engine.UserID)
 
@@ -161,7 +167,7 @@ func (r *EngineRepository) Update(engine *models.Engine) error {
 }
 
 func (r *EngineRepository) Delete(id, userID int) error {
-	query := "DELETE FROM engine WHERE id = ? AND user_id IN (SELECT id FROM users WHERE role_id = ?)"
+	query := "DELETE FROM engine WHERE id = ? AND user_id = ?"
 	result, err := r.db.Exec(query, id, userID)
 
 	if err != nil {

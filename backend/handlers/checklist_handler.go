@@ -66,7 +66,8 @@ func (h *ChecklistHandler) GetAll(c *gin.Context) {
 
 func (h *ChecklistHandler) GetByID(c *gin.Context) {
 	id := utils.ParseInt(c.Param("id"))
-	checklist, err := h.checklistService.GetByID(id)
+	userID, _ := c.Get("userID")
+	checklist, err := h.checklistService.GetByID(id, userID.(int))
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, err.Error())
 		return
@@ -102,7 +103,8 @@ func (h *ChecklistHandler) Update(c *gin.Context) {
 		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := h.checklistService.Update(id, &req); err != nil {
+	userID, _ := c.Get("userID")
+	if err := h.checklistService.Update(id, &req, userID.(int)); err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -111,7 +113,8 @@ func (h *ChecklistHandler) Update(c *gin.Context) {
 
 func (h *ChecklistHandler) Delete(c *gin.Context) {
 	id := utils.ParseInt(c.Param("id"))
-	if err := h.checklistService.Delete(id); err != nil {
+	userID, _ := c.Get("userID")
+	if err := h.checklistService.Delete(id, userID.(int)); err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -156,7 +159,8 @@ func (h *ChecklistHandler) SetEngines(c *gin.Context) {
 		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := h.checklistService.SetEngines(id, req.EngineIDs); err != nil {
+	userID, _ := c.Get("userID")
+	if err := h.checklistService.SetEngines(id, req.EngineIDs, userID.(int)); err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
 	}

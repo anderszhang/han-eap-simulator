@@ -643,7 +643,11 @@ func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep,
 			funcs, err := m.flowFunctionProvider.GetByIDs(funcIDs)
 			if err == nil {
 				for _, f := range funcs {
-					functionScripts[f.ID] = f.Script
+					if f.ScriptJs != "" {
+						functionScripts[f.ID] = f.ScriptJs
+					} else {
+						functionScripts[f.ID] = f.Script
+					}
 				}
 			}
 		}
@@ -895,6 +899,38 @@ func (e *flowExec) doFunction(m *Manager, cfg StepConfig) error {
 			msg := strings.Join(parts, " ")
 			logEntries = append(logEntries, msg)
 			return goja.Undefined()
+		},
+		"formatDate": func(call goja.FunctionCall) goja.Value {
+			if len(call.Arguments) < 2 {
+				return goja.Undefined()
+			}
+			var t time.Time
+			arg0 := call.Arguments[0].Export()
+			switch v := arg0.(type) {
+			case int64:
+				t = time.Unix(v/1000, (v%1000)*1000000)
+			case float64:
+				ms := int64(v)
+				t = time.Unix(ms/1000, (ms%1000)*1000000)
+			case string:
+				var err error
+				for _, layout := range []string{time.RFC3339, "2006-01-02", "2006-01-02 15:04:05", "2006/01/02", "2006/01/02 15:04:05"} {
+					t, err = time.Parse(layout, v)
+					if err == nil {
+						break
+					}
+				}
+				if err != nil {
+					return goja.Undefined()
+				}
+			default:
+				return goja.Undefined()
+			}
+			template, ok := call.Arguments[1].Export().(string)
+			if !ok {
+				return goja.Undefined()
+			}
+			return vm.ToValue(t.Format(jsTemplateToGo(template)))
 		},
 	})
 

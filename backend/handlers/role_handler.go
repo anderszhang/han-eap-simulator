@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"eap-simulator/models"
 	"eap-simulator/service"
 	"eap-simulator/utils"
 )
@@ -47,4 +48,55 @@ func (h *RoleHandler) GetUsersByRoleID(c *gin.Context) {
 	}
 
 	utils.SuccessResponse(c, http.StatusOK, users)
+}
+
+func (h *RoleHandler) CreateUser(c *gin.Context) {
+	var req models.CreateUserRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	id, err := h.roleService.CreateUser(&req)
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	utils.SuccessResponse(c, http.StatusCreated, gin.H{"id": id})
+}
+
+func (h *RoleHandler) DeleteUser(c *gin.Context) {
+	id := utils.ParseInt(c.Param("id"))
+	if err := h.roleService.DeleteUser(id); err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	utils.SuccessResponse(c, http.StatusOK, nil)
+}
+
+func (h *RoleHandler) UpdateUserStatus(c *gin.Context) {
+	id := utils.ParseInt(c.Param("id"))
+	var req models.UpdateUserStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := h.roleService.UpdateUserStatus(id, req.Status); err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	utils.SuccessResponse(c, http.StatusOK, nil)
+}
+
+func (h *RoleHandler) ResetPassword(c *gin.Context) {
+	id := utils.ParseInt(c.Param("id"))
+	var req models.ResetPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := h.roleService.ResetPassword(id, req.Password); err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	utils.SuccessResponse(c, http.StatusOK, nil)
 }

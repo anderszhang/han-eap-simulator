@@ -4,12 +4,30 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dop251/goja"
 
 	"github.com/arloliu/go-secs/secs2"
 	"github.com/arloliu/go-secs/sml"
 )
+
+func jsTemplateToGo(template string) string {
+	replacements := []struct{ from, to string }{
+		{"YYYY", "2006"}, {"yyyy", "2006"},
+		{"YY", "06"}, {"yy", "06"},
+		{"MM", "01"},
+		{"DD", "02"}, {"dd", "02"},
+		{"HH", "15"},
+		{"hh", "03"},
+		{"mm", "04"},
+		{"ss", "05"},
+	}
+	for _, r := range replacements {
+		template = strings.ReplaceAll(template, r.from, r.to)
+	}
+	return template
+}
 
 func RunFunctionScript(lastRecv string, vars map[string]string, script string, params map[string]string) (string, []string, error) {
 	vm := goja.New()
@@ -77,6 +95,38 @@ func RunFunctionScript(lastRecv string, vars map[string]string, script string, p
 			msg := strings.Join(parts, " ")
 			logEntries = append(logEntries, msg)
 			return goja.Undefined()
+		},
+		"formatDate": func(call goja.FunctionCall) goja.Value {
+			if len(call.Arguments) < 2 {
+				return goja.Undefined()
+			}
+			var t time.Time
+			arg0 := call.Arguments[0].Export()
+			switch v := arg0.(type) {
+			case int64:
+				t = time.Unix(v/1000, (v%1000)*1000000)
+			case float64:
+				ms := int64(v)
+				t = time.Unix(ms/1000, (ms%1000)*1000000)
+			case string:
+				var err error
+				for _, layout := range []string{time.RFC3339, "2006-01-02", "2006-01-02 15:04:05", "2006/01/02", "2006/01/02 15:04:05"} {
+					t, err = time.Parse(layout, v)
+					if err == nil {
+						break
+					}
+				}
+				if err != nil {
+					return goja.Undefined()
+				}
+			default:
+				return goja.Undefined()
+			}
+			template, ok := call.Arguments[1].Export().(string)
+			if !ok {
+				return goja.Undefined()
+			}
+			return vm.ToValue(t.Format(jsTemplateToGo(template)))
 		},
 	})
 

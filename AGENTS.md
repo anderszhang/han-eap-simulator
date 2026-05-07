@@ -171,14 +171,11 @@ Custom in-house runner (no `golang-migrate`).
 | ID | Role | Access |
 |----|------|--------|
 | 1 | admin | Full access |
-| 2 | operator | Full access (role-scoped queries in some repos) |
-| 3 | viewer | Read-only |
+| 2 | user | Standard user |
 
 ### Default Accounts
-- `admin` / `123456`
-- `operator1` / `123456`
-- `operator2` / `123456`
-- `viewer1` / `123456`
+- `admin` / `Forever211`
+- `PXJ158` / `eap123`
 
 ### Security Considerations
 - **Passwords stored in plaintext** in the `users` table.
@@ -367,7 +364,7 @@ No CI/CD pipelines, Dockerfiles, or orchestration configs exist.
 - **404 on frontend:** Run `./build.sh`, check `out/frontend/dist/assets/`
 - **DB not found:** Default `./database/eap.db`, override with `DB_PATH`
 - **CORS in dev:** Backend allows `localhost:3000` + `127.0.0.1:3000`
-- **Default login:** `admin/123456`
+- **Default login:** `admin/Forever211`
 - **API client inconsistency:** `src/api/engine.ts` has its own axios instance; `src/api/sml.ts` uses `src/utils/api.ts`. Prefer `src/utils/api.ts` for new modules.
 - **Status not in DB:** Engine status is runtime-only from SECS manager, not stored. Filtered in-memory.
 - **Inline migrations:** Schema managed by `./run.sh migrate` + auto-migrate on first run. Version tracked in `schema_migrations` table.

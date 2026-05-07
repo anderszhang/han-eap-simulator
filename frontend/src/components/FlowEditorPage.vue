@@ -138,6 +138,7 @@
           :snap-grid="[20, 20]"
           :selection-key-code="interactionMode === 'select'"
           :pan-on-drag="interactionMode === 'pan'"
+          :pan-activation-key-code="null"
           :pan-on-scroll="true"
           :zoom-on-scroll="false"
           fit-view-on-init
@@ -726,6 +727,8 @@ watch(fnDialogVisible, async (visible) => {
       `  export function parseLastRecv(path: string): SecsNode | null;\n` +
       `  /** 获取当前脚本执行的上下文信息（lastRecv 的 SxFy 和摘要） */\n` +
       `  export function getContext(): SecsContext;\n` +
+      `  /** 格式化日期时间 */\n` +
+      `  export function formatDate(timestamp: number | string, template: string): string;\n` +
       `  export function log(...args: any[]): void;\n` +
       `}\n`,
       'file:///flow-function.d.ts'
@@ -1247,9 +1250,11 @@ async function loadFlow(id: number) {
       newNodes.push(node)
     })
 
-    // Restore persisted edges
+    // Restore persisted edges (skip edges referencing deleted nodes)
     if (savedLayout.edges?.length) {
+      const validNodeIds = new Set(newNodes.map(n => n.id))
       savedLayout.edges.forEach((e: any) => {
+        if (!validNodeIds.has(e.source) || !validNodeIds.has(e.target)) return
         newEdges.push({
           id: e.id,
           source: e.source,
@@ -1340,8 +1345,44 @@ async function handleSave() {
     }
 
     // Sort nodes by Y position to determine order
-    const sorted = [...nodes.value].sort((a, b) => a.position.y - b.position.y)
-    const steps = sorted.map(n => {
+    // Also remap step indices so defaultStepIdx / targetStepIdx still point to the same target node
+    const oldNodes = nodes.value
+    const sorted = [...oldNodes].sort((a, b) => a.position.y - b.position.y)
+    const newIndexMap = new Map<string, number>()
+    sorted.forEach((n, i) => newIndexMap.set(n.id, i))
+
+    for (const node of oldNodes) {
+      const cfg = node.data?.config as Record<string, any> | undefined
+      if (!cfg) continue
+
+      if (cfg.defaultStepIdx !== undefined && cfg.defaultStepIdx !== null) {
+        const oldTargetId = oldNodes[cfg.defaultStepIdx]?.id
+        if (oldTargetId) {
+          const newIdx = newIndexMap.get(oldTargetId)
+          cfg.defaultStepIdx = newIdx !== undefined ? newIdx : null
+        } else {
+          cfg.defaultStepIdx = null
+        }
+      }
+
+      if (Array.isArray(cfg.rules)) {
+        for (const rule of cfg.rules) {
+          if (rule.targetStepIdx !== undefined && rule.targetStepIdx !== null) {
+            const oldTargetId = oldNodes[rule.targetStepIdx]?.id
+            if (oldTargetId) {
+              const newIdx = newIndexMap.get(oldTargetId)
+              rule.targetStepIdx = newIdx !== undefined ? newIdx : null
+            } else {
+              rule.targetStepIdx = null
+            }
+          }
+        }
+      }
+    }
+
+    nodes.value = sorted
+
+    const steps = nodes.value.map(n => {
       const d = n.data as { stepType: string; name: string; config: Record<string, unknown> }
       return {
         type: d.stepType,
@@ -1350,17 +1391,20 @@ async function handleSave() {
       }
     })
 
+    const validNodeIds = new Set(nodes.value.map(n => n.id))
     const payload = {
       name: flowName.value,
       description: flowDescription.value,
       stepInterval: stepInterval.value,
       commMode: commMode.value,
       edges: JSON.stringify({
-        edges: edges.value.map(e => ({
-          id: e.id,
-          source: e.source,
-          target: e.target,
-        })),
+        edges: edges.value
+          .filter(e => !e.id.startsWith('_rule_') && validNodeIds.has(e.source) && validNodeIds.has(e.target))
+          .map(e => ({
+            id: e.id,
+            source: e.source,
+            target: e.target,
+          })),
         positions: Object.fromEntries(nodes.value.map(n => [
           n.id, { x: n.position.x, y: n.position.y },
         ])),
@@ -1404,8 +1448,45 @@ async function handleSaveTemplate() {
 
   saveTemplateLoading.value = true
   try {
-    const sorted = [...nodes.value].sort((a, b) => a.position.y - b.position.y)
-    const steps = sorted.map(n => {
+    // Sort nodes by Y position to determine order
+    // Also remap step indices so defaultStepIdx / targetStepIdx still point to the same target node
+    const oldNodes = nodes.value
+    const sorted = [...oldNodes].sort((a, b) => a.position.y - b.position.y)
+    const newIndexMap = new Map<string, number>()
+    sorted.forEach((n, i) => newIndexMap.set(n.id, i))
+
+    for (const node of oldNodes) {
+      const cfg = node.data?.config as Record<string, any> | undefined
+      if (!cfg) continue
+
+      if (cfg.defaultStepIdx !== undefined && cfg.defaultStepIdx !== null) {
+        const oldTargetId = oldNodes[cfg.defaultStepIdx]?.id
+        if (oldTargetId) {
+          const newIdx = newIndexMap.get(oldTargetId)
+          cfg.defaultStepIdx = newIdx !== undefined ? newIdx : null
+        } else {
+          cfg.defaultStepIdx = null
+        }
+      }
+
+      if (Array.isArray(cfg.rules)) {
+        for (const rule of cfg.rules) {
+          if (rule.targetStepIdx !== undefined && rule.targetStepIdx !== null) {
+            const oldTargetId = oldNodes[rule.targetStepIdx]?.id
+            if (oldTargetId) {
+              const newIdx = newIndexMap.get(oldTargetId)
+              rule.targetStepIdx = newIdx !== undefined ? newIdx : null
+            } else {
+              rule.targetStepIdx = null
+            }
+          }
+        }
+      }
+    }
+
+    nodes.value = sorted
+
+    const steps = nodes.value.map(n => {
       const d = n.data as { stepType: string; name: string; config: Record<string, unknown> }
       return {
         type: d.stepType,
@@ -1414,17 +1495,20 @@ async function handleSaveTemplate() {
       }
     })
 
+    const validNodeIds = new Set(nodes.value.map(n => n.id))
     await flowTemplateApi.create({
       name: saveTemplateForm.value.name,
       description: saveTemplateForm.value.description,
       commMode: commMode.value,
       stepInterval: stepInterval.value,
       edges: JSON.stringify({
-        edges: edges.value.map(e => ({
-          id: e.id,
-          source: e.source,
-          target: e.target,
-        })),
+        edges: edges.value
+          .filter(e => !e.id.startsWith('_rule_') && validNodeIds.has(e.source) && validNodeIds.has(e.target))
+          .map(e => ({
+            id: e.id,
+            source: e.source,
+            target: e.target,
+          })),
         positions: Object.fromEntries(nodes.value.map(n => [
           n.id, { x: n.position.x, y: n.position.y },
         ])),

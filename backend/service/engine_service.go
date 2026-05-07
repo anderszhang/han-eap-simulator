@@ -83,6 +83,7 @@ func (s *EngineService) Update(id int, req *models.EngineRequest, userID int) er
 	existing.DeviceID = req.DeviceID
 	existing.Description = req.Description
 	existing.ChecklistID = req.ChecklistID
+	existing.UserID = userID
 
 	return s.engineRepo.Update(existing)
 }

@@ -1,8 +1,9 @@
 import api from '../utils/api'
 
  export const smlApi = {
-   getTree(): Promise<any> {
-     return api.get('/sml/tree')
+   getTree(userId?: number): Promise<any> {
+     const params = userId ? { userId } : {}
+     return api.get('/sml/tree', { params })
    },
 
    getNode(id: number): Promise<any> {

@@ -1,69 +1,187 @@
 <template>
   <div class="role-management">
     <el-card class="mb-4">
-      
-      <el-table border :data="roles" style="width: 100%">
+      <template #header>
+        <div class="card-header">
+          <span>Users</span>
+          <el-button type="primary" size="small" @click="showAddDialog = true">
+            <el-icon><Plus /></el-icon> Add User
+          </el-button>
+        </div>
+      </template>
+
+      <el-table border :data="users" style="width: 100%" v-loading="loading">
         <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="name" label="Role Name" />
-        <el-table-column prop="description" label="Description" />
-        <el-table-column prop="createTime" label="Created Time" width="180" />
-        <el-table-column label="Actions" width="120">
-          <template #default="scope">
-            <el-button size="small" @click="viewUsers(scope.row.id)">View Users</el-button>
+        <el-table-column prop="username" label="Username" />
+        <el-table-column prop="roleName" label="Role" width="100" />
+        <el-table-column prop="status" label="Status" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 'enabled' ? 'success' : 'danger'" size="small">
+              {{ row.status }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="Actions" width="280" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              size="small"
+              :type="row.status === 'enabled' ? 'warning' : 'success'"
+              @click="toggleStatus(row)"
+              :disabled="row.id === currentUser?.id"
+            >
+              {{ row.status === 'enabled' ? 'Disable' : 'Enable' }}
+            </el-button>
+            <el-button size="small" @click="openResetPwd(row)">Reset Pwd</el-button>
+            <el-button
+              size="small"
+              type="danger"
+              @click="handleDelete(row)"
+              :disabled="row.id === currentUser?.id"
+            >
+              Delete
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
 
-    <el-card>
-      
-      <el-table border :data="users" style="width: 100%">
-        <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="username" label="Username" />
-        <el-table-column prop="roleName" label="Role" />
-        <el-table-column prop="roleId" label="Role ID" width="80" />
-      </el-table>
-    </el-card>
+    <!-- Add User Dialog -->
+    <el-dialog v-model="showAddDialog" title="Add User" width="400px">
+      <el-form :model="addForm" :rules="addRules" ref="addFormRef" label-width="80px">
+        <el-form-item label="Username" prop="username">
+          <el-input v-model="addForm.username" />
+        </el-form-item>
+        <el-form-item label="Password" prop="password">
+          <el-input v-model="addForm.password" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="Role" prop="roleId">
+          <el-select v-model="addForm.roleId" style="width: 100%">
+            <el-option v-for="r in roles" :key="r.id" :label="r.name" :value="r.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showAddDialog = false">Cancel</el-button>
+        <el-button type="primary" @click="handleAddUser">Confirm</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Reset Password Dialog -->
+    <el-dialog v-model="showResetDialog" title="Reset Password" width="400px">
+      <el-form :model="resetForm" :rules="resetRules" ref="resetFormRef" label-width="100px">
+        <el-form-item label="New Password" prop="password">
+          <el-input v-model="resetForm.password" type="password" show-password />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showResetDialog = false">Cancel</el-button>
+        <el-button type="primary" @click="handleResetPwd">Confirm</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
 import api from '../utils/api'
+import { userApi } from '../api/user'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import type { Role, User } from '../types'
 
+const { currentUser } = useCurrentUser()
+const loading = ref(false)
 const roles = ref<Role[]>([])
 const users = ref<User[]>([])
 
-const fetchRoles = async (): Promise<void> => {
+const showAddDialog = ref(false)
+const addFormRef = ref()
+const addForm = ref({ username: '', password: '', roleId: 2 })
+const addRules = {
+  username: [{ required: true, message: 'Required', trigger: 'blur' }],
+  password: [{ required: true, message: 'Required', trigger: 'blur' }],
+  roleId: [{ required: true, message: 'Required', trigger: 'change' }],
+}
+
+const showResetDialog = ref(false)
+const resetFormRef = ref()
+const resetForm = ref({ password: '' })
+const resetRules = {
+  password: [{ required: true, message: 'Required', trigger: 'blur' }],
+}
+const resetTarget = ref<User | null>(null)
+
+const fetchRoles = async () => {
   try {
-    const response = await api.get('/api/roles')
+    const response = await api.get('/roles')
     roles.value = response.data.data || []
-  } catch (error) {
+  } catch {
     ElMessage.error('Failed to fetch roles')
-    console.error('Error fetching roles:', error)
   }
 }
 
-const fetchUsers = async (): Promise<void> => {
+const fetchUsers = async () => {
+  loading.value = true
   try {
-    const response = await api.get('/api/users')
+    const response = await userApi.getAll()
     users.value = response.data.data || []
-  } catch (error) {
+  } catch {
     ElMessage.error('Failed to fetch users')
-    console.error('Error fetching users:', error)
+  } finally {
+    loading.value = false
   }
 }
 
-const viewUsers = async (roleId: number): Promise<void> => {
+const handleAddUser = async () => {
   try {
-    const response = await api.get(`/api/roles/${roleId}/users`)
-    users.value = response.data.data || []
-    ElMessage.success(`Showing users for role ${roleId}`)
-  } catch (error) {
-    ElMessage.error('Failed to fetch role users')
-    console.error('Error fetching role users:', error)
+    await addFormRef.value.validate()
+    await userApi.createUser(addForm.value)
+    ElMessage.success('User created')
+    showAddDialog.value = false
+    addForm.value = { username: '', password: '', roleId: 2 }
+    fetchUsers()
+  } catch (e: any) {
+    ElMessage.error(e.response?.data?.error || 'Failed to create user')
+  }
+}
+
+const handleDelete = (row: User) => {
+  ElMessageBox.confirm(`Delete user "${row.username}"?`, 'Confirm', { type: 'warning' })
+    .then(async () => {
+      await userApi.deleteUser(row.id)
+      ElMessage.success('Deleted')
+      fetchUsers()
+    })
+    .catch(() => {})
+}
+
+const toggleStatus = async (row: User) => {
+  const newStatus = row.status === 'enabled' ? 'disabled' : 'enabled'
+  try {
+    await userApi.updateStatus(row.id, newStatus)
+    ElMessage.success(`User ${newStatus}`)
+    fetchUsers()
+  } catch {
+    ElMessage.error('Failed')
+  }
+}
+
+const openResetPwd = (row: User) => {
+  resetTarget.value = row
+  resetForm.value.password = ''
+  showResetDialog.value = true
+}
+
+const handleResetPwd = async () => {
+  try {
+    await resetFormRef.value.validate()
+    if (!resetTarget.value) return
+    await userApi.resetPassword(resetTarget.value.id, resetForm.value.password)
+    ElMessage.success('Password reset')
+    showResetDialog.value = false
+  } catch (e: any) {
+    ElMessage.error(e.response?.data?.error || 'Failed')
   }
 }
 
@@ -80,19 +198,12 @@ onMounted(() => {
   min-height: 400px;
   box-sizing: border-box;
 }
-
 .mb-4 {
   margin-bottom: 20px;
 }
-
 .card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-}
-
-h2 {
-  margin-bottom: 20px;
-  color: #303133;
 }
 </style>

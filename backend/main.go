@@ -29,6 +29,17 @@ import (
 	"github.com/arloliu/go-secs/secs2"
 )
 
+var appVersion = "dev"
+
+func init() {
+	for _, path := range []string{"VERSION", "../VERSION"} {
+		if data, err := os.ReadFile(path); err == nil {
+			appVersion = strings.TrimSpace(string(data))
+			break
+		}
+	}
+}
+
 func main() {
 	secs2.UseHexLiteral()
 
@@ -124,6 +135,9 @@ func main() {
 	broadcast.StartHub()
 	api := r.Group("/api")
 	{
+		api.GET("/version", func(c *gin.Context) {
+			c.JSON(http.StatusOK, gin.H{"message": "Success", "data": gin.H{"version": appVersion}})
+		})
 		api.POST("/login", userHandler.Login)
 
 		// Apply auth middleware to all routes except login
@@ -133,6 +147,16 @@ func main() {
 			apiAuthorized.GET("/roles", roleHandler.GetAll)
 			apiAuthorized.GET("/roles/:roleId/users", roleHandler.GetUsersByRoleID)
 			apiAuthorized.GET("/users", roleHandler.GetAllUsers)
+			apiAuthorized.POST("/users/change-password", userHandler.ChangePassword)
+
+			adminRoutes := apiAuthorized.Group("")
+			adminRoutes.Use(middleware.AdminMiddleware())
+			{
+				adminRoutes.POST("/users", roleHandler.CreateUser)
+				adminRoutes.DELETE("/users/:id", roleHandler.DeleteUser)
+				adminRoutes.PUT("/users/:id/status", roleHandler.UpdateUserStatus)
+				adminRoutes.PUT("/users/:id/password", roleHandler.ResetPassword)
+			}
 
 			apiAuthorized.GET("/engine", engineHandler.GetAll)
 			apiAuthorized.GET("/engine/:id", engineHandler.GetByID)
@@ -392,12 +416,9 @@ func migrationApplied(db *sql.DB, version string) (bool, error) {
 func seedBaseData(db *sql.DB) error {
 	seedData := [][]interface{}{
 		{1, "admin", "Administrator role with full access"},
-		{2, "operator", "Operator role for engine management"},
-		{3, "viewer", "Viewer role with read-only access"},
-		{"admin", "123456", 1},
-		{"operator1", "123456", 2},
-		{"operator2", "123456", 2},
-		{"viewer1", "123456", 3},
+		{2, "user", "User role"},
+		{"admin", "Forever211", 1},
+		{"PXJ158", "eap123", 2},
 	}
 
 	for _, seed := range seedData {

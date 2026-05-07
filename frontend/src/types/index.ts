@@ -5,6 +5,7 @@ export interface User {
   password?: string
   roleId: number
   roleName: string
+  status?: string
 }
 
 export interface LoginForm {

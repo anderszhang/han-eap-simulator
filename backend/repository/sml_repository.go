@@ -17,14 +17,24 @@ func NewSMLRepository(db *sql.DB) *SMLRepository {
 }
 
 func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
-	query := `
-		SELECT n.id, n.type, n.name, n.parent_id, n.content, n.template, n.node_type, n.user_id, u.username, n.create_time, n.update_time
-		FROM sml_nodes n
-		LEFT JOIN users u ON n.user_id = u.id
-		WHERE n.user_id = ?
-		ORDER BY n.type DESC, n.name ASC`
+	var query string
+	var args []interface{}
+	if userID > 0 {
+		query = `SELECT n.id, n.type, n.name, n.parent_id, n.content, n.template, n.node_type, n.user_id, u.username, n.create_time, n.update_time
+			FROM sml_nodes n
+			LEFT JOIN users u ON n.user_id = u.id
+			WHERE n.user_id = ?
+			ORDER BY n.type DESC, n.name ASC`
+		args = []interface{}{userID}
+	} else {
+		query = `SELECT n.id, n.type, n.name, n.parent_id, n.content, n.template, n.node_type, n.user_id, u.username, n.create_time, n.update_time
+			FROM sml_nodes n
+			LEFT JOIN users u ON n.user_id = u.id
+			ORDER BY n.type DESC, n.name ASC`
+		args = []interface{}{}
+	}
 
-	rows, err := r.Query(query, userID)
+	rows, err := r.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +77,7 @@ func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
 		return node
 	}
 
-	var rootNodes []models.SMLNode
+	rootNodes := make([]models.SMLNode, 0)
 	for _, id := range rootOrder {
 		rootNodes = append(rootNodes, buildTree(id))
 	}

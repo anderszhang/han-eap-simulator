@@ -50,7 +50,8 @@ func (h *AutoReplyHandler) GetAll(c *gin.Context) {
 
 func (h *AutoReplyHandler) GetByID(c *gin.Context) {
 	id := utils.ParseInt(c.Param("id"))
-	item, err := h.autoReplyService.GetByID(id)
+	userID, _ := c.Get("userID")
+	item, err := h.autoReplyService.GetByID(id, userID.(int))
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, err.Error())
 		return
@@ -88,7 +89,8 @@ func (h *AutoReplyHandler) Update(c *gin.Context) {
 	}
 
 	id := utils.ParseInt(c.Param("id"))
-	if err := h.autoReplyService.Update(id, &req); err != nil {
+	userID, _ := c.Get("userID")
+	if err := h.autoReplyService.Update(id, &req, userID.(int)); err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -98,7 +100,8 @@ func (h *AutoReplyHandler) Update(c *gin.Context) {
 
 func (h *AutoReplyHandler) Delete(c *gin.Context) {
 	id := utils.ParseInt(c.Param("id"))
-	if err := h.autoReplyService.Delete(id); err != nil {
+	userID, _ := c.Get("userID")
+	if err := h.autoReplyService.Delete(id, userID.(int)); err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
 	}

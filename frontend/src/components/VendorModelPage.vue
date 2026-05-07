@@ -96,7 +96,7 @@
               <el-table-column prop="name" label="EQP Model" min-width="140" />
               <el-table-column prop="category" label="Category" width="100" />
               <el-table-column prop="description" label="Description" min-width="160" show-overflow-tooltip />
-              <el-table-column prop="createTime" label="Created" min-width="150" />
+              <el-table-column prop="createTime" label="Created" min-width="165" />
               <el-table-column label="Actions" width="140" fixed="right">
                 <template #default="{ row }">
                   <el-button size="small" type="primary" @click="handleEditModel(row)" circle title="Edit">

@@ -34,8 +34,8 @@ func (s *AutoReplyService) GetAll(params models.AutoReplyQuery) ([]models.AutoRe
 	return s.repo.GetAll(params)
 }
 
-func (s *AutoReplyService) GetByID(id int) (*models.AutoReply, error) {
-	item, err := s.repo.GetByID(id)
+func (s *AutoReplyService) GetByID(id int, userID int) (*models.AutoReply, error) {
+	item, err := s.repo.GetByID(id, userID)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, errors.New("auto reply not found")
@@ -58,7 +58,7 @@ func (s *AutoReplyService) Create(req *models.AutoReplyRequest, userID int) (int
 	return s.repo.Create(item)
 }
 
-func (s *AutoReplyService) Update(id int, req *models.AutoReplyRequest) error {
+func (s *AutoReplyService) Update(id int, req *models.AutoReplyRequest, userID int) error {
 	item := &models.AutoReply{
 		ID:        id,
 		SxFy:      req.SxFy,
@@ -68,11 +68,12 @@ func (s *AutoReplyService) Update(id int, req *models.AutoReplyRequest) error {
 		SmlID:     req.SmlID,
 		Reply:     req.Reply,
 	}
+	item.UserID = userID
 	return s.repo.Update(item)
 }
 
-func (s *AutoReplyService) Delete(id int) error {
-	return s.repo.Delete(id)
+func (s *AutoReplyService) Delete(id int, userID int) error {
+	return s.repo.Delete(id, userID)
 }
 
 func (s *AutoReplyService) GetSmlContent(smlID int) (string, error) {

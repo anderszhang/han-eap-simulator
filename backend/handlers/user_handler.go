@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"eap-simulator/models"
 	"eap-simulator/service"
 	"eap-simulator/utils"
 )
@@ -49,4 +50,25 @@ func (h *UserHandler) Login(c *gin.Context) {
 		"roleName": user.RoleName,
 		"token":    token,
 	})
+}
+
+func (h *UserHandler) ChangePassword(c *gin.Context) {
+	var req models.ChangePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	userID, exists := c.Get("userID")
+	if !exists {
+		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	if err := h.userService.ChangePassword(userID.(int), req.OldPassword, req.NewPassword); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	utils.SuccessResponse(c, http.StatusOK, gin.H{"message": "Password changed successfully"})
 }

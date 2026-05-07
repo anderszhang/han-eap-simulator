@@ -56,7 +56,7 @@ func (g *SMLGenerator) Generate(checklistID int, folderName string, sourceFolder
 		return 0, fmt.Errorf("load VIDs: %w", err)
 	}
 
-	cl, err := g.checklistRepo.GetByID(checklistID)
+	cl, err := g.checklistRepo.GetByID(checklistID, userID)
 	if err != nil {
 		return 0, fmt.Errorf("load checklist: %w", err)
 	}

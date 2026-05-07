@@ -27,9 +27,24 @@ func (s *UserService) Login(username, password string) (*models.User, error) {
 		return nil, err
 	}
 
+	if user.Status == "disabled" {
+		return nil, errors.New("account disabled")
+	}
+
 	if user.Password != password {
 		return nil, errors.New("invalid credentials")
 	}
 
 	return user, nil
+}
+
+func (s *UserService) ChangePassword(userID int, oldPassword, newPassword string) error {
+	user, err := s.userRepo.GetByID(userID)
+	if err != nil {
+		return err
+	}
+	if user.Password != oldPassword {
+		return errors.New("incorrect old password")
+	}
+	return s.userRepo.UpdatePassword(userID, newPassword)
 }

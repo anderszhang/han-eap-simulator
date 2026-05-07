@@ -58,7 +58,8 @@ func (h *FlowHandler) GetByID(c *gin.Context) {
 		return
 	}
 
-	flow, err := h.flowService.GetByID(id)
+	userID, _ := c.Get("userID")
+	flow, err := h.flowService.GetByID(id, userID.(int))
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, err.Error())
 		return
@@ -74,10 +75,8 @@ func (h *FlowHandler) Create(c *gin.Context) {
 		return
 	}
 
-	roleID, _ := c.Get("roleID")
-	userID := roleID.(int)
-
-	id, err := h.flowService.Create(&req, userID)
+	userID, _ := c.Get("userID")
+	id, err := h.flowService.Create(&req, userID.(int))
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
@@ -99,7 +98,8 @@ func (h *FlowHandler) Update(c *gin.Context) {
 		return
 	}
 
-	if err := h.flowService.Update(id, &req); err != nil {
+	userID, _ := c.Get("userID")
+	if err := h.flowService.Update(id, &req, userID.(int)); err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -114,7 +114,8 @@ func (h *FlowHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	if err := h.flowService.Delete(id); err != nil {
+	userID, _ := c.Get("userID")
+	if err := h.flowService.Delete(id, userID.(int)); err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
 	}

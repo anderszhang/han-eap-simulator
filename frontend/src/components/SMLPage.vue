@@ -35,6 +35,10 @@
             </el-input>
           </div>
           <div class="filter-bar">
+            <el-select v-model="selectedUserId" placeholder="My Files" clearable size="small" style="width: 120px; flex-shrink: 0;" @change="loadTree">
+              <el-option label="All Users" :value="null" />
+              <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.id" />
+            </el-select>
             <el-radio-group v-model="nodeTypeFilter" size="small" @change="onFilterChange">
               <el-radio-button value="">All</el-radio-button>
               <el-radio-button value="EQP">EQP</el-radio-button>
@@ -73,6 +77,7 @@
                     <span class="node-label">{{ node.label }}</span>
                     <el-tag v-if="data.isProtected" size="small" type="danger" class="node-type-tag">模板</el-tag>
                     <el-tag v-else-if="data.nodeType && !data.parentId" size="small" :type="data.nodeType === 'EQP' ? 'warning' : ''" class="node-type-tag">{{ data.nodeType }}</el-tag>
+                    <el-tag v-if="data.type === 'folder' && data.username" size="small" type="info" class="node-creator-tag">{{ data.username }}</el-tag>
                   </template>
                   <span class="node-actions">
                     <el-dropdown trigger="click" @command="(cmd: string) => onNodeAction(cmd, data)" @click.stop>
@@ -87,13 +92,13 @@
                           <el-dropdown-item command="addSml">
                             <el-icon><DocumentAdd /></el-icon> Add SML
                           </el-dropdown-item>
-                          <el-dropdown-item command="rename" divided>
+                          <el-dropdown-item v-if="data.userId === currentUser?.id" command="rename" divided>
                             <el-icon><Edit /></el-icon> Rename
                           </el-dropdown-item>
                           <el-dropdown-item command="copy">
                             <el-icon><CopyDocument /></el-icon> Copy
                           </el-dropdown-item>
-                          <el-dropdown-item v-if="!data.template && !data.isProtected" command="delete" divided>
+                          <el-dropdown-item v-if="!data.template && !data.isProtected && data.userId === currentUser?.id" command="delete" divided>
                             <el-icon><Delete /></el-icon> Delete
                           </el-dropdown-item>
                         </el-dropdown-menu>
@@ -167,15 +172,14 @@
         <li @click="handleContextAdd('sml')">
           <el-icon><DocumentAdd /></el-icon> Add SML
         </li>
-        <li class="divider"></li>
-        <li @click="startRename">
+        <li v-if="contextMenu.node?.userId === currentUser?.id" @click="startRename">
           <el-icon><Edit /></el-icon> Rename
         </li>
         <li @click="handleContextCopy">
           <el-icon><CopyDocument /></el-icon> Copy
         </li>
-        <li class="divider"></li>
-        <li class="danger" @click="handleContextDelete">
+        <li class="divider" v-if="contextMenu.node?.userId === currentUser?.id"></li>
+        <li v-if="contextMenu.node?.userId === currentUser?.id" class="danger" @click="handleContextDelete">
           <el-icon><Delete /></el-icon> Delete
         </li>
       </ul>
@@ -195,6 +199,8 @@ import * as monaco from 'monaco-editor'
 import { smlApi } from '../api/sml'
 import { registerSMLLanguage } from '../utils/smlLanguage'
 import type { SMLNode, SMLNodeRequest } from '../types'
+import { userApi } from '../api/user'
+import { useCurrentUser } from '../composables/useCurrentUser'
 
 let editor: monaco.editor.IStandaloneCodeEditor | null = null
 const editorContainer = ref<HTMLElement>()
@@ -247,6 +253,17 @@ const submitting = ref(false)
 
 const renamingNodeId = ref<number | null>(null)
 const renamingName = ref('')
+
+const { currentUser } = useCurrentUser()
+const userOptions = ref<{ id: number; username: string }[]>([])
+const selectedUserId = ref<number | null>(null)
+
+const loadUsers = async () => {
+  try {
+    const resp = await userApi.getAll()
+    userOptions.value = resp.data?.data || []
+  } catch { /* ignore */ }
+}
 
 const contextMenu = reactive({
   visible: false,
@@ -417,9 +434,9 @@ const handleNodeCollapse = (data: SMLNode) => {
 
 const loadTree = async () => {
   try {
-    const response = await smlApi.getTree()
-      if (response.data?.data) {
-        treeData.value = sortTree(JSON.parse(JSON.stringify(response.data.data)))
+    const response = await smlApi.getTree(selectedUserId.value ?? undefined)
+    if (response.data?.data) {
+      treeData.value = sortTree(JSON.parse(JSON.stringify(response.data.data)))
     }
   } catch {
     ElMessage.error('Failed to load SML tree')
@@ -704,7 +721,11 @@ const onKeyDown = (e: KeyboardEvent) => {
 }
 
 onMounted(() => {
+  if (currentUser.value && currentUser.value.roleId !== 1) {
+    selectedUserId.value = currentUser.value.id
+  }
   loadTree()
+  loadUsers()
   initEditor()
   document.addEventListener('click', closeContextMenu)
   document.addEventListener('mousemove', onMouseMove)
@@ -788,6 +809,9 @@ watch(() => formData.type, () => {
 }
 
 .filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 6px 12px;
   border-bottom: 1px solid #e4e7ed;
   background-color: #fafafa;
@@ -850,6 +874,18 @@ watch(() => formData.type, () => {
   line-height: 18px;
   padding: 0 4px;
   flex-shrink: 0;
+}
+
+.node-creator-tag {
+  margin-right: 2px;
+  font-size: 10px;
+  height: 18px;
+  line-height: 18px;
+  padding: 0 4px;
+  flex-shrink: 0;
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tree-container {

@@ -49,8 +49,8 @@ func (s *FlowService) GetAll(params models.FlowQuery) ([]models.Flow, int, error
 	return s.repo.GetAll(params)
 }
 
-func (s *FlowService) GetByID(id int) (*models.Flow, error) {
-	flow, err := s.repo.GetByID(id)
+func (s *FlowService) GetByID(id int, userID int) (*models.Flow, error) {
+	flow, err := s.repo.GetByID(id, userID)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, errors.New("flow not found")
@@ -80,7 +80,7 @@ func (s *FlowService) Create(req *models.FlowRequest, userID int) (int64, error)
 	return s.repo.Create(flow, steps)
 }
 
-func (s *FlowService) Update(id int, req *models.FlowRequest) error {
+func (s *FlowService) Update(id int, req *models.FlowRequest, userID int) error {
 	steps := make([]models.FlowStep, 0, len(req.Steps))
 	for _, sr := range req.Steps {
 		steps = append(steps, models.FlowStep{
@@ -96,12 +96,13 @@ func (s *FlowService) Update(id int, req *models.FlowRequest) error {
 		StepInterval: req.StepInterval,
 		CommMode:     req.CommMode,
 		Edges:        req.Edges,
+		UserID:       userID,
 	}
 	return s.repo.Update(flow, steps)
 }
 
-func (s *FlowService) Delete(id int) error {
-	return s.repo.Delete(id)
+func (s *FlowService) Delete(id int, userID int) error {
+	return s.repo.Delete(id, userID)
 }
 
 func (s *FlowService) RunFlow(flowID int, engineID int) error {
@@ -112,7 +113,7 @@ func (s *FlowService) RunFlow(flowID int, engineID int) error {
 		return fmt.Errorf("flow %d is already running", flowID)
 	}
 
-	flow, err := s.repo.GetByID(flowID)
+	flow, err := s.repo.GetByID(flowID, 0)
 	if err != nil {
 		return fmt.Errorf("flow not found: %v", err)
 	}
@@ -161,7 +162,7 @@ func (s *FlowService) GetRunStatus(flowID int) (*models.FlowRunStatus, error) {
 }
 
 func (s *FlowService) Publish(flowID int) error {
-	flow, err := s.repo.GetByID(flowID)
+	flow, err := s.repo.GetByID(flowID, 0)
 	if err != nil {
 		return fmt.Errorf("flow not found: %v", err)
 	}

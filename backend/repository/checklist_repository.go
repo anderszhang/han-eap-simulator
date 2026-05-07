@@ -54,6 +54,10 @@ func (r *ChecklistRepository) GetAll(params models.ChecklistQuery) ([]models.Che
 		whereClause += " AND EXISTS (SELECT 1 FROM checklist_engines ce WHERE ce.checklist_id = c.id AND ce.engine_id = ?)"
 		args = append(args, *params.EngineID)
 	}
+	if params.UserID != nil && *params.UserID > 0 {
+		whereClause += " AND c.user_id = ?"
+		args = append(args, *params.UserID)
+	}
 
 	countQuery := "SELECT COUNT(*) FROM checklists c " + whereClause
 	var total int
@@ -133,7 +137,7 @@ func (r *ChecklistRepository) fillChecklistStats(c *models.Checklist) {
 	}
 }
 
-func (r *ChecklistRepository) GetByID(id int) (*models.Checklist, error) {
+func (r *ChecklistRepository) GetByID(id int, userID int) (*models.Checklist, error) {
 	var c models.Checklist
 	query := `SELECT c.id, c.name, c.vendor, c.model, c.description, c.user_id, u.username,
 	          c.create_time, c.update_time,
@@ -148,9 +152,9 @@ func (r *ChecklistRepository) GetByID(id int) (*models.Checklist, error) {
 	          FROM checklists c
 	          LEFT JOIN users u ON c.user_id = u.id
 	          LEFT JOIN equipment_models em ON em.name = c.model AND em.vendor_id = (SELECT id FROM vendors WHERE name = c.vendor LIMIT 1)
-	          WHERE c.id = ?`
+	          WHERE c.id = ? AND c.user_id = ?`
 
-	err := r.db.QueryRow(query, id).Scan(&c.ID, &c.Name, &c.Vendor, &c.Model, &c.Description,
+	err := r.db.QueryRow(query, id, userID).Scan(&c.ID, &c.Name, &c.Vendor, &c.Model, &c.Description,
 		&c.UserID, &c.Username, &c.CreateTime, &c.UpdateTime, &c.DATAIDType, &c.VIDType, &c.RPTIDType, &c.CEIDType, &c.ECIDType, &c.ALIDType, &c.RSDCType, &c.ModelDesc)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -175,8 +179,8 @@ func (r *ChecklistRepository) Create(c *models.Checklist) (int64, error) {
 
 func (r *ChecklistRepository) Update(c *models.Checklist) error {
 	result, err := r.db.Exec(
-		`UPDATE checklists SET name=?, vendor=?, model=?, description=?, data_id_type=?, vid_type=?, rptid_type=?, ceid_type=?, ecid_type=?, alid_type=?, rsdc_type=?, update_time=CURRENT_TIMESTAMP WHERE id=?`,
-		c.Name, c.Vendor, c.Model, c.Description, c.DATAIDType, c.VIDType, c.RPTIDType, c.CEIDType, c.ECIDType, c.ALIDType, c.RSDCType, c.ID)
+		`UPDATE checklists SET name=?, vendor=?, model=?, description=?, data_id_type=?, vid_type=?, rptid_type=?, ceid_type=?, ecid_type=?, alid_type=?, rsdc_type=?, update_time=CURRENT_TIMESTAMP WHERE id=? AND user_id = ?`,
+		c.Name, c.Vendor, c.Model, c.Description, c.DATAIDType, c.VIDType, c.RPTIDType, c.CEIDType, c.ECIDType, c.ALIDType, c.RSDCType, c.ID, c.UserID)
 	if err != nil {
 		return err
 	}
@@ -187,8 +191,8 @@ func (r *ChecklistRepository) Update(c *models.Checklist) error {
 	return nil
 }
 
-func (r *ChecklistRepository) Delete(id int) error {
-	result, err := r.db.Exec("DELETE FROM checklists WHERE id = ?", id)
+func (r *ChecklistRepository) Delete(id int, userID int) error {
+	result, err := r.db.Exec("DELETE FROM checklists WHERE id = ? AND user_id = ?", id, userID)
 	if err != nil {
 		return err
 	}

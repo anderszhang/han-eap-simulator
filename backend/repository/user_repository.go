@@ -17,7 +17,7 @@ func NewUserRepository(db *sql.DB) *UserRepository {
 func (r *UserRepository) GetByUsername(username string) (*models.User, error) {
 	var user models.User
 	query := `
-		SELECT u.id, u.username, u.password, u.role_id, r.name as role_name 
+		SELECT u.id, u.username, u.password, u.role_id, r.name as role_name, u.status
 		FROM users u 
 		LEFT JOIN roles r ON u.role_id = r.id 
 		WHERE u.username = ?`
@@ -28,6 +28,7 @@ func (r *UserRepository) GetByUsername(username string) (*models.User, error) {
 		&user.Password,
 		&user.RoleID,
 		&user.RoleName,
+		&user.Status,
 	)
 
 	if err != nil {
@@ -35,4 +36,33 @@ func (r *UserRepository) GetByUsername(username string) (*models.User, error) {
 	}
 
 	return &user, nil
+}
+
+func (r *UserRepository) GetByID(id int) (*models.User, error) {
+	var user models.User
+	query := `
+		SELECT u.id, u.username, u.password, u.role_id, r.name as role_name, u.status
+		FROM users u 
+		LEFT JOIN roles r ON u.role_id = r.id 
+		WHERE u.id = ?`
+
+	err := r.db.QueryRow(query, id).Scan(
+		&user.ID,
+		&user.Username,
+		&user.Password,
+		&user.RoleID,
+		&user.RoleName,
+		&user.Status,
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &user, nil
+}
+
+func (r *UserRepository) UpdatePassword(id int, password string) error {
+	_, err := r.db.Exec("UPDATE users SET password = ? WHERE id = ?", password, id)
+	return err
 }

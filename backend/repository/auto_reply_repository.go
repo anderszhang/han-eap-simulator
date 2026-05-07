@@ -31,6 +31,10 @@ func (r *AutoReplyRepository) GetAll(params models.AutoReplyQuery) ([]models.Aut
 		whereClause += " AND u.username LIKE ?"
 		args = append(args, "%"+params.Username+"%")
 	}
+	if params.UserID != nil && *params.UserID > 0 {
+		whereClause += " AND a.user_id = ?"
+		args = append(args, *params.UserID)
+	}
 
 	var total int
 	countQuery := "SELECT COUNT(*) FROM auto_reply a LEFT JOIN users u ON a.user_id = u.id " + whereClause
@@ -70,7 +74,7 @@ func (r *AutoReplyRepository) GetAll(params models.AutoReplyQuery) ([]models.Aut
 	return items, total, nil
 }
 
-func (r *AutoReplyRepository) GetByID(id int) (*models.AutoReply, error) {
+func (r *AutoReplyRepository) GetByID(id int, userID int) (*models.AutoReply, error) {
 	var item models.AutoReply
 	query := `
 		SELECT a.id, a.sx_fy, a.match, a.engine_id, COALESCE(e.engine_name,''), a.variables, a.sml_id, COALESCE(s.name,''),
@@ -79,8 +83,8 @@ func (r *AutoReplyRepository) GetByID(id int) (*models.AutoReply, error) {
 		LEFT JOIN users u ON a.user_id = u.id
 		LEFT JOIN engine e ON a.engine_id = e.id
 		LEFT JOIN sml_nodes s ON a.sml_id = s.id
-		WHERE a.id = ?`
-	err := r.db.QueryRow(query, id).Scan(&item.ID, &item.SxFy, &item.Match, &item.EngineID, &item.EngineName,
+		WHERE a.id = ? AND a.user_id = ?`
+	err := r.db.QueryRow(query, id, userID).Scan(&item.ID, &item.SxFy, &item.Match, &item.EngineID, &item.EngineName,
 		&item.Variables, &item.SmlID, &item.SmlName,
 		&item.Reply, &item.UserID, &item.Username, &item.CreateTime, &item.UpdateTime)
 	if err != nil {
@@ -103,8 +107,8 @@ func (r *AutoReplyRepository) Create(item *models.AutoReply) (int64, error) {
 }
 
 func (r *AutoReplyRepository) Update(item *models.AutoReply) error {
-	query := `UPDATE auto_reply SET sx_fy=?, match=?, engine_id=?, variables=?, sml_id=?, reply=?, update_time=CURRENT_TIMESTAMP WHERE id=?`
-	result, err := r.db.Exec(query, item.SxFy, item.Match, item.EngineID, item.Variables, item.SmlID, item.Reply, item.ID)
+	query := `UPDATE auto_reply SET sx_fy=?, match=?, engine_id=?, variables=?, sml_id=?, reply=?, update_time=CURRENT_TIMESTAMP WHERE id=? AND user_id = ?`
+	result, err := r.db.Exec(query, item.SxFy, item.Match, item.EngineID, item.Variables, item.SmlID, item.Reply, item.ID, item.UserID)
 	if err != nil {
 		return err
 	}
@@ -115,8 +119,8 @@ func (r *AutoReplyRepository) Update(item *models.AutoReply) error {
 	return nil
 }
 
-func (r *AutoReplyRepository) Delete(id int) error {
-	result, err := r.db.Exec("DELETE FROM auto_reply WHERE id = ?", id)
+func (r *AutoReplyRepository) Delete(id int, userID int) error {
+	result, err := r.db.Exec("DELETE FROM auto_reply WHERE id = ? AND user_id = ?", id, userID)
 	if err != nil {
 		return err
 	}

@@ -53,7 +53,7 @@ else
     echo
     echo "🚀 启动 EAP Simulator..."
     echo "访问地址: http://localhost:8080"
-    echo "默认账号: admin/123456"
+    echo "默认账号: admin/Forever211 | PXJ158/eap123"
     echo
     echo "💡 提示: 如果看到404错误，请检查assets文件是否正确加载"
     echo "按 Ctrl+C 停止服务"

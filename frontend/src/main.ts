@@ -46,6 +46,20 @@ const router = createRouter({
   routes
 })
 
+router.beforeEach((to, _from, next) => {
+  if (to.path === '/roles') {
+    const userData = localStorage.getItem('user')
+    if (userData) {
+      const user = JSON.parse(userData)
+      if (user.roleId !== 1) {
+        next('/engine')
+        return
+      }
+    }
+  }
+  next()
+})
+
 const app = createApp(App)
 app.use(router)
 app.use(ElementPlus)

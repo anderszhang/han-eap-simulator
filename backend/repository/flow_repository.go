@@ -31,6 +31,11 @@ func (r *FlowRepository) GetAll(params models.FlowQuery) ([]models.Flow, int, er
 		args = append(args, *params.Published)
 	}
 
+	if params.UserID != nil && *params.UserID > 0 {
+		query += ` AND f.user_id = ?`
+		args = append(args, *params.UserID)
+	}
+
 	var total int
 	countQuery := "SELECT COUNT(*) FROM (" + query + ")"
 	if err := r.db.QueryRow(countQuery, args...).Scan(&total); err != nil {
@@ -59,13 +64,13 @@ func (r *FlowRepository) GetAll(params models.FlowQuery) ([]models.Flow, int, er
 	return flows, total, nil
 }
 
-func (r *FlowRepository) GetByID(id int) (*models.Flow, error) {
+func (r *FlowRepository) GetByID(id int, userID int) (*models.Flow, error) {
 	var f models.Flow
 	err := r.db.QueryRow(
 		`SELECT f.id, f.name, f.description, f.step_interval, f.comm_mode, f.published, f.edges, f.user_id, u.username, f.create_time, f.update_time
 		FROM flow f
 		LEFT JOIN users u ON f.user_id = u.id
-		WHERE f.id = ?`, id,
+		WHERE f.id = ? AND f.user_id = ?`, id, userID,
 	).Scan(&f.ID, &f.Name, &f.Description, &f.StepInterval, &f.CommMode, &f.Published, &f.Edges, &f.UserID, &f.Username, &f.CreateTime, &f.UpdateTime)
 	if err != nil {
 		return nil, err
@@ -123,8 +128,8 @@ func (r *FlowRepository) Update(f *models.Flow, steps []models.FlowStep) error {
 	}
 
 	_, err = tx.Exec(
-		`UPDATE flow SET name=?, description=?, step_interval=?, comm_mode=?, edges=?, update_time=CURRENT_TIMESTAMP WHERE id=?`,
-		f.Name, f.Description, f.StepInterval, f.CommMode, f.Edges, f.ID,
+		`UPDATE flow SET name=?, description=?, step_interval=?, comm_mode=?, edges=?, update_time=CURRENT_TIMESTAMP WHERE id=? AND user_id=?`,
+		f.Name, f.Description, f.StepInterval, f.CommMode, f.Edges, f.ID, f.UserID,
 	)
 	if err != nil {
 		tx.Rollback()
@@ -155,8 +160,8 @@ func (r *FlowRepository) Update(f *models.Flow, steps []models.FlowStep) error {
 	return tx.Commit()
 }
 
-func (r *FlowRepository) Delete(id int) error {
-	_, err := r.db.Exec(`DELETE FROM flow WHERE id = ?`, id)
+func (r *FlowRepository) Delete(id int, userID int) error {
+	_, err := r.db.Exec(`DELETE FROM flow WHERE id = ? AND user_id = ?`, id, userID)
 	return err
 }
 

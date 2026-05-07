@@ -40,10 +40,9 @@
       
       <div class="login-footer">
         <p>测试账号:</p>
-        <p>admin / 123456 (管理员)</p>
-        <p>operator1 / 123456 (操作员)</p>
-        <p>operator2 / 123456 (操作员)</p>
-        <p>viewer1 / 123456 (查看者)</p>
+        <p>admin / Forever211 (管理员)</p>
+        <p>PXJ158 / eap123 (用户)</p>
+        <p class="version">v{{ appVersion }}</p>
       </div>
     </div>
   </div>
@@ -56,6 +55,7 @@ import api from '../utils/api'
 import type { LoginForm } from '../types'
 
 const router = useRouter()
+const appVersion = __APP_VERSION__
 
 const loginForm = ref<LoginForm>({
   username: '',
@@ -88,10 +88,6 @@ const handleLogin = async (): Promise<void> => {
   }
 }
 
-if (import.meta.env.DEV) {
-  loginForm.value = { username: 'admin', password: '123456' }
-  handleLogin()
-}
 </script>
 
 <style scoped>
@@ -198,5 +194,11 @@ if (import.meta.env.DEV) {
 .login-footer p {
   color: #999;
   font-size: 12px;
+}
+
+.login-footer .version {
+  margin-top: 8px;
+  color: #bbb;
+  font-size: 11px;
 }
 </style>

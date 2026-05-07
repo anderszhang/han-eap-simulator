@@ -30,8 +30,8 @@ func (s *ChecklistService) GetAllNames() ([]models.Checklist, error) {
 	return s.repo.GetAllNames()
 }
 
-func (s *ChecklistService) GetByID(id int) (*models.Checklist, error) {
-	c, err := s.repo.GetByID(id)
+func (s *ChecklistService) GetByID(id int, userID int) (*models.Checklist, error) {
+	c, err := s.repo.GetByID(id, userID)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, errors.New("checklist not found")
@@ -68,8 +68,8 @@ func (s *ChecklistService) Create(req *models.ChecklistRequest, userID int) (int
 	return id, nil
 }
 
-func (s *ChecklistService) Update(id int, req *models.ChecklistRequest) error {
-	c, err := s.repo.GetByID(id)
+func (s *ChecklistService) Update(id int, req *models.ChecklistRequest, userID int) error {
+	c, err := s.repo.GetByID(id, userID)
 	if err != nil {
 		return errors.New("checklist not found")
 	}
@@ -84,6 +84,7 @@ func (s *ChecklistService) Update(id int, req *models.ChecklistRequest) error {
 	c.ECIDType = req.ECIDType
 	c.ALIDType = req.ALIDType
 	c.RSDCType = req.RSDCType
+	c.UserID = userID
 	if err := s.repo.Update(c); err != nil {
 		return err
 	}
@@ -93,12 +94,12 @@ func (s *ChecklistService) Update(id int, req *models.ChecklistRequest) error {
 	return nil
 }
 
-func (s *ChecklistService) Delete(id int) error {
-	return s.repo.Delete(id)
+func (s *ChecklistService) Delete(id int, userID int) error {
+	return s.repo.Delete(id, userID)
 }
 
-func (s *ChecklistService) SetEngines(checklistID int, engineIDs []int) error {
-	_, err := s.repo.GetByID(checklistID)
+func (s *ChecklistService) SetEngines(checklistID int, engineIDs []int, userID int) error {
+	_, err := s.repo.GetByID(checklistID, userID)
 	if err != nil {
 		return errors.New("checklist not found")
 	}

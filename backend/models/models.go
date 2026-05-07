@@ -3,9 +3,29 @@ package models
 type User struct {
 	ID       int    `json:"id"`
 	Username string `json:"username"`
-	Password string `json:"password"`
+	Password string `json:"password,omitempty"`
 	RoleID   int    `json:"roleId"`
 	RoleName string `json:"roleName"`
+	Status   string `json:"status"`
+}
+
+type CreateUserRequest struct {
+	Username string `json:"username" binding:"required,min=3,max=50"`
+	Password string `json:"password" binding:"required,min=3,max=50"`
+	RoleID   int    `json:"roleId" binding:"required,min=1"`
+}
+
+type UpdateUserStatusRequest struct {
+	Status string `json:"status" binding:"required,oneof=enabled disabled"`
+}
+
+type ResetPasswordRequest struct {
+	Password string `json:"password" binding:"required,min=3,max=50"`
+}
+
+type ChangePasswordRequest struct {
+	OldPassword string `json:"oldPassword" binding:"required"`
+	NewPassword string `json:"newPassword" binding:"required,min=3,max=50"`
 }
 
 type Engine struct {
@@ -53,6 +73,7 @@ type EngineQuery struct {
 	DeviceID    *int   `form:"deviceId"`
 	Status      string `form:"status"`
 	ChecklistID *int   `form:"checklistId"`
+	UserID      *int   `form:"userId"`
 }
 
 type EngineListResponse struct {
@@ -131,6 +152,7 @@ type AutoReplyQuery struct {
 	SxFy     string `form:"sxFy"`
 	EngineID *int   `form:"engineId"`
 	Username string `form:"username"`
+	UserID   *int   `form:"userId"`
 }
 
 type Flow struct {
@@ -177,6 +199,7 @@ type FlowQuery struct {
 	PageSize  int    `form:"pageSize"`
 	Name      string `form:"name"`
 	Published *bool  `form:"published"`
+	UserID    *int   `form:"userId"`
 }
 
 type FlowRunRequest struct {
@@ -308,6 +331,7 @@ type ChecklistQuery struct {
 	Vendor   string `form:"vendor"`
 	Model    string `form:"model"`
 	EngineID *int   `form:"engineId"`
+	UserID   *int   `form:"userId"`
 }
 
 type ChecklistListResponse struct {

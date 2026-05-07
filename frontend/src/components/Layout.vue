@@ -46,11 +46,12 @@
                <el-icon><OfficeBuilding /></el-icon>
                <span>Vendor & Model</span>
              </el-menu-item>
-            <el-menu-item index="/roles">
+            <el-menu-item v-if="user.roleId === 1" index="/roles">
             <el-icon><User /></el-icon>
             <span>Role Management</span>
           </el-menu-item>
         </el-menu>
+        <div class="sidebar-version" v-if="!isCollapsed">v{{ appVersion }}</div>
      </el-aside>
     
     <el-container>
@@ -70,7 +71,8 @@
             </span>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="logout">Logout</el-dropdown-item>
+                <el-dropdown-item command="changePassword">Change Password</el-dropdown-item>
+                <el-dropdown-item divided command="logout">Logout</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -81,18 +83,38 @@
         <router-view />
       </el-main>
     </el-container>
+
+    <el-dialog v-model="showPwdDialog" title="Change Password" width="400px">
+      <el-form :model="pwdForm" :rules="pwdRules" ref="pwdFormRef" label-width="120px">
+        <el-form-item label="Old Password" prop="oldPassword">
+          <el-input v-model="pwdForm.oldPassword" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="New Password" prop="newPassword">
+          <el-input v-model="pwdForm.newPassword" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="Confirm" prop="confirmPassword">
+          <el-input v-model="pwdForm.confirmPassword" type="password" show-password />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showPwdDialog = false">Cancel</el-button>
+        <el-button type="primary" @click="handleChangePassword">Confirm</el-button>
+      </template>
+    </el-dialog>
   </el-container>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-
+import { ElMessage } from 'element-plus'
+import { userApi } from '../api/user'
 
 const router = useRouter()
 const route = useRoute()
 const user = ref({ username: '', roleId: 1, roleName: 'admin' })
 const isCollapsed = ref(false)
+const appVersion = __APP_VERSION__
 
  const getPageTitle = () => {
    const path = route.path
@@ -110,10 +132,49 @@ const isCollapsed = ref(false)
    return titles[path] || 'EAP Simulator'
  }
 
+const showPwdDialog = ref(false)
+const pwdForm = ref({ oldPassword: '', newPassword: '', confirmPassword: '' })
+const pwdFormRef = ref()
+const pwdRules = {
+  oldPassword: [{ required: true, message: 'Required', trigger: 'blur' }],
+  newPassword: [{ required: true, message: 'Required', trigger: 'blur' }],
+  confirmPassword: [
+    { required: true, message: 'Required', trigger: 'blur' },
+    {
+      validator: (_rule: any, value: string, callback: any) => {
+        if (value !== pwdForm.value.newPassword) {
+          callback(new Error('Passwords do not match'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
+  ]
+}
+
 const handleCommand = (command: string): void => {
   if (command === 'logout') {
+    localStorage.removeItem('token')
     localStorage.removeItem('user')
     router.push('/')
+  } else if (command === 'changePassword') {
+    showPwdDialog.value = true
+    pwdForm.value = { oldPassword: '', newPassword: '', confirmPassword: '' }
+  }
+}
+
+const handleChangePassword = async () => {
+  try {
+    await pwdFormRef.value.validate()
+    await userApi.changePassword({
+      oldPassword: pwdForm.value.oldPassword,
+      newPassword: pwdForm.value.newPassword,
+    })
+    ElMessage.success('Password changed')
+    showPwdDialog.value = false
+  } catch (e: any) {
+    ElMessage.error(e.response?.data?.error || 'Failed')
   }
 }
 
@@ -134,6 +195,7 @@ onMounted(() => {
   background-color: #304156;
   transition: width 0.3s;
   overflow: hidden;
+  position: relative;
 }
 
 .logo {
@@ -158,6 +220,16 @@ onMounted(() => {
 
 .sidebar-menu:not(.el-menu--collapse) {
   width: 200px;
+}
+
+.sidebar-version {
+  position: absolute;
+  bottom: 8px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: #909399;
+  font-size: 11px;
 }
 
 .header {

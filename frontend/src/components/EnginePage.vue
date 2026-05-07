@@ -37,6 +37,11 @@
                 <el-option v-for="cl in checklists" :key="cl.id" :label="cl.name" :value="cl.id" />
               </el-select>
             </el-form-item>
+            <el-form-item label="User">
+              <el-select v-model="searchForm.userId" placeholder="All" clearable filterable style="width: 140px">
+                <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.id" />
+              </el-select>
+            </el-form-item>
           </template>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">
@@ -77,6 +82,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="description" label="Description" min-width="120" show-overflow-tooltip />
+        <el-table-column prop="username" label="Creator" width="100" />
         <el-table-column label="Status" width="100">
           <template #default="{ row }">
             <span class="status-cell">
@@ -85,7 +91,7 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="Operations" width="120" fixed="right">
+        <el-table-column label="Operations" width="140" fixed="right">
           <template #default="{ row }">
             <el-button
               size="small"
@@ -100,10 +106,10 @@
                 <VideoPause v-else />
               </el-icon>
             </el-button>
-            <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
+            <el-button v-if="row.userId === currentUser?.id" size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
               <el-icon><Edit /></el-icon>
             </el-button>
-            <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
+            <el-button v-if="row.userId === currentUser?.id" size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
               <el-icon><Delete /></el-icon>
             </el-button>
           </template>
@@ -228,6 +234,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause, ArrowUp, ArrowDown } from '@element-plus/icons-vue'
 import { engineApi } from '../api/engine'
 import { checklistApi } from '../api/checklist'
+import { userApi } from '../api/user'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import { Engine } from '../types'
 
 
@@ -239,6 +247,16 @@ const formRef = ref()
 const checklists = ref<{ id: number; name: string }[]>([])
 const searchExpanded = ref(false)
 
+const { currentUser } = useCurrentUser()
+const userOptions = ref<{ id: number; username: string }[]>([])
+
+const loadUsers = async () => {
+  try {
+    const resp = await userApi.getAll()
+    userOptions.value = resp.data?.data || []
+  } catch { /* ignore */ }
+}
+
 // Search form
 const searchForm = reactive({
   mode: '',
@@ -246,7 +264,8 @@ const searchForm = reactive({
   engineName: '',
   ip: '',
   port: null as number | null,
-  checklistId: null as number | null
+  checklistId: null as number | null,
+  userId: null as number | null
 })
 
 // Form data
@@ -337,6 +356,7 @@ const filterData = async () => {
       engineName: searchForm.engineName || undefined,
       ip: searchForm.ip || undefined,
       checklistId: searchForm.checklistId ?? undefined,
+      userId: searchForm.userId ?? undefined,
     }
 
     if (searchForm.port !== null && searchForm.port !== undefined) {
@@ -370,6 +390,7 @@ const handleReset = () => {
   searchForm.ip = ''
   searchForm.port = null
   searchForm.checklistId = null
+  searchForm.userId = null
   pagination.currentPage = 1
   filterData()
 }
@@ -559,8 +580,12 @@ const loadChecklists = async () => {
 
 // Initialize data
 onMounted(() => {
+  if (currentUser.value && currentUser.value.roleId !== 1) {
+    searchForm.userId = currentUser.value.id
+  }
   filterData()
   loadChecklists()
+  loadUsers()
 })
 </script>
 

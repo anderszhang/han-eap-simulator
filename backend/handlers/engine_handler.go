@@ -28,14 +28,6 @@ func (h *EngineHandler) GetAll(c *gin.Context) {
 		return
 	}
 
-	roleID, exists := c.Get("roleID")
-	if !exists {
-		utils.ErrorResponse(c, http.StatusUnauthorized, "User role not found")
-		return
-	}
-
-	userID := roleID.(int)
-
 	if query.Page <= 0 {
 		query.Page = 1
 	}
@@ -43,7 +35,12 @@ func (h *EngineHandler) GetAll(c *gin.Context) {
 		query.PageSize = 10
 	}
 
-	engines, total, err := h.engineService.GetAll(userID, query)
+	filterUserID := 0
+	if query.UserID != nil && *query.UserID > 0 {
+		filterUserID = *query.UserID
+	}
+
+	engines, total, err := h.engineService.GetAll(filterUserID, query)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "Database error")
 		return
@@ -87,15 +84,13 @@ func (h *EngineHandler) GetAll(c *gin.Context) {
 }
 
 func (h *EngineHandler) GetByID(c *gin.Context) {
-	roleID, exists := c.Get("roleID")
+	userID, exists := c.Get("userID")
 	if !exists {
-		utils.ErrorResponse(c, http.StatusUnauthorized, "User role not found")
+		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
 
-	userID := roleID.(int)
-
-	engine, err := h.engineService.GetByID(utils.ParseInt(c.Param("id")), userID)
+	engine, err := h.engineService.GetByID(utils.ParseInt(c.Param("id")), userID.(int))
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, err.Error())
 		return
@@ -133,15 +128,13 @@ func (h *EngineHandler) Update(c *gin.Context) {
 		return
 	}
 
-	roleID, exists := c.Get("roleID")
+	userID, exists := c.Get("userID")
 	if !exists {
-		utils.ErrorResponse(c, http.StatusUnauthorized, "User role not found")
+		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
 
-	userID := roleID.(int)
-
-	err := h.engineService.Update(utils.ParseInt(c.Param("id")), &req, userID)
+	err := h.engineService.Update(utils.ParseInt(c.Param("id")), &req, userID.(int))
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
@@ -151,15 +144,13 @@ func (h *EngineHandler) Update(c *gin.Context) {
 }
 
 func (h *EngineHandler) Delete(c *gin.Context) {
-	roleID, exists := c.Get("roleID")
+	userID, exists := c.Get("userID")
 	if !exists {
-		utils.ErrorResponse(c, http.StatusUnauthorized, "User role not found")
+		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
 
-	userID := roleID.(int)
-
-	err := h.engineService.Delete(utils.ParseInt(c.Param("id")), userID)
+	err := h.engineService.Delete(utils.ParseInt(c.Param("id")), userID.(int))
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
@@ -169,13 +160,13 @@ func (h *EngineHandler) Delete(c *gin.Context) {
 }
 
 func (h *EngineHandler) Start(c *gin.Context) {
-	roleID, exists := c.Get("roleID")
+	userID, exists := c.Get("userID")
 	if !exists {
-		utils.ErrorResponse(c, http.StatusUnauthorized, "User role not found")
+		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
 
-	engine, err := h.engineService.GetByID(utils.ParseInt(c.Param("id")), roleID.(int))
+	engine, err := h.engineService.GetByID(utils.ParseInt(c.Param("id")), userID.(int))
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, err.Error())
 		return
@@ -191,9 +182,9 @@ func (h *EngineHandler) Start(c *gin.Context) {
 }
 
 func (h *EngineHandler) Stop(c *gin.Context) {
-	_, exists := c.Get("roleID")
+	_, exists := c.Get("userID")
 	if !exists {
-		utils.ErrorResponse(c, http.StatusUnauthorized, "User role not found")
+		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
 

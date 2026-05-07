@@ -30,6 +30,11 @@
           <el-form-item label="Model">
             <el-input v-model="searchForm.model" placeholder="Model" clearable style="width: 120px" @keyup.enter="handleSearch" />
           </el-form-item>
+          <el-form-item label="User">
+            <el-select v-model="searchForm.userId" placeholder="All" clearable filterable style="width: 140px">
+              <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.id" />
+            </el-select>
+          </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">
               <el-icon><Search /></el-icon>
@@ -55,10 +60,11 @@
         <el-table-column prop="modelDesc" label="EQP Type" min-width="160" show-overflow-tooltip />
         <el-table-column prop="vidCount" label="VIDs" width="70" align="center" />
         <el-table-column prop="ceidCount" label="CEIDs" width="70" align="center" />
-        <el-table-column prop="createTime" label="Created" width="140" />
+        <el-table-column prop="username" label="Creator" width="100" />
+        <el-table-column prop="createTime" label="Created" width="165" />
         <el-table-column label="Actions" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
+            <el-button v-if="row.userId === currentUser?.id" size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
               <el-icon><Edit /></el-icon>
             </el-button>
             <el-button size="small" @click="handleDuplicate(row)" circle title="Duplicate">
@@ -67,7 +73,7 @@
             <el-button size="small" @click="handleGenerateSMLForRow(row)" circle title="Generate SML">
               <el-icon><DocumentAdd /></el-icon>
             </el-button>
-            <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
+            <el-button v-if="row.userId === currentUser?.id" size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
               <el-icon><Delete /></el-icon>
             </el-button>
           </template>
@@ -173,6 +179,8 @@ import { Plus, Edit, Delete, Search, Refresh, Download, CopyDocument, Upload, Do
 import { checklistApi } from '../api/checklist'
 import { vendorApi } from '../api/vendor'
 import { smlApi } from '../api/sml'
+import { userApi } from '../api/user'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import type { Checklist, Vendor, EquipmentModel } from '../types'
 import type { UploadFile } from 'element-plus'
 
@@ -193,7 +201,17 @@ const smlGenerating = ref(false)
 const smlTargetId = ref<number | null>(null)
 const smlRootFolders = ref<string[]>([])
 
-const searchForm = reactive({ name: '', vendor: '', model: '' })
+const { currentUser } = useCurrentUser()
+const userOptions = ref<{ id: number; username: string }[]>([])
+
+const loadUsers = async () => {
+  try {
+    const resp = await userApi.getAll()
+    userOptions.value = resp.data?.data || []
+  } catch { /* ignore */ }
+}
+
+const searchForm = reactive({ name: '', vendor: '', model: '', userId: null as number | null })
 const pagination = reactive({ currentPage: 1, pageSize: 10, total: 0 })
 const vendorOptions = ref<Vendor[]>([])
 const allModels = ref<EquipmentModel[]>([])
@@ -258,6 +276,7 @@ const loadData = async () => {
       name: searchForm.name || undefined,
       vendor: searchForm.vendor || undefined,
       model: searchForm.model || undefined,
+      userId: searchForm.userId ?? undefined,
     }
     const resp = await checklistApi.getAll(params)
     if (resp.data?.data) {
@@ -276,6 +295,7 @@ const handleReset = () => {
   searchForm.name = ''
   searchForm.vendor = ''
   searchForm.model = ''
+  searchForm.userId = null
   pagination.currentPage = 1
   loadData()
 }
@@ -470,9 +490,13 @@ const handleGenerateSML = async () => {
 }
 
 onMounted(() => {
+  if (currentUser.value && currentUser.value.roleId !== 1) {
+    searchForm.userId = currentUser.value.id
+  }
   loadData()
   loadVendorOptions()
   loadModelOptions()
+  loadUsers()
 })
 </script>
 

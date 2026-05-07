@@ -79,5 +79,10 @@ echo "📋 复制前端文件到 out 目录..."
 mkdir -p out/frontend 2>/dev/null || true
 cp -r frontend/dist out/frontend/
 echo "✅ 前端文件复制成功"
-echo 
+echo
+# 复制 VERSION 文件
+echo "📋 复制 VERSION 文件..."
+cp VERSION out/
+echo "✅ VERSION 文件复制成功"
+echo
 echo "🎉 构建完成！编译产物已保存到 out/ 目录"

@@ -4,7 +4,7 @@
 
 ## 功能特性
 
-- ✅ 用户登录认证 (默认账号: admin/123456)
+- ✅ 用户登录认证 (默认账号: admin/Forever211, PXJ158/eap123)
 - ✅ 响应式Web界面
 - ✅ 自动打开浏览器
 - ✅ SQLite数据库存储
@@ -121,7 +121,7 @@ Content-Type: application/json
 
 {
   "username": "admin",
-  "password": "123456"
+  "password": "Forever211"
 }
 ```
 
@@ -138,8 +138,8 @@ Content-Type: application/json
 
 ## 默认账号
 
-- 用户名: `admin`
-- 密码: `123456`
+- 管理员: `admin` / `Forever211`
+- 用户: `PXJ158` / `eap123`
 
 ## 开发说明
 

@@ -162,7 +162,7 @@
 
 <script setup lang="ts">
 import { ref, computed, inject, watch, nextTick } from 'vue'
-import { Delete, Plus, MapLocation, Document, RefreshRight } from '@element-plus/icons-vue'
+import { Delete, Plus, MapLocation, RefreshRight } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as monaco from 'monaco-editor'
 import { parseSMLToTree, type SMLTreeNode } from '../../utils/smlParser'
