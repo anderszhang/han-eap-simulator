@@ -97,12 +97,12 @@
               <el-table-column prop="category" label="Category" width="100" />
               <el-table-column prop="description" label="Description" min-width="160" show-overflow-tooltip />
               <el-table-column prop="createTime" label="Created" min-width="165" />
-              <el-table-column label="Actions" min-width="120" fixed="right">
+              <el-table-column label="Actions" min-width="100" fixed="right">
                 <template #default="{ row }">
-                  <el-button size="small" type="primary" @click="handleEditModel(row)" circle title="Edit">
+                  <el-button size="small" text type="primary" @click="handleEditModel(row)" title="Edit">
                     <el-icon><Edit /></el-icon>
                   </el-button>
-                  <el-button size="small" type="danger" @click="handleDeleteModel(row)" circle title="Delete">
+                  <el-button size="small" text type="danger" @click="handleDeleteModel(row)" title="Delete">
                     <el-icon><Delete /></el-icon>
                   </el-button>
                 </template>

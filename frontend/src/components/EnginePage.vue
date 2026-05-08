@@ -91,25 +91,24 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="Operations" min-width="130" fixed="right">
+        <el-table-column label="Operations" min-width="120" fixed="right">
           <template #default="{ row }">
             <el-button
               size="small"
-              :type="isActive(row.status) ? 'danger' : 'success'"
+              text
               :disabled="row.status === 'starting'"
               @click="handleStartStop(row)"
-              circle
               :title="isActive(row.status) ? 'Stop' : 'Start'"
             >
-              <el-icon>
+              <el-icon :color="isActive(row.status) ? '#F56C6C' : '#67C23A'">
                 <VideoPlay v-if="!isActive(row.status)" />
                 <VideoPause v-else />
               </el-icon>
             </el-button>
-            <el-button v-if="row.userId === currentUser?.id" size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
+            <el-button v-if="row.userId === currentUser?.id" size="small" text type="primary" @click="handleEdit(row)" title="Edit">
               <el-icon><Edit /></el-icon>
             </el-button>
-            <el-button v-if="row.userId === currentUser?.id" size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
+            <el-button v-if="row.userId === currentUser?.id" size="small" text type="danger" @click="handleDelete(row)" title="Delete">
               <el-icon><Delete /></el-icon>
             </el-button>
           </template>

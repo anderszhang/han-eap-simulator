@@ -21,23 +21,30 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="Actions" min-width="260" fixed="right">
+        <el-table-column label="Actions" min-width="200" fixed="right">
           <template #default="{ row }">
             <el-button
               size="small"
+              text
               :type="row.status === 'enabled' ? 'warning' : 'success'"
               @click="toggleStatus(row)"
               :disabled="row.id === currentUser?.id"
             >
+              <el-icon style="margin-right: 4px;"><component :is="row.status === 'enabled' ? 'CircleClose' : 'CircleCheck'" /></el-icon>
               {{ row.status === 'enabled' ? 'Disable' : 'Enable' }}
             </el-button>
-            <el-button size="small" @click="openResetPwd(row)">Reset Pwd</el-button>
+            <el-button size="small" text @click="openResetPwd(row)">
+              <el-icon style="margin-right: 4px;"><Key /></el-icon>
+              Reset
+            </el-button>
             <el-button
               size="small"
+              text
               type="danger"
               @click="handleDelete(row)"
               :disabled="row.id === currentUser?.id"
             >
+              <el-icon style="margin-right: 4px;"><Delete /></el-icon>
               Delete
             </el-button>
           </template>

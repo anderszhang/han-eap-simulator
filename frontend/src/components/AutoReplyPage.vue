@@ -54,10 +54,10 @@
               <el-icon><CopyDocument /></el-icon>
             </el-button>
             <template v-if="row.userId === currentUser?.id">
-              <el-button size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
+              <el-button size="small" text type="primary" @click="handleEdit(row)" title="Edit">
                 <el-icon><Edit /></el-icon>
               </el-button>
-              <el-button size="small" type="danger" @click="handleDelete(row)" circle title="Delete">
+              <el-button size="small" text type="danger" @click="handleDelete(row)" title="Delete">
                 <el-icon><Delete /></el-icon>
               </el-button>
             </template>
