@@ -11,12 +11,13 @@ import (
 
 // WSMessage WebSocket消息结构
 type WSMessage struct {
-	Type       string `json:"type"`       // "log", "status", etc.
-	EngineID   int    `json:"engineId"`   // 引擎ID
-	EngineName string `json:"engineName"` // 引擎名称
-	Timestamp  string `json:"timestamp"`  // 时间戳
-	Direction  string `json:"direction"`  // "send" or "receive"
-	Content    string `json:"content"`    // 消息内容
+	Type       string            `json:"type"`       // "log", "status", "vars", etc.
+	EngineID   int               `json:"engineId"`   // 引擎ID
+	EngineName string            `json:"engineName"` // 引擎名称
+	Timestamp  string            `json:"timestamp"`  // 时间戳
+	Direction  string            `json:"direction"`  // "send" or "receive"
+	Content    string            `json:"content"`    // 消息内容
+	Vars       map[string]string `json:"vars,omitempty"` // 引擎运行时变量
 }
 
 // WSClient WebSocket客户端
@@ -159,6 +160,17 @@ func BroadcastFlowStatus(engineID int, flowStatus []byte) {
 		EngineID:  engineID,
 		Timestamp: time.Now().Format("2006-01-02 15:04:05.000"),
 		Content:   string(flowStatus),
+	}
+	wsHub.broadcast <- msg
+}
+
+// BroadcastVars 广播引擎运行时变量到该引擎的所有客户端
+func BroadcastVars(engineID int, vars map[string]string) {
+	msg := &WSMessage{
+		Type:      "vars",
+		EngineID:  engineID,
+		Timestamp: time.Now().Format("2006-01-02 15:04:05.000"),
+		Vars:      vars,
 	}
 	wsHub.broadcast <- msg
 }

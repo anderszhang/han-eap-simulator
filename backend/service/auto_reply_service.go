@@ -81,13 +81,13 @@ func (s *AutoReplyService) GetSmlContent(smlID int) (string, error) {
 }
 
 // ProcessAutoReply checks if an incoming message matches any auto-reply rule and returns the reply SML.
-// Returns empty string if no match.
-func (s *AutoReplyService) ProcessAutoReply(engineID int, msg *hsms.DataMessage) (string, error) {
+// Returns empty string and nil vars if no match.
+func (s *AutoReplyService) ProcessAutoReply(engineID int, msg *hsms.DataMessage) (string, map[string]string, error) {
 	sxFy := fmt.Sprintf("S%dF%d", msg.StreamCode(), msg.FunctionCode())
 
 	rules, err := s.repo.FindBySxFy(sxFy, engineID)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	smlText := msg.ToSML()
@@ -112,10 +112,10 @@ func (s *AutoReplyService) ProcessAutoReply(engineID int, msg *hsms.DataMessage)
 		}
 
 		reply := s.replaceVariables(replyTemplate, vars)
-		return reply, nil
+		return reply, vars, nil
 	}
 
-	return "", nil
+	return "", nil, nil
 }
 
 // matchRule checks if the SML message matches the Match condition.

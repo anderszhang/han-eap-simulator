@@ -4,6 +4,7 @@ import { ElMessage, ElNotification } from 'element-plus'
 export interface EngineConnectionCallbacks {
   onMessage?: (engineId: number, message: string) => void
   onStatus?: (engineId: number, status: string) => void
+  onVars?: (engineId: number, vars: Record<string, string>) => void
   onConnect?: (engineId: number) => void
   onDisconnect?: (engineId: number) => void
   onError?: (engineId: number, error: Event) => void
@@ -23,6 +24,7 @@ interface WSMessage {
   timestamp: string
   direction: string
   content: string
+  vars?: Record<string, string>
 }
 
 interface EngineConnection {
@@ -65,6 +67,8 @@ export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
               const timeOnly = data.timestamp.split(' ')[1] || data.timestamp
               callbacks?.onMessage?.(engine.id, `${timeOnly} STATUS ${data.content}`)
             }
+          } else if (data.type === 'vars') {
+            callbacks?.onVars?.(engine.id, data.vars ?? {})
           }
         } catch {
           callbacks?.onMessage?.(engine.id, event.data)

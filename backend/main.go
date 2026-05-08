@@ -167,6 +167,7 @@ func main() {
 			apiAuthorized.POST("/engine/:id/start", engineHandler.Start)
 			apiAuthorized.POST("/engine/:id/stop", engineHandler.Stop)
 			apiAuthorized.POST("/engine/:id/send", engineHandler.SendSML)
+			apiAuthorized.GET("/engine/:id/vars", engineHandler.GetVars)
 
 			apiAuthorized.GET("/sml/tree", smlHandler.GetTree)
 			apiAuthorized.POST("/sml", smlHandler.Create)

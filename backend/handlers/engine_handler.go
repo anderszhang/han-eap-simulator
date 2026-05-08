@@ -201,7 +201,8 @@ func (h *EngineHandler) Stop(c *gin.Context) {
 
 func (h *EngineHandler) SendSML(c *gin.Context) {
 	var req struct {
-		Content string `json:"content" binding:"required"`
+		Content   string            `json:"content" binding:"required"`
+		Variables map[string]string `json:"variables"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.ErrorResponse(c, http.StatusBadRequest, "content is required")
@@ -211,10 +212,20 @@ func (h *EngineHandler) SendSML(c *gin.Context) {
 	engineID := utils.ParseInt(c.Param("id"))
 
 	secsMgr := secs.GetManager()
-	if err := secsMgr.SendSML(engineID, req.Content); err != nil {
+	if err := secsMgr.SendSML(engineID, req.Content, req.Variables); err != nil {
 		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	utils.SuccessResponse(c, http.StatusOK, gin.H{"status": "sent"})
+}
+
+func (h *EngineHandler) GetVars(c *gin.Context) {
+	engineID := utils.ParseInt(c.Param("id"))
+	secsMgr := secs.GetManager()
+	vars := secsMgr.GetEngineVars(engineID)
+	if vars == nil {
+		vars = make(map[string]string)
+	}
+	utils.SuccessResponse(c, http.StatusOK, vars)
 }

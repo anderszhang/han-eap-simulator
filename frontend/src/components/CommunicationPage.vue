@@ -61,6 +61,7 @@
             ref="smlEditorRef"
             :selected-file="selectedSmlFile"
             :connected-engine-id="activeSendEngineId"
+            :runtime-vars="activeSendEngineId ? engineVars[activeSendEngineId] : undefined"
             @save="handleSaveSml"
           />
         </div>
@@ -109,6 +110,17 @@ const {
   stopStatusPoll
 } = useEngines()
 
+const engineVars = ref<Record<number, Record<string, string>>>({})
+
+const loadEngineVars = async (engineId: number) => {
+  try {
+    const resp = await engineApi.getVars(engineId)
+    engineVars.value[engineId] = resp.data ?? {}
+  } catch {
+    engineVars.value[engineId] = {}
+  }
+}
+
 const {
   connectedEngineIds,
   connectEngine,
@@ -124,6 +136,7 @@ const {
     if (commLogsRef.value) {
       commLogsRef.value.addTab(engineId)
     }
+    loadEngineVars(engineId)
   },
   onDisconnect: (engineId: number) => {
     const engine = getEngine(engineId)
@@ -133,6 +146,7 @@ const {
     if (commLogsRef.value) {
       commLogsRef.value.removeTab(engineId)
     }
+    delete engineVars.value[engineId]
   },
   onMessage: (engineId: number, message: string) => {
     if (commLogsRef.value) {
@@ -147,6 +161,9 @@ const {
   },
   onStatus: (engineId: number, status: string) => {
     updateEngineStatus(engineId, status)
+  },
+  onVars: (engineId: number, vars: Record<string, string>) => {
+    engineVars.value[engineId] = vars
   }
 })
 
@@ -292,7 +309,7 @@ const handleSmlDblClick = async (data: SMLNode) => {
   }
 
   try {
-    await engineApi.sendSML(activeSendEngineId.value, data.content)
+    await engineApi.sendSML(activeSendEngineId.value, data.content, undefined)
     ElMessage.success(`Sent "${data.name}" to engine`)
   } catch (error: any) {
     ElMessage.error(error?.response?.data?.error || 'Failed to send SML')

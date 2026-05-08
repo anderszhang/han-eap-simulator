@@ -52,6 +52,8 @@ type EngineConnection struct {
 	ctx           context.Context
 	cancel        context.CancelFunc
 	tempHandlers  []tempHandlerEntry
+	vars          map[string]string
+	varsMu        sync.RWMutex
 }
 
 type Manager struct {
@@ -63,7 +65,7 @@ type Manager struct {
 }
 
 type AutoReplyProcessor interface {
-	ProcessAutoReply(engineID int, msg *hsms.DataMessage) (string, error)
+	ProcessAutoReply(engineID int, msg *hsms.DataMessage) (string, map[string]string, error)
 }
 
 type FlowFunctionProvider interface {
@@ -314,10 +316,18 @@ func (m *Manager) dispatchToTempHandlers(engineID int, msg *hsms.DataMessage) {
 }
 
 func (m *Manager) tryAutoReply(engineID int, msg *hsms.DataMessage, session hsms.Session) {
-	replySML, err := m.autoReplyService.ProcessAutoReply(engineID, msg)
+	replySML, vars, err := m.autoReplyService.ProcessAutoReply(engineID, msg)
 	if err != nil {
 		log.Printf("Auto-reply error for engine %d: %v", engineID, err)
 	}
+
+	// Write extracted variables to engine runtime pool
+	if len(vars) > 0 {
+		for k, v := range vars {
+			m.SetEngineVar(engineID, k, v)
+		}
+	}
+
 	if replySML == "" {
 		if msg.WaitBit() {
 			m.sendDefaultReply(engineID, msg, session)
@@ -462,13 +472,36 @@ func (m *Manager) GetAllDetailedStatus() map[int]EngineDetailedStatus {
 	return result
 }
 
-func (m *Manager) SendSML(engineID int, smlContent string) error {
+func replaceVariables(template string, vars map[string]string) string {
+	result := template
+	for name, value := range vars {
+		result = strings.ReplaceAll(result, "{"+name+"}", value)
+	}
+	return result
+}
+
+func (m *Manager) SendSML(engineID int, smlContent string, userVars map[string]string) error {
 	m.mu.RLock()
 	conn, exists := m.connections[engineID]
 	m.mu.RUnlock()
 
 	if !exists || !isActive(conn.Status) || conn.Session == nil {
 		return fmt.Errorf("engine %d is not running", engineID)
+	}
+
+	// Merge runtime vars + user vars (user vars override)
+	mergedVars := make(map[string]string)
+	conn.varsMu.RLock()
+	for k, v := range conn.vars {
+		mergedVars[k] = v
+	}
+	conn.varsMu.RUnlock()
+	for k, v := range userVars {
+		mergedVars[k] = v
+	}
+
+	if len(mergedVars) > 0 {
+		smlContent = replaceVariables(smlContent, mergedVars)
 	}
 
 	messages, err := sml.ParseHSMS(smlContent)
@@ -489,6 +522,45 @@ func (m *Manager) SendSML(engineID int, smlContent string) error {
 	}
 
 	return nil
+}
+
+func (m *Manager) SetEngineVar(engineID int, key, value string) {
+	m.mu.RLock()
+	conn, exists := m.connections[engineID]
+	m.mu.RUnlock()
+	if !exists {
+		return
+	}
+
+	conn.varsMu.Lock()
+	if conn.vars == nil {
+		conn.vars = make(map[string]string)
+	}
+	conn.vars[key] = value
+	snapshot := make(map[string]string, len(conn.vars))
+	for k, v := range conn.vars {
+		snapshot[k] = v
+	}
+	conn.varsMu.Unlock()
+
+	broadcast.BroadcastVars(engineID, snapshot)
+}
+
+func (m *Manager) GetEngineVars(engineID int) map[string]string {
+	m.mu.RLock()
+	conn, exists := m.connections[engineID]
+	m.mu.RUnlock()
+	if !exists {
+		return nil
+	}
+
+	conn.varsMu.RLock()
+	snapshot := make(map[string]string, len(conn.vars))
+	for k, v := range conn.vars {
+		snapshot[k] = v
+	}
+	conn.varsMu.RUnlock()
+	return snapshot
 }
 
 func (m *Manager) SendRawMessage(engineID int, msg *hsms.DataMessage) error {

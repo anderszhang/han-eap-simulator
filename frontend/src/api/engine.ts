@@ -64,8 +64,12 @@ export const engineApi = {
     return api.post(`/engine/${id}/stop`)
   },
 
-  sendSML: (id: number, content: string): Promise<any> => {
-    return api.post(`/engine/${id}/send`, { content })
+  sendSML: (id: number, content: string, variables?: Record<string, string>): Promise<any> => {
+    return api.post(`/engine/${id}/send`, { content, variables })
+  },
+
+  getVars: (id: number): Promise<any> => {
+    return api.get(`/engine/${id}/vars`)
   }
 }
 
