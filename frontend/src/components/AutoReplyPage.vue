@@ -292,7 +292,7 @@ const handleEdit = (row: AutoReply) => {
 const handleDelete = (row: AutoReply) => {
   ElMessageBox.confirm(
     `This will permanently delete AutoReply "${row.sxFy}". Continue?`,
-    '⚠ Confirm Delete',
+    'Confirm Delete',
     {
       confirmButtonText: 'Delete',
       cancelButtonText: 'Cancel',

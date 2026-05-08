@@ -152,9 +152,14 @@ func (r *ChecklistRepository) GetByID(id int, userID int) (*models.Checklist, er
 	          FROM checklists c
 	          LEFT JOIN users u ON c.user_id = u.id
 	          LEFT JOIN equipment_models em ON em.name = c.model AND em.vendor_id = (SELECT id FROM vendors WHERE name = c.vendor LIMIT 1)
-	          WHERE c.id = ? AND c.user_id = ?`
+	          WHERE c.id = ?`
+	args := []interface{}{id}
+	if userID > 0 {
+		query += " AND c.user_id = ?"
+		args = append(args, userID)
+	}
 
-	err := r.db.QueryRow(query, id, userID).Scan(&c.ID, &c.Name, &c.Vendor, &c.Model, &c.Description,
+	err := r.db.QueryRow(query, args...).Scan(&c.ID, &c.Name, &c.Vendor, &c.Model, &c.Description,
 		&c.UserID, &c.Username, &c.CreateTime, &c.UpdateTime, &c.DATAIDType, &c.VIDType, &c.RPTIDType, &c.CEIDType, &c.ECIDType, &c.ALIDType, &c.RSDCType, &c.ModelDesc)
 	if err != nil {
 		if err == sql.ErrNoRows {

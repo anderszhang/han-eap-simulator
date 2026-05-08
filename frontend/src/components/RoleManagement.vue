@@ -21,7 +21,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="Actions" width="280" fixed="right">
+        <el-table-column label="Actions" min-width="260" fixed="right">
           <template #default="{ row }">
             <el-button
               size="small"

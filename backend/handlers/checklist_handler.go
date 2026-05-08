@@ -66,8 +66,7 @@ func (h *ChecklistHandler) GetAll(c *gin.Context) {
 
 func (h *ChecklistHandler) GetByID(c *gin.Context) {
 	id := utils.ParseInt(c.Param("id"))
-	userID, _ := c.Get("userID")
-	checklist, err := h.checklistService.GetByID(id, userID.(int))
+	checklist, err := h.checklistService.GetByID(id, 0)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, err.Error())
 		return

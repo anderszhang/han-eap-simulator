@@ -62,7 +62,7 @@
         <el-table-column prop="ceidCount" label="CEIDs" width="70" align="center" />
         <el-table-column prop="username" label="Creator" width="100" />
         <el-table-column prop="createTime" label="Created" width="165" />
-        <el-table-column label="Actions" width="200" fixed="right">
+        <el-table-column label="Actions" min-width="180" fixed="right">
           <template #default="{ row }">
             <el-button v-if="row.userId === currentUser?.id" size="small" type="primary" @click="handleEdit(row)" circle title="Edit">
               <el-icon><Edit /></el-icon>
@@ -168,6 +168,18 @@
         <el-button type="primary" @click="handleSubmit" :loading="submitting">{{ isEdit ? 'Save' : 'Create' }}</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="duplicateDialogVisible" title="Duplicate Checklist" width="400px" :destroy-on-close="true">
+      <el-form :model="duplicateForm" label-width="100px">
+        <el-form-item label="Name" required>
+          <el-input v-model="duplicateForm.name" placeholder="New checklist name" maxlength="100" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="duplicateDialogVisible = false">Cancel</el-button>
+        <el-button type="primary" @click="handleConfirmDuplicate" :loading="duplicateLoading">Duplicate</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -200,6 +212,10 @@ const smlTargetName = ref('')
 const smlGenerating = ref(false)
 const smlTargetId = ref<number | null>(null)
 const smlRootFolders = ref<string[]>([])
+const duplicateDialogVisible = ref(false)
+const duplicateLoading = ref(false)
+const duplicateForm = ref({ name: '' })
+const duplicateSource = ref<Checklist | null>(null)
 
 const { currentUser } = useCurrentUser()
 const userOptions = ref<{ id: number; username: string }[]>([])
@@ -338,16 +354,36 @@ const handleDuplicate = async (row: Checklist) => {
   try {
     const resp = await checklistApi.getByID(row.id)
     const src = resp.data?.data
+    duplicateSource.value = src
+    duplicateForm.value.name = src.name + ' (copy)'
+    duplicateDialogVisible.value = true
+  } catch {
+    ElMessage.error('Failed to load checklist')
+  }
+}
+
+const handleConfirmDuplicate = async () => {
+  if (!duplicateForm.value.name.trim()) {
+    ElMessage.warning('Please enter a name')
+    return
+  }
+  const src = duplicateSource.value
+  if (!src) return
+  duplicateLoading.value = true
+  try {
     await checklistApi.create({
-      name: src.name + ' (copy)',
+      name: duplicateForm.value.name.trim(),
       vendor: src.vendor,
       model: src.model,
       description: src.description,
     })
     ElMessage.success('Duplicated')
+    duplicateDialogVisible.value = false
     loadData()
   } catch {
     ElMessage.error('Duplicate failed')
+  } finally {
+    duplicateLoading.value = false
   }
 }
 

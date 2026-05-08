@@ -3,30 +3,38 @@
     <div class="login-card">
       <div class="login-header">
         <h1>EAP Simulator</h1>
-        <p>半导体设备自动化仿真系统</p>
+        <p>Semiconductor EAP Simulation System</p>
       </div>
       
-      <form @submit.prevent="handleLogin" class="login-form">
+      <form v-if="!isRegister" @submit.prevent="handleLogin" class="login-form">
         <div class="form-group">
-          <label for="username">用户名</label>
+          <label for="username">Username</label>
           <input
             id="username"
             v-model="loginForm.username"
             type="text"
-            placeholder="请输入用户名"
+            placeholder="Enter username"
+            autocomplete="username"
             required
           />
         </div>
         
         <div class="form-group">
-          <label for="password">密码</label>
-          <input
-            id="password"
-            v-model="loginForm.password"
-            type="password"
-            placeholder="请输入密码"
-            required
-          />
+          <label for="password">Password</label>
+          <div class="password-wrapper">
+            <input
+              id="password"
+              v-model="loginForm.password"
+              :type="showLoginPwd ? 'text' : 'password'"
+              placeholder="Enter password"
+              autocomplete="current-password"
+              required
+            />
+            <span class="toggle-pwd" @click="showLoginPwd = !showLoginPwd">
+              <svg v-if="!showLoginPwd" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+              <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>
+            </span>
+          </div>
         </div>
         
         <div class="error-message" v-if="error">
@@ -34,14 +42,84 @@
         </div>
         
         <button type="submit" class="login-btn" :disabled="loading">
-          {{ loading ? '登录中...' : '登录' }}
+          {{ loading ? 'Signing in...' : 'Sign In' }}
         </button>
+        
+        <div class="form-switch">
+          <span>Don't have an account?</span>
+          <a href="javascript:void(0)" @click="switchMode">Sign up</a>
+        </div>
+      </form>
+      
+      <form v-else @submit.prevent="handleRegister" class="login-form">
+        <div class="form-group">
+          <label for="reg-username">Username</label>
+          <input
+            id="reg-username"
+            v-model="registerForm.username"
+            type="text"
+            placeholder="Enter username"
+            autocomplete="off"
+            required
+          />
+        </div>
+        
+        <div class="form-group">
+          <label for="reg-password">Password</label>
+          <div class="password-wrapper">
+            <input
+              id="reg-password"
+              v-model="registerForm.password"
+              :type="showRegPwd ? 'text' : 'password'"
+              placeholder="Enter password"
+              autocomplete="new-password"
+              required
+            />
+            <span class="toggle-pwd" @click="showRegPwd = !showRegPwd">
+              <svg v-if="!showRegPwd" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+              <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>
+            </span>
+          </div>
+        </div>
+        
+        <div class="form-group">
+          <label for="reg-confirm">Confirm Password</label>
+          <div class="password-wrapper">
+            <input
+              id="reg-confirm"
+              v-model="registerForm.confirmPassword"
+              :type="showRegConfirm ? 'text' : 'password'"
+              placeholder="Confirm password"
+              autocomplete="new-password"
+              required
+            />
+            <span class="toggle-pwd" @click="showRegConfirm = !showRegConfirm">
+              <svg v-if="!showRegConfirm" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+              <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>
+            </span>
+          </div>
+        </div>
+        
+        <div class="error-message" v-if="error">
+          {{ error }}
+        </div>
+        
+        <button type="submit" class="login-btn" :disabled="loading">
+          {{ loading ? 'Signing up...' : 'Sign Up' }}
+        </button>
+        
+        <div class="form-switch">
+          <span>Already have an account?</span>
+          <a href="javascript:void(0)" @click="switchMode">Sign in</a>
+        </div>
       </form>
       
       <div class="login-footer">
-        <p>测试账号:</p>
-        <p>admin / Forever211 (管理员)</p>
-        <p>PXJ158 / eap123 (用户)</p>
+        <template v-if="isDev">
+          <p>Test accounts:</p>
+          <p>admin / Forever211 (Admin)</p>
+          <p>PXJ158 / eap123 (User)</p>
+        </template>
         <p class="version">v{{ appVersion }}</p>
       </div>
     </div>
@@ -62,8 +140,27 @@ const loginForm = ref<LoginForm>({
   password: ''
 })
 
+const registerForm = ref({
+  username: '',
+  password: '',
+  confirmPassword: ''
+})
+
+const isRegister = ref(false)
 const loading = ref<boolean>(false)
 const error = ref<string>('')
+const isDev = import.meta.env.DEV
+
+const showLoginPwd = ref(false)
+const showRegPwd = ref(false)
+const showRegConfirm = ref(false)
+
+const switchMode = () => {
+  isRegister.value = !isRegister.value
+  error.value = ''
+  loginForm.value = { username: '', password: '' }
+  registerForm.value = { username: '', password: '', confirmPassword: '' }
+}
 
 const handleLogin = async (): Promise<void> => {
   loading.value = true
@@ -81,7 +178,39 @@ const handleLogin = async (): Promise<void> => {
     if (err.response && err.response.data.error) {
       error.value = err.response.data.error
     } else {
-      error.value = '登录失败，请重试'
+      error.value = 'Sign in failed, please try again'
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleRegister = async (): Promise<void> => {
+  loading.value = true
+  error.value = ''
+  
+  if (registerForm.value.password !== registerForm.value.confirmPassword) {
+    error.value = 'Passwords do not match'
+    loading.value = false
+    return
+  }
+  
+  try {
+    const response = await api.post('/register', {
+      username: registerForm.value.username,
+      password: registerForm.value.password
+    })
+
+    if (response.data.message === 'Success') {
+      localStorage.setItem('token', response.data.data.token)
+      localStorage.setItem('user', JSON.stringify(response.data.data))
+      router.push('/engine')
+    }
+  } catch (err: any) {
+    if (err.response && err.response.data.error) {
+      error.value = err.response.data.error
+    } else {
+      error.value = 'Sign up failed, please try again'
     }
   } finally {
     loading.value = false
@@ -100,9 +229,9 @@ const handleLogin = async (): Promise<void> => {
 }
 
 .login-card {
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  background: var(--eap-bg-card);
+  border-radius: var(--eap-radius-lg);
+  box-shadow: var(--eap-shadow-login);
   padding: 40px;
   width: 100%;
   max-width: 400px;
@@ -114,14 +243,14 @@ const handleLogin = async (): Promise<void> => {
 }
 
 .login-header h1 {
-  color: #333;
+  color: var(--eap-text-primary);
   font-size: 28px;
   margin-bottom: 8px;
   font-weight: 600;
 }
 
 .login-header p {
-  color: #666;
+  color: var(--eap-text-regular);
   font-size: 14px;
 }
 
@@ -136,7 +265,7 @@ const handleLogin = async (): Promise<void> => {
 .form-group label {
   display: block;
   margin-bottom: 5px;
-  color: #333;
+  color: var(--eap-text-primary);
   font-weight: 500;
   font-size: 14px;
 }
@@ -144,20 +273,46 @@ const handleLogin = async (): Promise<void> => {
 .form-group input {
   width: 100%;
   padding: 12px;
-  border: 2px solid #e1e5e9;
-  border-radius: 6px;
+  border: 2px solid var(--eap-border-base);
+  border-radius: var(--eap-radius-base);
   font-size: 14px;
   transition: border-color 0.3s;
 }
 
 .form-group input:focus {
   outline: none;
-  border-color: #667eea;
+  border-color: var(--eap-primary);
+}
+
+.password-wrapper {
+  position: relative;
+}
+
+.password-wrapper input {
+  padding-right: 40px;
+}
+
+.toggle-pwd {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--eap-text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  transition: color 0.2s;
+}
+
+.toggle-pwd:hover {
+  color: var(--eap-primary);
 }
 
 .error-message {
-  background: #fee;
-  color: #c33;
+  background: #fef0f0;
+  color: var(--eap-danger);
   padding: 10px;
   border-radius: 6px;
   margin-bottom: 20px;
@@ -167,10 +322,10 @@ const handleLogin = async (): Promise<void> => {
 .login-btn {
   width: 100%;
   padding: 12px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
+  background: linear-gradient(135deg, var(--eap-primary) 0%, var(--eap-primary-dark) 100%);
+  color: #fff;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--eap-radius-base);
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
@@ -192,13 +347,30 @@ const handleLogin = async (): Promise<void> => {
 }
 
 .login-footer p {
-  color: #999;
+  color: var(--eap-text-secondary);
   font-size: 12px;
 }
 
 .login-footer .version {
   margin-top: 8px;
-  color: #bbb;
+  color: var(--eap-text-placeholder);
   font-size: 11px;
+}
+
+.form-switch {
+  text-align: center;
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--eap-text-regular);
+}
+
+.form-switch a {
+  color: var(--eap-primary);
+  text-decoration: none;
+  margin-left: 4px;
+}
+
+.form-switch a:hover {
+  text-decoration: underline;
 }
 </style>

@@ -1,5 +1,5 @@
 import { ref, onUnmounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElNotification } from 'element-plus'
 
 export interface EngineConnectionCallbacks {
   onMessage?: (engineId: number, message: string) => void
@@ -28,6 +28,7 @@ interface WSMessage {
 interface EngineConnection {
   ws: WebSocket
   engine: EngineInfo
+  closing?: boolean
 }
 
 export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
@@ -71,9 +72,18 @@ export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
       }
 
       ws.onclose = () => {
+        const conn = connections.value.get(engine.id)
+        const wasExpected = conn?.closing
         connections.value.delete(engine.id)
         connectedEngineIds.value = new Set(connections.value.keys())
         callbacks?.onDisconnect?.(engine.id)
+        if (!wasExpected) {
+          ElNotification.warning({
+            title: 'Connection Lost',
+            message: `Connection to ${engine.engineName} was closed unexpectedly`,
+            position: 'bottom-right',
+          })
+        }
       }
 
       ws.onerror = (error) => {
@@ -90,12 +100,13 @@ export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
     if (engineId !== undefined) {
       const conn = connections.value.get(engineId)
       if (conn) {
+        conn.closing = true
         conn.ws.close()
         connections.value.delete(engineId)
         connectedEngineIds.value = new Set(connections.value.keys())
       }
     } else {
-      connections.value.forEach(conn => conn.ws.close())
+      connections.value.forEach(conn => { conn.closing = true; conn.ws.close() })
       connections.value.clear()
       connectedEngineIds.value = new Set()
     }

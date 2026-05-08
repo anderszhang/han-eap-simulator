@@ -20,6 +20,11 @@
           <el-form-item label="Name">
             <el-input v-model="searchForm.engineName" placeholder="Engine Name" clearable style="width: 140px" />
           </el-form-item>
+          <el-form-item label="User">
+            <el-select v-model="searchForm.userId" placeholder="All" clearable filterable style="width: 140px">
+              <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.id" />
+            </el-select>
+          </el-form-item>
           <template v-if="searchExpanded">
             <el-form-item label="Status">
               <el-select v-model="searchForm.status" placeholder="All" clearable style="width: 120px">
@@ -35,11 +40,6 @@
             <el-form-item label="Checklist">
               <el-select v-model="searchForm.checklistId" placeholder="All" clearable filterable style="width: 160px">
                 <el-option v-for="cl in checklists" :key="cl.id" :label="cl.name" :value="cl.id" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="User">
-              <el-select v-model="searchForm.userId" placeholder="All" clearable filterable style="width: 140px">
-                <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.id" />
               </el-select>
             </el-form-item>
           </template>
@@ -83,15 +83,17 @@
         </el-table-column>
         <el-table-column prop="description" label="Description" min-width="120" show-overflow-tooltip />
         <el-table-column prop="username" label="Creator" width="100" />
-        <el-table-column label="Status" width="100">
+        <el-table-column label="Status" min-width="110">
           <template #default="{ row }">
-            <span class="status-cell">
-              <span class="status-dot" :style="{ backgroundColor: getStatusColor(row.status) }"></span>
+            <el-tag :type="getStatusTagType(row.status)" size="small">
+              <el-icon style="margin-right: 3px; vertical-align: middle;">
+                <component :is="getStatusIcon(row.status)" />
+              </el-icon>
               {{ getStatusText(row.status) }}
-            </span>
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="Operations" width="140" fixed="right">
+        <el-table-column label="Operations" min-width="130" fixed="right">
           <template #default="{ row }">
             <el-button
               size="small"
@@ -231,7 +233,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause, ArrowUp, ArrowDown } from '@element-plus/icons-vue'
+import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause, ArrowUp, ArrowDown, Loading, CircleClose } from '@element-plus/icons-vue'
 import { engineApi } from '../api/engine'
 import { checklistApi } from '../api/checklist'
 import { userApi } from '../api/user'
@@ -448,7 +450,7 @@ const handleEdit = (row: Engine) => {
 const handleDelete = (row: Engine) => {
   ElMessageBox.confirm(
     `This will permanently delete engine "${row.engineName}". Continue?`,
-    '⚠ Confirm Delete',
+    'Confirm Delete',
     {
       confirmButtonText: 'Delete',
       cancelButtonText: 'Cancel',
@@ -501,17 +503,31 @@ const getStatusText = (status: string | undefined): string => {
   }
 }
 
-const getStatusColor = (status: string | undefined): string => {
+const getStatusTagType = (status: string | undefined): 'success' | 'warning' | 'danger' | 'info' => {
   switch (status) {
     case 'starting':
-      return '#E6A23C'
+      return 'warning'
     case 'running':
     case 'connected':
-      return '#67C23A'
+      return 'success'
     case 'error':
-      return '#F56C6C'
+      return 'danger'
     default:
-      return '#909399'
+      return 'info'
+  }
+}
+
+const getStatusIcon = (status: string | undefined) => {
+  switch (status) {
+    case 'starting':
+      return Loading
+    case 'running':
+    case 'connected':
+      return VideoPlay
+    case 'error':
+      return CircleClose
+    default:
+      return VideoPause
   }
 }
 
@@ -644,21 +660,6 @@ onMounted(() => {
 .engine-table {
   flex: 1;
   min-height: 0;
-}
-
-.status-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-}
-
-.status-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
 }
 
 .pagination {

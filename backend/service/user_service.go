@@ -48,3 +48,20 @@ func (s *UserService) ChangePassword(userID int, oldPassword, newPassword string
 	}
 	return s.userRepo.UpdatePassword(userID, newPassword)
 }
+
+func (s *UserService) Register(username, password string) (*models.User, error) {
+	_, err := s.userRepo.GetByUsername(username)
+	if err == nil {
+		return nil, errors.New("username already exists")
+	}
+	if err != sql.ErrNoRows {
+		return nil, err
+	}
+
+	id, err := s.userRepo.CreateUser(username, password, 2)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.userRepo.GetByID(int(id))
+}

@@ -138,6 +138,7 @@ func main() {
 		api.GET("/version", func(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"message": "Success", "data": gin.H{"version": appVersion}})
 		})
+		api.POST("/register", userHandler.Register)
 		api.POST("/login", userHandler.Login)
 
 		// Apply auth middleware to all routes except login

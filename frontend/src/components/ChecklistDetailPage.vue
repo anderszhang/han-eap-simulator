@@ -99,7 +99,76 @@
           </div>
         </el-tab-pane>
 
-        <!-- ==================== TAB 2: VID (Definition View) ==================== -->
+        <!-- ==================== TAB 2: RPTID (Definition View) ==================== -->
+        <el-tab-pane name="rptid">
+          <template #label>
+            <span>RPTID <el-badge :value="rptids.length" type="info" class="tab-badge" /></span>
+          </template>
+          <div class="tab-toolbar">
+            <el-button type="primary" size="small" @click="handleAddRPTID"><el-icon><Plus /></el-icon> Add RPTID</el-button>
+            <el-input v-model="rptidSearch" placeholder="Search RPTID..." clearable style="width: 200px" size="small" />
+          </div>
+          <el-table border :data="filteredRPTIDs" size="small" v-loading="rptidLoading" max-height="calc(100vh - 260px)" row-key="id">
+            <el-table-column type="expand">
+              <template #default="{ row }">
+                <div class="rptid-vid-expand">
+                  <div class="vm-header">
+                    <span>VIDs in report</span>
+                  </div>
+                  <table v-if="row._vidItems && row._vidItems.length > 0" class="vm-inner-table">
+                    <thead><tr><th style="width:40px">#</th><th style="width:70px">VID</th><th>Name</th><th style="width:60px">Format</th><th style="width:50px"></th></tr></thead>
+                    <tbody>
+                      <tr v-for="(vn, vi) in row._vidItems" :key="vi">
+                        <td>{{ vi + 1 }}</td>
+                        <td>{{ getVIDByName(vn)?.vid || '-' }}</td>
+                        <td>{{ vn }}</td>
+                        <td>{{ getVIDByName(vn)?.format || '-' }}</td>
+                        <td><el-button size="small" type="danger" text @click="removeVIDFromRPTID(row, vi)"><el-icon><Delete /></el-icon></el-button></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div v-else class="empty-hint">No linked VIDs</div>
+                  <div style="margin-top:8px">
+                    <el-select v-model="row._addVIDName" filterable allow-create default-first-option size="small" placeholder="Add VID..." style="width:200px" @change="addVIDToRPTID(row)">
+                      <el-option v-for="v in availableVIDsForRPTID(row)" :key="v.name" :label="v.name" :value="v.name" />
+                    </el-select>
+                  </div>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column prop="rptid" label="RPTID" width="90">
+              <template #default="{ row }">
+                <el-input v-if="editingRPTIDId === row.id" v-model.number="editingRPTIDData.rptid" size="small" type="number" @blur="saveInlineRPTID(row)" @keyup.enter="saveInlineRPTID(row)" />
+                <span v-else class="editable-cell" @dblclick="startInlineRPTID(row)">{{ row.rptid }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="name" label="Name" width="200">
+              <template #default="{ row }">
+                <el-input v-if="editingRPTIDId === row.id" v-model="editingRPTIDData.name" size="small" @blur="saveInlineRPTID(row)" @keyup.enter="saveInlineRPTID(row)" />
+                <span v-else class="editable-cell" @dblclick="startInlineRPTID(row)">{{ row.name }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="VIDs" min-width="250">
+              <template #default="{ row }">
+                <el-tag v-for="(vn, i) in getRPTIDVIDNames(row)" :key="i" size="small" style="margin:1px">{{ vn }}</el-tag>
+                <span v-if="!row.links" style="color:#909399">-</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="Req" width="55" align="center">
+              <template #default="{ row }">
+                <el-checkbox :model-value="row.require" @change="toggleRPTIDRequire(row)" size="small" />
+              </template>
+            </el-table-column>
+            <el-table-column prop="description" label="Description" width="150" show-overflow-tooltip />
+            <el-table-column label="" width="70" fixed="right">
+              <template #default="{ row }">
+                <el-button size="small" type="danger" @click="handleDeleteRPTID(row)" circle title="Delete"><el-icon><Delete /></el-icon></el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+
+        <!-- ==================== TAB 3: VID (Definition View) ==================== -->
         <el-tab-pane name="vid">
           <template #label>
             <span>VID <el-badge :value="vids.length" type="info" class="tab-badge" /></span>
@@ -170,76 +239,6 @@
             </el-table-column>
           </el-table>
         </el-tab-pane>
-
-        <!-- ==================== TAB 3: RPTID (Definition View) ==================== -->
-        <el-tab-pane name="rptid">
-          <template #label>
-            <span>RPTID <el-badge :value="rptids.length" type="info" class="tab-badge" /></span>
-          </template>
-          <div class="tab-toolbar">
-            <el-button type="primary" size="small" @click="handleAddRPTID"><el-icon><Plus /></el-icon> Add RPTID</el-button>
-            <el-input v-model="rptidSearch" placeholder="Search RPTID..." clearable style="width: 200px" size="small" />
-          </div>
-          <el-table border :data="filteredRPTIDs" size="small" v-loading="rptidLoading" max-height="calc(100vh - 260px)" row-key="id">
-            <el-table-column type="expand">
-              <template #default="{ row }">
-                <div class="rptid-vid-expand">
-                  <div class="vm-header">
-                    <span>VIDs in report</span>
-                  </div>
-                  <table v-if="row._vidItems && row._vidItems.length > 0" class="vm-inner-table">
-                    <thead><tr><th style="width:40px">#</th><th style="width:70px">VID</th><th>Name</th><th style="width:60px">Format</th><th style="width:50px"></th></tr></thead>
-                    <tbody>
-                      <tr v-for="(vn, vi) in row._vidItems" :key="vi">
-                        <td>{{ vi + 1 }}</td>
-                        <td>{{ getVIDByName(vn)?.vid || '-' }}</td>
-                        <td>{{ vn }}</td>
-                        <td>{{ getVIDByName(vn)?.format || '-' }}</td>
-                        <td><el-button size="small" type="danger" text @click="removeVIDFromRPTID(row, vi)"><el-icon><Delete /></el-icon></el-button></td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  <div v-else class="empty-hint">No linked VIDs</div>
-                  <div style="margin-top:8px">
-                    <el-select v-model="row._addVIDName" filterable allow-create default-first-option size="small" placeholder="Add VID..." style="width:200px" @change="addVIDToRPTID(row)">
-                      <el-option v-for="v in availableVIDsForRPTID(row)" :key="v.name" :label="v.name" :value="v.name" />
-                    </el-select>
-                  </div>
-                </div>
-              </template>
-            </el-table-column>
-            <el-table-column prop="rptid" label="RPTID" width="90">
-              <template #default="{ row }">
-                <el-input v-if="editingRPTIDId === row.id" v-model.number="editingRPTIDData.rptid" size="small" type="number" @blur="saveInlineRPTID(row)" @keyup.enter="saveInlineRPTID(row)" />
-                <span v-else class="editable-cell" @dblclick="startInlineRPTID(row)">{{ row.rptid }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="name" label="Name" width="200">
-              <template #default="{ row }">
-                <el-input v-if="editingRPTIDId === row.id" v-model="editingRPTIDData.name" size="small" @blur="saveInlineRPTID(row)" @keyup.enter="saveInlineRPTID(row)" />
-                <span v-else class="editable-cell" @dblclick="startInlineRPTID(row)">{{ row.name }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="VIDs" min-width="250">
-              <template #default="{ row }">
-                <el-tag v-for="(vn, i) in getRPTIDVIDNames(row)" :key="i" size="small" style="margin:1px">{{ vn }}</el-tag>
-                <span v-if="!row.links" style="color:#909399">-</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="Req" width="55" align="center">
-              <template #default="{ row }">
-                <el-checkbox :model-value="row.require" @change="toggleRPTIDRequire(row)" size="small" />
-              </template>
-            </el-table-column>
-            <el-table-column prop="description" label="Description" width="150" show-overflow-tooltip />
-            <el-table-column label="" width="70" fixed="right">
-              <template #default="{ row }">
-                <el-button size="small" type="danger" @click="handleDeleteRPTID(row)" circle title="Delete"><el-icon><Delete /></el-icon></el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-tab-pane>
-
         <el-tab-pane name="dataformat">
           <template #label>
             <span>DataFormat</span>

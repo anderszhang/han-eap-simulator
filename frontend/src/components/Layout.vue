@@ -2,17 +2,21 @@
   <el-container class="main-layout">
     <el-aside :width="isCollapsed ? '64px' : '200px'" class="sidebar">
       <div class="logo">
-        <h2 v-if="!isCollapsed">EAP Simulator</h2>
-        <h2 v-else>EAP</h2>
+        <svg v-if="isCollapsed" class="logo-icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+          <line x1="8" y1="21" x2="16" y2="21"/>
+          <line x1="12" y1="17" x2="12" y2="21"/>
+        </svg>
+        <template v-else>
+          <div class="logo-title">EAP Simulator</div>
+          <div class="logo-subtitle">Equipment Automation</div>
+        </template>
       </div>
        <el-menu
          :default-active="$route.path"
          :collapse="isCollapsed"
          router
          class="sidebar-menu"
-         background-color="#304156"
-         text-color="#bfcbd9"
-         active-text-color="#409EFF"
        >
            <el-menu-item index="/engine">
              <el-icon><Monitor /></el-icon>
@@ -51,9 +55,21 @@
             <span>Role Management</span>
           </el-menu-item>
         </el-menu>
-        <div class="sidebar-version" v-if="!isCollapsed">v{{ appVersion }}</div>
+
+        <div class="sidebar-footer">
+          <template v-if="!isCollapsed">
+            <span class="footer-version">v{{ appVersion }}</span>
+            <span class="footer-dot">·</span>
+            <span class="footer-about" @click="showAboutDialog = true">About</span>
+          </template>
+          <template v-else>
+            <el-tooltip :content="`v${appVersion}`" placement="right">
+              <el-icon class="footer-icon-collapsed" @click="showAboutDialog = true"><InfoFilled /></el-icon>
+            </el-tooltip>
+          </template>
+        </div>
      </el-aside>
-    
+
     <el-container>
       <el-header class="header">
         <div class="header-left">
@@ -66,20 +82,29 @@
         <div class="header-right">
           <el-dropdown @command="handleCommand">
             <span class="el-dropdown-link">
+              <el-icon class="user-icon"><UserFilled /></el-icon>
               {{ user.username }}
               <el-icon class="el-icon--right"><arrow-down /></el-icon>
             </span>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="changePassword">Change Password</el-dropdown-item>
+                <el-dropdown-item disabled>
+                  <span class="dropdown-version">v{{ appVersion }}</span>
+                </el-dropdown-item>
                 <el-dropdown-item divided command="logout">Logout</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
         </div>
       </el-header>
-      
+
       <el-main class="main-content">
+        <el-breadcrumb v-if="showBreadcrumb" class="breadcrumb-bar">
+          <el-breadcrumb-item v-for="item in breadcrumbs" :key="item.path || item.title" :to="item.path || undefined">
+            {{ item.title }}
+          </el-breadcrumb-item>
+        </el-breadcrumb>
         <router-view />
       </el-main>
     </el-container>
@@ -101,14 +126,54 @@
         <el-button type="primary" @click="handleChangePassword">Confirm</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="showAboutDialog" :title="`About ${APP_INFO.name}`" width="460px">
+      <div class="about-content">
+        <div class="about-brand">
+          <svg class="about-logo" viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="var(--eap-primary)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+            <line x1="8" y1="21" x2="16" y2="21"/>
+            <line x1="12" y1="17" x2="12" y2="21"/>
+          </svg>
+          <h3>{{ APP_INFO.name }}</h3>
+        </div>
+        <p class="about-desc">{{ APP_INFO.description }}</p>
+        <el-divider />
+        <div class="about-row">
+          <span class="about-label">Version</span>
+          <span class="about-value">v{{ appVersion }}</span>
+        </div>
+        <div class="about-row">
+          <span class="about-label">Author</span>
+          <span class="about-value">{{ APP_INFO.author }}</span>
+        </div>
+        <div class="about-row">
+          <span class="about-label">Email</span>
+          <span class="about-value"><a :href="`mailto:${APP_INFO.email}`">{{ APP_INFO.email }}</a></span>
+        </div>
+        <div class="about-row">
+          <span class="about-label">GitHub</span>
+          <span class="about-value"><a :href="APP_INFO.github" target="_blank">{{ APP_INFO.github.replace('https://', '') }}</a></span>
+        </div>
+        <div class="about-row">
+          <span class="about-label">License</span>
+          <span class="about-value">{{ APP_INFO.license }}</span>
+        </div>
+        <el-divider />
+        <p class="about-thanks">Thanks for using {{ APP_INFO.name }}!</p>
+      </div>
+    </el-dialog>
   </el-container>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { userApi } from '../api/user'
+import { APP_INFO } from '../config/app'
+
+const showAboutDialog = ref(false)
 
 const router = useRouter()
 const route = useRoute()
@@ -116,21 +181,58 @@ const user = ref({ username: '', roleId: 1, roleName: 'admin' })
 const isCollapsed = ref(false)
 const appVersion = __APP_VERSION__
 
+watch(() => route.path, (path) => {
+  if (path === '/communication' || path === '/auto-secs') {
+    isCollapsed.value = true
+  }
+})
+
  const getPageTitle = () => {
    const path = route.path
     const titles: Record<string, string> = {
-      '/roles': 'Role Management - User and Role Administration',
-      '/engine': 'Engine Configuration',
-      '/autoreply': 'AutoReply - Auto Response Configuration',
-      '/sml': 'SML - SECS Message Editor',
-       '/communication': 'Manual SECS - Manual Communication',
-        '/flow': 'Flow - Message Flow Automation',
-        '/auto-secs': 'Auto SECS - Automated Flow Execution',
-        '/vendors': 'Vendor & Model - Equipment Vendor Management',
-        '/checklist': 'Checklist - VID/RPTID/CEID Management'
+      '/roles': 'Role Management',
+      '/engine': 'Engine',
+      '/autoreply': 'AutoReply',
+      '/sml': 'SML',
+       '/communication': 'Manual SECS',
+        '/flow': 'Flow',
+        '/auto-secs': 'Auto SECS',
+        '/vendors': 'Vendor & Model',
+        '/checklist': 'Checklist'
      }
    return titles[path] || 'EAP Simulator'
  }
+
+const breadcrumbs = computed(() => {
+  const path = route.path
+  const items = [{ title: 'Home', path: '/engine' }]
+
+  if (path.startsWith('/checklist/') && path.endsWith('/edit')) {
+    items.push({ title: 'Checklist', path: '/checklist' })
+    items.push({ title: 'Edit', path: '' })
+  } else if (path.startsWith('/flow/') && path.endsWith('/edit')) {
+    items.push({ title: 'Flow', path: '/flow' })
+    items.push({ title: 'Edit', path: '' })
+  } else if (path !== '/engine') {
+    const titleMap: Record<string, string> = {
+      '/engine': 'Engine',
+      '/checklist': 'Checklist',
+      '/sml': 'SML',
+      '/flow': 'Flow',
+      '/autoreply': 'AutoReply',
+      '/communication': 'Manual SECS',
+      '/auto-secs': 'Auto SECS',
+      '/vendors': 'Vendor & Model',
+      '/roles': 'Role Management',
+    }
+    const title = titleMap[path]
+    if (title) items.push({ title, path: '' })
+  }
+
+  return items
+})
+
+const showBreadcrumb = computed(() => breadcrumbs.value.length > 1)
 
 const showPwdDialog = ref(false)
 const pwdForm = ref({ oldPassword: '', newPassword: '', confirmPassword: '' })
@@ -191,47 +293,155 @@ onMounted(() => {
   height: 100vh;
 }
 
+/* ─── Sidebar ─── */
 .sidebar {
-  background-color: #304156;
+  background-color: #0f172a;
   transition: width 0.3s;
   overflow: hidden;
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 
+/* Logo Area */
 .logo {
-  padding: 20px;
+  padding: 18px 12px;
   text-align: center;
-  border-bottom: 1px solid #434a50;
+  border-bottom: 1px solid #1e293b;
+  background-color: #111827;
   white-space: nowrap;
   overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
 }
 
-.logo h2 {
-  color: #409EFF;
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+.logo-icon {
+  color: var(--eap-primary);
 }
 
+.logo-title {
+  color: #f8fafc;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  line-height: 1.2;
+}
+
+.logo-subtitle {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+/* Menu */
 .sidebar-menu {
   border-right: none;
   transition: width 0.3s;
+  background-color: transparent;
+  flex: 1;
+  overflow-y: auto;
 }
 
 .sidebar-menu:not(.el-menu--collapse) {
   width: 200px;
 }
 
-.sidebar-version {
-  position: absolute;
-  bottom: 8px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  color: #909399;
-  font-size: 11px;
+/* Override Element Plus menu colors for dark theme */
+.sidebar-menu :deep(.el-menu-item) {
+  color: #94a3b8;
+  height: 44px;
+  line-height: 44px;
+  margin: 2px 8px;
+  border-radius: 6px;
+  transition: all 0.2s ease;
 }
 
+.sidebar-menu :deep(.el-menu-item:hover) {
+  background-color: #1e293b;
+  color: #e2e8f0;
+}
+
+.sidebar-menu :deep(.el-menu-item.is-active) {
+  background-color: #1e293b;
+  color: #fff;
+  position: relative;
+}
+
+.sidebar-menu :deep(.el-menu-item.is-active::before) {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  background-color: var(--eap-primary);
+  border-radius: 0 2px 2px 0;
+}
+
+.sidebar-menu :deep(.el-menu-item .el-icon) {
+  color: inherit;
+}
+
+/* Collapsed menu adjustments */
+.sidebar-menu :deep(.el-menu--collapse .el-menu-item) {
+  margin: 2px auto;
+  width: 48px;
+  padding: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Footer */
+.sidebar-footer {
+  flex-shrink: 0;
+  padding: 10px;
+  border-top: 1px solid #1e293b;
+  text-align: center;
+  color: #64748b;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.footer-version {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  letter-spacing: 0.3px;
+}
+
+.footer-dot {
+  opacity: 0.5;
+}
+
+.footer-about {
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.footer-about:hover {
+  color: var(--eap-primary);
+}
+
+.footer-icon-collapsed {
+  cursor: pointer;
+  color: #64748b;
+  font-size: 16px;
+  transition: color 0.2s;
+}
+
+.footer-icon-collapsed:hover {
+  color: var(--eap-primary);
+}
+
+/* ─── Header ─── */
 .header {
   background-color: #fff;
   border-bottom: 1px solid #e4e7ed;
@@ -251,6 +461,7 @@ onMounted(() => {
   margin: 0;
   color: #303133;
   font-weight: 500;
+  font-size: 16px;
 }
 
 .collapse-btn {
@@ -261,7 +472,7 @@ onMounted(() => {
 }
 
 .collapse-btn:hover {
-  color: #409EFF;
+  color: var(--eap-primary);
 }
 
 .header-right {
@@ -269,16 +480,102 @@ onMounted(() => {
   align-items: center;
 }
 
+.user-icon {
+  margin-right: 6px;
+  color: #909399;
+}
+
 .el-dropdown-link {
   cursor: pointer;
   color: #606266;
   display: flex;
   align-items: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: background-color 0.2s;
 }
 
+.el-dropdown-link:hover {
+  background-color: #f5f7fa;
+}
+
+.dropdown-version {
+  color: #909399;
+  font-size: 12px;
+  font-family: 'SFMono-Regular', Consolas, monospace;
+}
+
+/* ─── Main Content ─── */
 .main-content {
   background-color: #f5f5f5;
   padding: 8px;
   overflow: hidden;
+}
+
+.breadcrumb-bar {
+  padding: 8px 12px;
+  margin-bottom: 4px;
+  background-color: #fff;
+  border-radius: 4px;
+  border: 1px solid #e4e7ed;
+}
+
+/* ─── About Dialog ─── */
+.about-content {
+  text-align: center;
+}
+
+.about-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.about-logo {
+  color: var(--eap-primary);
+}
+
+.about-content h3 {
+  margin: 0;
+  color: #303133;
+  font-size: 18px;
+}
+
+.about-desc {
+  margin: 0;
+  color: #606266;
+  font-size: 13px;
+}
+
+.about-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.about-label {
+  color: #909399;
+}
+
+.about-value {
+  color: #303133;
+}
+
+.about-value a {
+  color: var(--eap-primary);
+  text-decoration: none;
+}
+
+.about-value a:hover {
+  text-decoration: underline;
+}
+
+.about-thanks {
+  margin: 0;
+  color: #909399;
+  font-size: 12px;
 }
 </style>

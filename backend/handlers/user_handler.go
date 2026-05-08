@@ -20,6 +20,37 @@ func NewUserHandler(userService *service.UserService) *UserHandler {
 	}
 }
 
+func (h *UserHandler) Register(c *gin.Context) {
+	var req struct {
+		Username string `json:"username" binding:"required,min=3,max=50"`
+		Password string `json:"password" binding:"required,min=3,max=50"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	user, err := h.userService.Register(req.Username, req.Password)
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	token, err := utils.GenerateToken(user.ID, user.RoleID, user.Username)
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "Failed to generate token")
+		return
+	}
+
+	utils.SuccessResponse(c, http.StatusOK, gin.H{
+		"id":       user.ID,
+		"username": user.Username,
+		"roleId":   user.RoleID,
+		"roleName": user.RoleName,
+		"token":    token,
+	})
+}
+
 func (h *UserHandler) Login(c *gin.Context) {
 	var loginReq struct {
 		Username string `json:"username" binding:"required"`

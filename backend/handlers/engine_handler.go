@@ -160,13 +160,13 @@ func (h *EngineHandler) Delete(c *gin.Context) {
 }
 
 func (h *EngineHandler) Start(c *gin.Context) {
-	userID, exists := c.Get("userID")
+	_, exists := c.Get("userID")
 	if !exists {
 		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
 
-	engine, err := h.engineService.GetByID(utils.ParseInt(c.Param("id")), userID.(int))
+	engine, err := h.engineService.GetByID(utils.ParseInt(c.Param("id")), 0)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, err.Error())
 		return

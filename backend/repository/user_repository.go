@@ -66,3 +66,13 @@ func (r *UserRepository) UpdatePassword(id int, password string) error {
 	_, err := r.db.Exec("UPDATE users SET password = ? WHERE id = ?", password, id)
 	return err
 }
+
+func (r *UserRepository) CreateUser(username, password string, roleID int) (int64, error) {
+	result, err := r.db.Exec(
+		"INSERT INTO users (username, password, role_id, status) VALUES (?, ?, ?, 'enabled')",
+		username, password, roleID)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}

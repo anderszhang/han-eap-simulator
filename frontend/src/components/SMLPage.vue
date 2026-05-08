@@ -51,6 +51,7 @@
               :data="displayData"
               node-key="id"
               :props="treeProps"
+              :default-expanded-keys="expandedKeys"
               :expand-on-click-node="false"
               :highlight-current="true"
               @node-click="handleNodeClick"
@@ -120,6 +121,14 @@
             <el-empty description="Select a node to edit, or click + to create" />
           </div>
           <div v-show="mode !== 'idle'" class="editor-content">
+            <el-alert
+              v-if="readonlyMode"
+              :title="`该文件由 ${selectedNode?.username || '其他用户'} 创建，您没有编辑权限`"
+              type="warning"
+              :closable="false"
+              show-icon
+              style="margin-bottom: 10px;"
+            />
             <div class="toolbar">
               <el-tag :type="formData.type === 'folder' ? 'warning' : 'success'" disable-transitions>
                 {{ formData.type === 'folder' ? 'Folder' : 'SML' }}
@@ -130,6 +139,7 @@
                 maxlength="40"
                 clearable
                 class="name-input"
+                :disabled="readonlyMode"
               />
               <el-tree-select
                 v-model="formData.parentId"
@@ -140,15 +150,21 @@
                 placeholder="Parent folder"
                 style="width: 180px"
                 check-strictly
+                :disabled="readonlyMode"
               />
-              <el-select v-if="!formData.parentId && formData.type === 'folder'" v-model="formData.nodeType" placeholder="Type" clearable size="default" style="width: 90px">
+              <el-select v-if="!formData.parentId && formData.type === 'folder'" v-model="formData.nodeType" placeholder="Type" clearable size="default" style="width: 90px" :disabled="readonlyMode">
                 <el-option label="EQP" value="EQP" />
                 <el-option label="HOST" value="HOST" />
               </el-select>
-              <el-button type="primary" @click="handleSubmit" :loading="submitting">
-                {{ mode === 'edit' ? 'Save' : 'Create' }}
-              </el-button>
-              <el-button @click="cancelEdit">Cancel</el-button>
+              <template v-if="!readonlyMode">
+                <el-button type="primary" @click="handleSubmit" :loading="submitting">
+                  {{ mode === 'edit' ? 'Save' : 'Create' }}
+                </el-button>
+                <el-button @click="cancelEdit">Cancel</el-button>
+              </template>
+              <template v-else>
+                <el-button @click="cancelEdit">Close</el-button>
+              </template>
             </div>
             <div class="editor-area" ref="editorContainer" v-show="formData.type === 'sml'"></div>
             <div class="folder-placeholder" v-show="formData.type !== 'sml'">
@@ -250,6 +266,7 @@ const mode = ref<'idle' | 'edit' | 'create'>('idle')
 const selectedNode = ref<SMLNode | null>(null)
 const activeTreeNode = ref<SMLNode | null>(null)
 const submitting = ref(false)
+const readonlyMode = ref(false)
 
 const renamingNodeId = ref<number | null>(null)
 const renamingName = ref('')
@@ -366,7 +383,12 @@ const displayData = computed(() => {
   collectIds(filtered)
   if (query) {
     expandedKeys.value = [...expanded]
-    nextTick(() => treeRef.value?.setExpandedKeys(expandedKeys.value))
+    nextTick(() => {
+      expanded.forEach(id => {
+        const node = (treeRef.value as any)?.getNode(id)
+        if (node && !node.expanded) node.expand()
+      })
+    })
   }
 
   return filtered
@@ -417,14 +439,21 @@ const expandAll = () => {
   const ids = collectAllFolderIds(treeData.value)
   expandedKeys.value = ids
   nextTick(() => {
-    treeRef.value?.setExpandedKeys(ids)
+    ids.forEach(id => {
+      const node = (treeRef.value as any)?.getNode(id)
+      if (node && !node.expanded) node.expand()
+    })
   })
 }
 
 const collapseAll = () => {
+  const keys = [...expandedKeys.value]
   expandedKeys.value = []
   nextTick(() => {
-    treeRef.value?.setExpandedKeys([])
+    keys.forEach(id => {
+      const node = (treeRef.value as any)?.getNode(id)
+      if (node && node.expanded) node.collapse()
+    })
   })
 }
 
@@ -478,20 +507,20 @@ const syncEditor = () => {
 const handleNodeClick = (data: SMLNode) => {
   if (renamingNodeId.value) return
 
-  // Toggle expand/collapse for folder nodes via setExpandedKeys
+  // Toggle expand/collapse for folder nodes
   if (data.type === 'folder' && treeRef.value && data.id) {
     const isExpanded = expandedKeys.value.includes(data.id)
-    let newKeys: number[]
+    const node = (treeRef.value as any)?.getNode(data.id)
     if (isExpanded) {
-      newKeys = expandedKeys.value.filter(k => k !== data.id)
+      expandedKeys.value = expandedKeys.value.filter(k => k !== data.id)
+      if (node && node.expanded) node.collapse()
     } else {
-      newKeys = [...expandedKeys.value, data.id]
+      expandedKeys.value = [...expandedKeys.value, data.id]
+      if (node && !node.expanded) node.expand()
     }
-    expandedKeys.value = newKeys
-    nextTick(() => {
-      treeRef.value?.setExpandedKeys(newKeys)
-    })
   }
+
+  readonlyMode.value = data.userId !== currentUser.value?.id
 
   activeTreeNode.value = data
   mode.value = 'edit'
@@ -502,7 +531,12 @@ const handleNodeClick = (data: SMLNode) => {
   formData.content = data.content || ''
   formData.nodeType = (data as any).nodeType || ''
 
-  nextTick(() => syncEditor())
+  nextTick(() => {
+    syncEditor()
+    if (editor) {
+      editor.updateOptions({ readOnly: readonlyMode.value })
+    }
+  })
 }
 
 const handleDblClick = (data: SMLNode) => {
@@ -889,6 +923,8 @@ watch(() => formData.type, () => {
 }
 
 .tree-container {
+  flex: 1;
+  overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #c1c1c1 transparent;
 }

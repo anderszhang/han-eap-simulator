@@ -113,9 +113,14 @@ func (r *EngineRepository) GetByID(id, userID int) (*models.Engine, error) {
 		FROM engine e
 		LEFT JOIN users u ON e.user_id = u.id
 		LEFT JOIN checklists cl ON e.checklist_id = cl.id
-		WHERE e.id = ? AND e.user_id = ?`
+		WHERE e.id = ?`
+	args := []interface{}{id}
+	if userID > 0 {
+		query += " AND e.user_id = ?"
+		args = append(args, userID)
+	}
 
-	err := r.db.QueryRow(query, id, userID).Scan(&e.ID, &e.Mode, &e.EngineName, &e.IP, &e.Port, &e.T3, &e.T5, &e.T6, &e.T7, &e.T8, &e.DeviceID, &e.Description, &checklistID, &checklistName, &e.UserID, &e.Username, &e.CreateTime)
+	err := r.db.QueryRow(query, args...).Scan(&e.ID, &e.Mode, &e.EngineName, &e.IP, &e.Port, &e.T3, &e.T5, &e.T6, &e.T7, &e.T8, &e.DeviceID, &e.Description, &checklistID, &checklistName, &e.UserID, &e.Username, &e.CreateTime)
 
 	if err != nil {
 		if err == sql.ErrNoRows {

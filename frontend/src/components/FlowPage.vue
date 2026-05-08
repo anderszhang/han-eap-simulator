@@ -58,7 +58,7 @@
             </el-table-column>
             <el-table-column prop="username" label="Creator" width="100" />
             <el-table-column prop="createTime" label="Created" width="165" />
-            <el-table-column label="Actions" width="160" fixed="right">
+            <el-table-column label="Actions" min-width="150" fixed="right">
               <template #default="{ row }">
                 <el-button v-if="row.userId === currentUser?.id" size="small" type="primary" @click="handleEdit(row)" circle title="Edit Flow"><el-icon><Edit /></el-icon></el-button>
                 <el-button v-if="row.userId === currentUser?.id" size="small" @click="handleEditProps(row)" circle title="Edit Properties"><el-icon><SetUp /></el-icon></el-button>
@@ -460,7 +460,7 @@ const handleDuplicate = async (row: Flow) => {
 const handleDelete = (row: Flow) => {
   ElMessageBox.confirm(
     `This will permanently delete flow "${row.name}". Continue?`,
-    '⚠ Confirm Delete',
+    'Confirm Delete',
     { confirmButtonText: 'Delete', cancelButtonText: 'Cancel', type: 'error', confirmButtonClass: 'el-button--danger' }
   ).then(async () => {
     await flowApi.delete(row.id)
@@ -502,7 +502,7 @@ const handleUseTemplate = async (row: FlowTemplate) => {
 const handleDeleteTemplate = (row: FlowTemplate) => {
   ElMessageBox.confirm(
     `This will permanently delete template "${row.name}". Continue?`,
-    '⚠ Confirm Delete',
+    'Confirm Delete',
     { confirmButtonText: 'Delete', cancelButtonText: 'Cancel', type: 'error', confirmButtonClass: 'el-button--danger' }
   ).then(async () => {
     await flowTemplateApi.delete(row.id)
