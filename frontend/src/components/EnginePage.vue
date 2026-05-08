@@ -105,10 +105,10 @@
                 <VideoPause v-else />
               </el-icon>
             </el-button>
-            <el-button v-if="row.userId === currentUser?.id" size="small" text type="primary" @click="handleEdit(row)" title="Edit">
+            <el-button v-if="row.userId === currentUser?.id" text type="primary" @click="handleEdit(row)" title="Edit">
               <el-icon><Edit /></el-icon>
             </el-button>
-            <el-button v-if="row.userId === currentUser?.id" size="small" text type="danger" @click="handleDelete(row)" title="Delete">
+            <el-button v-if="row.userId === currentUser?.id" text type="danger" @click="handleDelete(row)" title="Delete">
               <el-icon><Delete /></el-icon>
             </el-button>
           </template>

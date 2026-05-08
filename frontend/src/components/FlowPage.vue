@@ -60,10 +60,10 @@
             <el-table-column prop="createTime" label="Created" width="165" />
             <el-table-column label="Actions" min-width="140" fixed="right">
               <template #default="{ row }">
-                <el-button v-if="row.userId === currentUser?.id" size="small" text type="primary" @click="handleEdit(row)" title="Edit Flow"><el-icon><Edit /></el-icon></el-button>
-                <el-button v-if="row.userId === currentUser?.id" size="small" text @click="handleEditProps(row)" title="Edit Properties"><el-icon><SetUp /></el-icon></el-button>
-                <el-button size="small" text @click="handleDuplicate(row)" title="Duplicate"><el-icon><CopyDocument /></el-icon></el-button>
-                <el-button v-if="row.userId === currentUser?.id" size="small" text type="danger" @click="handleDelete(row)" title="Delete"><el-icon><Delete /></el-icon></el-button>
+                <el-button v-if="row.userId === currentUser?.id" text type="primary" @click="handleEdit(row)" title="Edit Flow"><el-icon><Edit /></el-icon></el-button>
+                <el-button v-if="row.userId === currentUser?.id" text @click="handleEditProps(row)" title="Edit Properties"><el-icon><SetUp /></el-icon></el-button>
+                <el-button text @click="handleDuplicate(row)" title="Duplicate"><el-icon><CopyDocument /></el-icon></el-button>
+                <el-button v-if="row.userId === currentUser?.id" text type="danger" @click="handleDelete(row)" title="Delete"><el-icon><Delete /></el-icon></el-button>
               </template>
             </el-table-column>
           </el-table>

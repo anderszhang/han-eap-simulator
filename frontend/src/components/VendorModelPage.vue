@@ -99,10 +99,10 @@
               <el-table-column prop="createTime" label="Created" min-width="165" />
               <el-table-column label="Actions" min-width="100" fixed="right">
                 <template #default="{ row }">
-                  <el-button size="small" text type="primary" @click="handleEditModel(row)" title="Edit">
+                  <el-button text type="primary" @click="handleEditModel(row)" title="Edit">
                     <el-icon><Edit /></el-icon>
                   </el-button>
-                  <el-button size="small" text type="danger" @click="handleDeleteModel(row)" title="Delete">
+                  <el-button text type="danger" @click="handleDeleteModel(row)" title="Delete">
                     <el-icon><Delete /></el-icon>
                   </el-button>
                 </template>
