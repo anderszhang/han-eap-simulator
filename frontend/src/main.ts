@@ -48,6 +48,13 @@ const router = createRouter({
 })
 
 router.beforeEach((to, _from, next) => {
+  const isLoggedIn = !!localStorage.getItem('token')
+
+  if (to.path === '/' && isLoggedIn) {
+    next('/engine')
+    return
+  }
+
   if (to.path === '/roles') {
     const userData = localStorage.getItem('user')
     if (userData) {
