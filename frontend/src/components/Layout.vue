@@ -2,7 +2,7 @@
   <el-container class="main-layout">
     <el-aside :width="isCollapsed ? '64px' : '200px'" class="sidebar">
       <div class="logo">
-        <svg v-if="isCollapsed" class="logo-icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg v-if="isCollapsed" class="logo-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
           <line x1="8" y1="21" x2="16" y2="21"/>
           <line x1="12" y1="17" x2="12" y2="21"/>
@@ -354,8 +354,7 @@ onMounted(() => {
 
 /* Collapsed menu adjustments */
 .sidebar-menu :deep(.el-menu--collapse .el-menu-item) {
-  margin: 2px auto;
-  width: 48px;
+  margin: 2px 0;
   padding: 0 !important;
   display: flex;
   align-items: center;
