@@ -83,14 +83,12 @@
         </el-table-column>
         <el-table-column prop="description" label="Description" min-width="120" show-overflow-tooltip />
         <el-table-column prop="username" label="Creator" width="100" />
-        <el-table-column label="Status" min-width="110">
+        <el-table-column label="Status" min-width="100">
           <template #default="{ row }">
-            <el-tag :type="getStatusTagType(row.status)" size="small">
-              <el-icon style="margin-right: 3px; vertical-align: middle;">
-                <component :is="getStatusIcon(row.status)" />
-              </el-icon>
+            <span class="status-cell">
+              <span class="status-dot" :style="{ backgroundColor: getStatusColor(row.status) }"></span>
               {{ getStatusText(row.status) }}
-            </el-tag>
+            </span>
           </template>
         </el-table-column>
         <el-table-column label="Operations" min-width="130" fixed="right">
@@ -233,7 +231,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause, ArrowUp, ArrowDown, Loading, CircleClose } from '@element-plus/icons-vue'
+import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause, ArrowUp, ArrowDown } from '@element-plus/icons-vue'
 import { engineApi } from '../api/engine'
 import { checklistApi } from '../api/checklist'
 import { userApi } from '../api/user'
@@ -503,31 +501,17 @@ const getStatusText = (status: string | undefined): string => {
   }
 }
 
-const getStatusTagType = (status: string | undefined): 'success' | 'warning' | 'danger' | 'info' => {
+const getStatusColor = (status: string | undefined): string => {
   switch (status) {
     case 'starting':
-      return 'warning'
+      return '#E6A23C'
     case 'running':
     case 'connected':
-      return 'success'
+      return '#67C23A'
     case 'error':
-      return 'danger'
+      return '#F56C6C'
     default:
-      return 'info'
-  }
-}
-
-const getStatusIcon = (status: string | undefined) => {
-  switch (status) {
-    case 'starting':
-      return Loading
-    case 'running':
-    case 'connected':
-      return VideoPlay
-    case 'error':
-      return CircleClose
-    default:
-      return VideoPause
+      return '#909399'
   }
 }
 
@@ -660,6 +644,21 @@ onMounted(() => {
 .engine-table {
   flex: 1;
   min-height: 0;
+}
+
+.status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .pagination {
