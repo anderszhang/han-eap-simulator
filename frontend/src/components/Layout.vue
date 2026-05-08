@@ -100,11 +100,6 @@
       </el-header>
 
       <el-main class="main-content">
-        <el-breadcrumb v-if="showBreadcrumb" class="breadcrumb-bar">
-          <el-breadcrumb-item v-for="item in breadcrumbs" :key="item.path || item.title" :to="item.path || undefined">
-            {{ item.title }}
-          </el-breadcrumb-item>
-        </el-breadcrumb>
         <router-view />
       </el-main>
     </el-container>
@@ -167,7 +162,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { userApi } from '../api/user'
@@ -202,37 +197,6 @@ watch(() => route.path, (path) => {
      }
    return titles[path] || 'EAP Simulator'
  }
-
-const breadcrumbs = computed(() => {
-  const path = route.path
-  const items = [{ title: 'Home', path: '/engine' }]
-
-  if (path.startsWith('/checklist/') && path.endsWith('/edit')) {
-    items.push({ title: 'Checklist', path: '/checklist' })
-    items.push({ title: 'Edit', path: '' })
-  } else if (path.startsWith('/flow/') && path.endsWith('/edit')) {
-    items.push({ title: 'Flow', path: '/flow' })
-    items.push({ title: 'Edit', path: '' })
-  } else if (path !== '/engine') {
-    const titleMap: Record<string, string> = {
-      '/engine': 'Engine',
-      '/checklist': 'Checklist',
-      '/sml': 'SML',
-      '/flow': 'Flow',
-      '/autoreply': 'AutoReply',
-      '/communication': 'Manual SECS',
-      '/auto-secs': 'Auto SECS',
-      '/vendors': 'Vendor & Model',
-      '/roles': 'Role Management',
-    }
-    const title = titleMap[path]
-    if (title) items.push({ title, path: '' })
-  }
-
-  return items
-})
-
-const showBreadcrumb = computed(() => breadcrumbs.value.length > 1)
 
 const showPwdDialog = ref(false)
 const pwdForm = ref({ oldPassword: '', newPassword: '', confirmPassword: '' })
@@ -510,14 +474,6 @@ onMounted(() => {
   background-color: #f5f5f5;
   padding: 8px;
   overflow: hidden;
-}
-
-.breadcrumb-bar {
-  padding: 8px 12px;
-  margin-bottom: 4px;
-  background-color: #fff;
-  border-radius: 4px;
-  border: 1px solid #e4e7ed;
 }
 
 /* ─── About Dialog ─── */
