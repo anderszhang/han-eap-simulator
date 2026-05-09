@@ -99,9 +99,9 @@
         <el-form-item label="Match">
           <div class="match-editor">
             <div v-for="(m, idx) in matchList" :key="idx" class="match-row">
-              <el-input v-model="m.path" placeholder="Index path" size="small" style="flex: 1" />
-              <span class="match-eq">=</span>
               <el-input v-model="m.value" placeholder="Expected value" size="small" style="flex: 1" />
+              <span class="match-eq">=</span>
+              <el-input v-model="m.path" placeholder="Index path" size="small" style="flex: 1" />
               <el-button type="primary" :icon="MapLocation" circle size="small" title="Pick from SML" @click="openSmlPicker('match', idx)" />
               <el-button type="danger" :icon="Delete" circle size="small" @click="removeMatchCondition(idx)" />
             </div>
