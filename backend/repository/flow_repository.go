@@ -66,12 +66,22 @@ func (r *FlowRepository) GetAll(params models.FlowQuery) ([]models.Flow, int, er
 
 func (r *FlowRepository) GetByID(id int, userID int) (*models.Flow, error) {
 	var f models.Flow
-	err := r.db.QueryRow(
-		`SELECT f.id, f.name, f.description, f.step_interval, f.comm_mode, f.published, f.edges, f.user_id, u.username, f.create_time, f.update_time
-		FROM flow f
-		LEFT JOIN users u ON f.user_id = u.id
-		WHERE f.id = ? AND f.user_id = ?`, id, userID,
-	).Scan(&f.ID, &f.Name, &f.Description, &f.StepInterval, &f.CommMode, &f.Published, &f.Edges, &f.UserID, &f.Username, &f.CreateTime, &f.UpdateTime)
+	var err error
+	if userID > 0 {
+		err = r.db.QueryRow(
+			`SELECT f.id, f.name, f.description, f.step_interval, f.comm_mode, f.published, f.edges, f.user_id, u.username, f.create_time, f.update_time
+			FROM flow f
+			LEFT JOIN users u ON f.user_id = u.id
+			WHERE f.id = ? AND f.user_id = ?`, id, userID,
+		).Scan(&f.ID, &f.Name, &f.Description, &f.StepInterval, &f.CommMode, &f.Published, &f.Edges, &f.UserID, &f.Username, &f.CreateTime, &f.UpdateTime)
+	} else {
+		err = r.db.QueryRow(
+			`SELECT f.id, f.name, f.description, f.step_interval, f.comm_mode, f.published, f.edges, f.user_id, u.username, f.create_time, f.update_time
+			FROM flow f
+			LEFT JOIN users u ON f.user_id = u.id
+			WHERE f.id = ?`, id,
+		).Scan(&f.ID, &f.Name, &f.Description, &f.StepInterval, &f.CommMode, &f.Published, &f.Edges, &f.UserID, &f.Username, &f.CreateTime, &f.UpdateTime)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -58,8 +58,8 @@ func (h *FlowHandler) GetByID(c *gin.Context) {
 		return
 	}
 
-	userID, _ := c.Get("userID")
-	flow, err := h.flowService.GetByID(id, userID.(int))
+	// Allow viewing any flow; write permission is enforced in Update/Delete
+	flow, err := h.flowService.GetByID(id, 0)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, err.Error())
 		return
