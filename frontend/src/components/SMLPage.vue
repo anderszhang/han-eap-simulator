@@ -121,14 +121,6 @@
             <el-empty description="Select a node to edit, or click + to create" />
           </div>
           <div v-show="mode !== 'idle'" class="editor-content">
-            <el-alert
-              v-if="readonlyMode"
-              :title="`该文件由 ${selectedNode?.username || '其他用户'} 创建，您没有编辑权限`"
-              type="warning"
-              :closable="false"
-              show-icon
-              style="margin-bottom: 10px;"
-            />
             <div class="toolbar">
               <el-tag :type="formData.type === 'folder' ? 'warning' : 'success'" disable-transitions>
                 {{ formData.type === 'folder' ? 'Folder' : 'SML' }}
@@ -163,6 +155,9 @@
                 <el-button @click="cancelEdit">Cancel</el-button>
               </template>
               <template v-else>
+                <el-tag type="warning" effect="plain" size="small">
+                  <el-icon><Lock /></el-icon> Read-only · {{ selectedNode?.username || 'other user' }}
+                </el-tag>
                 <el-button @click="cancelEdit">Close</el-button>
               </template>
             </div>
@@ -209,7 +204,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, Plus, Folder, Document,
   CopyDocument, Delete, Edit, FolderAdd, DocumentAdd,
-  ArrowDown, ArrowUp, MoreFilled, Refresh
+  ArrowDown, ArrowUp, MoreFilled, Refresh, Lock
 } from '@element-plus/icons-vue'
 import * as monaco from 'monaco-editor'
 import { smlApi } from '../api/sml'
