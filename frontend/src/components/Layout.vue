@@ -142,6 +142,10 @@
           <span class="about-label">Author</span>
           <span class="about-value">{{ APP_INFO.author }}</span>
         </div>
+        <div class="about-row" v-if="APP_INFO.wechat">
+          <span class="about-label">WeChat</span>
+          <span class="about-value">{{ APP_INFO.wechat }}</span>
+        </div>
         <div class="about-row">
           <span class="about-label">Email</span>
           <span class="about-value"><a :href="`mailto:${APP_INFO.email}`">{{ APP_INFO.email }}</a></span>
