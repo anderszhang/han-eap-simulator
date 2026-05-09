@@ -155,9 +155,6 @@
                 <el-button @click="cancelEdit">Cancel</el-button>
               </template>
               <template v-else>
-                <el-tag type="warning" effect="plain" size="small">
-                  <el-icon><Lock /></el-icon> Read-only · {{ selectedNode?.username || 'other user' }}
-                </el-tag>
                 <el-button @click="cancelEdit">Close</el-button>
               </template>
             </div>
@@ -204,7 +201,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, Plus, Folder, Document,
   CopyDocument, Delete, Edit, FolderAdd, DocumentAdd,
-  ArrowDown, ArrowUp, MoreFilled, Refresh, Lock
+  ArrowDown, ArrowUp, MoreFilled, Refresh
 } from '@element-plus/icons-vue'
 import * as monaco from 'monaco-editor'
 import { smlApi } from '../api/sml'
