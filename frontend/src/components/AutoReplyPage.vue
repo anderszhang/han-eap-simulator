@@ -320,8 +320,23 @@ const handleReset = () => {
 }
 
 const handleCopy = (row: AutoReply) => {
-  const text = row.reply || ''
-  navigator.clipboard.writeText(text).then(() => ElMessage.success('Copied')).catch(() => ElMessage.error('Copy failed'))
+  isEdit.value = false
+  formData.id = null
+  formData.sxFy = ''
+  formData.match = row.match
+  formData.engineId = null
+  formData.variables = row.variables
+  variableList.value = parseVariables(row.variables)
+  formData.smlId = row.smlId
+  formData.reply = row.reply
+  if (row.smlId) {
+    autoReplyApi.getSmlContent(row.smlId).then(resp => {
+      smlTemplateContent.value = resp.data?.data?.content || ''
+    }).catch(() => { smlTemplateContent.value = '' })
+  } else {
+    smlTemplateContent.value = ''
+  }
+  dialogVisible.value = true
 }
 
 const handleAdd = () => {
