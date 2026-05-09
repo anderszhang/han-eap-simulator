@@ -108,7 +108,7 @@ const filteredSmlTree = computed(() => {
 })
 
 const defaultExpandedKeys = computed(() => {
-  return filteredSmlTree.value.map((n: SMLNode) => n.id).filter(Boolean)
+  return []
 })
 
 async function loadSmlContent(id: number) {
