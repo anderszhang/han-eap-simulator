@@ -357,7 +357,7 @@ onMounted(() => {
 }
 
 /* Collapsed menu adjustments */
-.sidebar-menu :deep(.el-menu--collapse .el-menu-item) {
+.sidebar-menu:deep(.el-menu--collapse) .el-menu-item {
   margin: 2px 0 !important;
   padding: 0 !important;
   display: flex;
@@ -365,7 +365,7 @@ onMounted(() => {
   justify-content: center;
 }
 
-.sidebar-menu :deep(.el-menu--collapse .el-menu-item .el-icon) {
+.sidebar-menu:deep(.el-menu--collapse) .el-menu-item .el-icon {
   margin-right: 0 !important;
 }
 
