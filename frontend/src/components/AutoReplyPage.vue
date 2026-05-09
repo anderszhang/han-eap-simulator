@@ -48,7 +48,7 @@
         <el-table-column prop="match" label="Match" width="160" show-overflow-tooltip />
         <el-table-column prop="reply" label="Reply Content" min-width="200" show-overflow-tooltip />
         <el-table-column prop="username" label="Creator" width="100" />
-        <el-table-column label="Actions" width="120" fixed="right">
+        <el-table-column label="Actions" width="200" fixed="right">
           <template #default="{ row }">
             <el-button size="small" @click="handleCopy(row)" circle title="Copy">
               <el-icon><CopyDocument /></el-icon>
