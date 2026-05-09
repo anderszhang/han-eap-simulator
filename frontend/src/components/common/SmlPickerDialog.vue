@@ -35,6 +35,7 @@
           :data="smlTreeData"
           :props="{ label: 'label', children: 'children' }"
           node-key="key"
+          :default-expanded-keys="treeExpandedKeys"
           highlight-current
           @node-click="onSmlTreeNodeClick"
           style="height: 100%; overflow: auto;"
@@ -105,6 +106,10 @@ const filteredSmlTree = computed(() => {
 
 const defaultExpandedKeys = computed(() => {
   return []
+})
+
+const treeExpandedKeys = computed(() => {
+  return smlTreeData.value.map(n => n.key)
 })
 
 async function loadSmlContent(id: number) {
