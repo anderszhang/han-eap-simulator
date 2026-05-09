@@ -101,7 +101,17 @@
         </el-form-item>
 
         <el-form-item label="Variables">
-          <el-input v-model="formData.variables" placeholder="Variables = index1, index2; 多个条件用;分割" />
+          <div class="var-editor">
+            <div v-for="(v, idx) in variableList" :key="idx" class="var-row">
+              <el-input v-model="v.name" placeholder="Name" size="small" style="width: 100px" />
+              <el-input v-model="v.path" placeholder="Index path" size="small" style="flex: 1" />
+              <el-button type="primary" :icon="MapLocation" circle size="small" title="Pick from SML" @click="openSmlPicker(idx)" />
+              <el-button type="danger" :icon="Delete" circle size="small" @click="removeVariable(idx)" />
+            </div>
+            <el-button type="primary" link size="small" @click="addVariable" class="add-var-btn">
+              <el-icon><Plus /></el-icon> Add Variable
+            </el-button>
+          </div>
         </el-form-item>
 
         <el-form-item label="SML">
@@ -143,18 +153,27 @@
         <el-button type="primary" @click="handleSubmit">Save</el-button>
       </template>
     </el-drawer>
+
+    <SmlPickerDialog
+      v-model="smlPickerVisible"
+      :initial-path="smlPickerInitialPath"
+      :initial-sml-id="smlPickerInitialSmlId"
+      :sml-tree="smlTree"
+      @confirm="onSmlPickerConfirm"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Edit, Delete, Search, Refresh, CopyDocument } from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Search, Refresh, CopyDocument, MapLocation } from '@element-plus/icons-vue'
 import { autoReplyApi } from '../api/autoReply'
 import { engineApi } from '../api/engine'
 import { smlApi } from '../api/sml'
 import { userApi } from '../api/user'
 import { useCurrentUser } from '../composables/useCurrentUser'
+import SmlPickerDialog from './common/SmlPickerDialog.vue'
 import type { AutoReply, SMLNode } from '../types'
 
 const loading = ref(false)
@@ -165,6 +184,54 @@ const tableData = ref<AutoReply[]>([])
 const engines = ref<any[]>([])
 const smlTree = ref<SMLNode[]>([])
 const smlTemplateContent = ref('')
+
+// ===== Variables Editor =====
+interface VarDef { name: string; path: string }
+const variableList = ref<VarDef[]>([])
+const smlPickerVisible = ref(false)
+const smlPickerTargetIndex = ref<number | null>(null)
+const smlPickerInitialPath = ref('')
+const smlPickerInitialSmlId = ref<number | null>(null)
+
+function parseVariables(str: string): VarDef[] {
+  if (!str.trim()) return []
+  const result: VarDef[] = []
+  for (const part of str.split(';')) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    const eq = trimmed.indexOf('=')
+    if (eq === -1) continue
+    const name = trimmed.slice(0, eq).trim()
+    const path = trimmed.slice(eq + 1).trim()
+    if (name && path) result.push({ name, path })
+  }
+  return result
+}
+
+function serializeVariables(arr: VarDef[]): string {
+  return arr.filter(v => v.name.trim() && v.path.trim()).map(v => `${v.name.trim()}=${v.path.trim()}`).join('; ')
+}
+
+function addVariable() {
+  variableList.value.push({ name: '', path: '' })
+}
+
+function removeVariable(idx: number) {
+  variableList.value.splice(idx, 1)
+}
+
+function openSmlPicker(idx: number) {
+  smlPickerTargetIndex.value = idx
+  smlPickerInitialPath.value = variableList.value[idx]?.path || ''
+  smlPickerInitialSmlId.value = null
+  smlPickerVisible.value = true
+}
+
+function onSmlPickerConfirm(payload: { indexPath: string; smlId?: number }) {
+  if (smlPickerTargetIndex.value !== null && variableList.value[smlPickerTargetIndex.value]) {
+    variableList.value[smlPickerTargetIndex.value].path = payload.indexPath
+  }
+}
 
 const { currentUser } = useCurrentUser()
 const userOptions = ref<{ id: number; username: string }[]>([])
@@ -264,6 +331,7 @@ const handleAdd = () => {
   formData.match = ''
   formData.engineId = null
   formData.variables = ''
+  variableList.value = []
   formData.smlId = null
   formData.reply = ''
   smlTemplateContent.value = ''
@@ -277,6 +345,7 @@ const handleEdit = (row: AutoReply) => {
   formData.match = row.match
   formData.engineId = row.engineId
   formData.variables = row.variables
+  variableList.value = parseVariables(row.variables)
   formData.smlId = row.smlId
   formData.reply = row.reply
   if (row.smlId) {
@@ -317,6 +386,7 @@ const handleSmlSelect = async (smlId: number | null) => {
 const handleSubmit = async () => {
   try {
     await formRef.value.validate()
+    formData.variables = serializeVariables(variableList.value)
     const data = {
       sxFy: formData.sxFy,
       match: formData.match,
@@ -342,6 +412,7 @@ const handleSubmit = async () => {
 const handleDialogClose = () => {
   formRef.value?.resetFields()
   smlTemplateContent.value = ''
+  variableList.value = []
 }
 
 onMounted(() => {
@@ -435,5 +506,20 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.var-editor {
+  width: 100%;
+}
+
+.var-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.add-var-btn {
+  margin-top: 2px;
 }
 </style>
