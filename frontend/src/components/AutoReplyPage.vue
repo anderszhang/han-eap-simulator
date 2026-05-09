@@ -97,7 +97,21 @@
         </el-form-item>
 
         <el-form-item label="Match">
-          <el-input v-model="formData.match" placeholder="index1, index2 = Value; 多个条件用;分割" />
+          <div class="match-editor">
+            <div v-for="(m, idx) in matchList" :key="idx" class="match-row">
+              <el-input v-model="m.path" placeholder="Index path" size="small" style="flex: 1" />
+              <span class="match-eq">=</span>
+              <el-input v-model="m.value" placeholder="Expected value" size="small" style="flex: 1" />
+              <el-button type="primary" :icon="MapLocation" circle size="small" title="Pick from SML" @click="openSmlPicker('match', idx)" />
+              <el-button type="danger" :icon="Delete" circle size="small" @click="removeMatchCondition(idx)" />
+            </div>
+            <div v-if="!matchList.length" class="match-row match-placeholder">
+              <span class="placeholder-text">No conditions — matches all received messages</span>
+            </div>
+            <el-button type="primary" link size="small" @click="addMatchCondition" class="add-match-btn">
+              <el-icon><Plus /></el-icon> Add Condition
+            </el-button>
+          </div>
         </el-form-item>
 
         <el-form-item label="Variables">
@@ -105,7 +119,7 @@
             <div v-for="(v, idx) in variableList" :key="idx" class="var-row">
               <el-input v-model="v.name" placeholder="Name" size="small" style="width: 100px" />
               <el-input v-model="v.path" placeholder="Index path" size="small" style="flex: 1" />
-              <el-button type="primary" :icon="MapLocation" circle size="small" title="Pick from SML" @click="openSmlPicker(idx)" />
+              <el-button type="primary" :icon="MapLocation" circle size="small" title="Pick from SML" @click="openSmlPicker('var', idx)" />
               <el-button type="danger" :icon="Delete" circle size="small" @click="removeVariable(idx)" />
             </div>
             <el-button type="primary" link size="small" @click="addVariable" class="add-var-btn">
@@ -189,6 +203,7 @@ const smlTemplateContent = ref('')
 interface VarDef { name: string; path: string }
 const variableList = ref<VarDef[]>([])
 const smlPickerVisible = ref(false)
+const smlPickerTargetType = ref<'var' | 'match'>('var')
 const smlPickerTargetIndex = ref<number | null>(null)
 const smlPickerInitialPath = ref('')
 const smlPickerInitialSmlId = ref<number | null>(null)
@@ -220,16 +235,53 @@ function removeVariable(idx: number) {
   variableList.value.splice(idx, 1)
 }
 
-function openSmlPicker(idx: number) {
+// ===== Match Editor =====
+interface MatchCondition { path: string; value: string }
+const matchList = ref<MatchCondition[]>([])
+
+function parseMatch(str: string): MatchCondition[] {
+  if (!str.trim()) return []
+  const result: MatchCondition[] = []
+  for (const part of str.split(';')) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    const eq = trimmed.indexOf('=')
+    if (eq === -1) continue
+    const path = trimmed.slice(0, eq).trim()
+    const value = trimmed.slice(eq + 1).trim()
+    if (path && value) result.push({ path, value })
+  }
+  return result
+}
+
+function serializeMatch(arr: MatchCondition[]): string {
+  return arr.filter(v => v.path.trim() && v.value.trim()).map(v => `${v.path.trim()}=${v.value.trim()}`).join('; ')
+}
+
+function addMatchCondition() {
+  matchList.value.push({ path: '', value: '' })
+}
+
+function removeMatchCondition(idx: number) {
+  matchList.value.splice(idx, 1)
+}
+
+function openSmlPicker(type: 'var' | 'match', idx: number) {
+  smlPickerTargetType.value = type
   smlPickerTargetIndex.value = idx
-  smlPickerInitialPath.value = variableList.value[idx]?.path || ''
+  const list = type === 'var' ? variableList.value : matchList.value
+  smlPickerInitialPath.value = list[idx]?.path || ''
   smlPickerInitialSmlId.value = null
   smlPickerVisible.value = true
 }
 
 function onSmlPickerConfirm(payload: { indexPath: string; smlId?: number }) {
-  if (smlPickerTargetIndex.value !== null && variableList.value[smlPickerTargetIndex.value]) {
-    variableList.value[smlPickerTargetIndex.value].path = payload.indexPath
+  const idx = smlPickerTargetIndex.value
+  if (idx === null) return
+  if (smlPickerTargetType.value === 'var' && variableList.value[idx]) {
+    variableList.value[idx].path = payload.indexPath
+  } else if (smlPickerTargetType.value === 'match' && matchList.value[idx]) {
+    matchList.value[idx].path = payload.indexPath
   }
 }
 
@@ -324,6 +376,7 @@ const handleCopy = (row: AutoReply) => {
   formData.id = null
   formData.sxFy = ''
   formData.match = row.match
+  matchList.value = parseMatch(row.match)
   formData.engineId = null
   formData.variables = row.variables
   variableList.value = parseVariables(row.variables)
@@ -344,6 +397,7 @@ const handleAdd = () => {
   formData.id = null
   formData.sxFy = ''
   formData.match = ''
+  matchList.value = []
   formData.engineId = null
   formData.variables = ''
   variableList.value = []
@@ -358,6 +412,7 @@ const handleEdit = (row: AutoReply) => {
   formData.id = row.id
   formData.sxFy = row.sxFy
   formData.match = row.match
+  matchList.value = parseMatch(row.match)
   formData.engineId = row.engineId
   formData.variables = row.variables
   variableList.value = parseVariables(row.variables)
@@ -402,6 +457,7 @@ const handleSubmit = async () => {
   try {
     await formRef.value.validate()
     formData.variables = serializeVariables(variableList.value)
+    formData.match = serializeMatch(matchList.value)
     const data = {
       sxFy: formData.sxFy,
       match: formData.match,
@@ -428,6 +484,7 @@ const handleDialogClose = () => {
   formRef.value?.resetFields()
   smlTemplateContent.value = ''
   variableList.value = []
+  matchList.value = []
 }
 
 onMounted(() => {
@@ -535,6 +592,39 @@ onMounted(() => {
 }
 
 .add-var-btn {
+  margin-top: 2px;
+}
+
+.match-editor {
+  width: 100%;
+}
+
+.match-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.match-eq {
+  color: #909399;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.match-placeholder {
+  padding: 6px 10px;
+  background: #f5f7fa;
+  border-radius: 4px;
+  border: 1px dashed #dcdfe6;
+}
+
+.match-placeholder .placeholder-text {
+  color: #909399;
+  font-size: 13px;
+}
+
+.add-match-btn {
   margin-top: 2px;
 }
 </style>
