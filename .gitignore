@@ -9,8 +9,11 @@ out/
 
 # 数据库文件
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
+*.db.bak_*
 
 # 日志文件
 *.log
@@ -32,6 +35,18 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Agent / AI 工具文件
+.agents/
+.codex/
+.playwright-mcp/
+
+# Office 临时文件
+.~lock.*
+~$*
+
+# 其他
+.github/
 
 # 临时文件
 *.tmp
