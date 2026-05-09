@@ -1,8 +1,9 @@
 export const APP_INFO = {
   name: 'EAP Simulator',
   description: 'Semiconductor EAP Simulation System',
-  author: 'Your Name',
-  email: 'your.email@example.com',
-  github: 'https://github.com/yourname/eap-simulator',
+  author: 'anderszhang',
+  wechat: 'Imanders',
+  email: 'anderszhang@gmail.com',
+  github: 'https://github.com/anderszhang/eap-simulator',
   license: 'MIT License',
 }
