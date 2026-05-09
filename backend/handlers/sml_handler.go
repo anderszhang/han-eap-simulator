@@ -44,13 +44,8 @@ func (h *SMLHandler) GetTree(c *gin.Context) {
 }
 
 func (h *SMLHandler) GetByID(c *gin.Context) {
-	userID, exists := c.Get("userID")
-	if !exists {
-		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
-		return
-	}
-
-	node, err := h.smlService.GetByID(utils.ParseInt(c.Param("id")), userID.(int))
+	// Allow viewing any SML node; write permission is enforced in Update/Delete
+	node, err := h.smlService.GetByID(utils.ParseInt(c.Param("id")), 0)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, err.Error())
 		return

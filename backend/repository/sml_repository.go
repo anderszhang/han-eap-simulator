@@ -87,14 +87,26 @@ func (r *SMLRepository) GetTree(userID int) ([]models.SMLNode, error) {
 
 func (r *SMLRepository) GetByID(id, userID int) (*models.SMLNode, error) {
 	var n models.SMLNode
-	query := `
-		SELECT n.id, n.type, n.name, n.parent_id, n.content, n.template, n.node_type, n.user_id, u.username, n.create_time, n.update_time
-		FROM sml_nodes n
-		LEFT JOIN users u ON n.user_id = u.id
-		WHERE n.id = ? AND n.user_id = ?`
+	var query string
+	var args []interface{}
+	if userID > 0 {
+		query = `
+			SELECT n.id, n.type, n.name, n.parent_id, n.content, n.template, n.node_type, n.user_id, u.username, n.create_time, n.update_time
+			FROM sml_nodes n
+			LEFT JOIN users u ON n.user_id = u.id
+			WHERE n.id = ? AND n.user_id = ?`
+		args = []interface{}{id, userID}
+	} else {
+		query = `
+			SELECT n.id, n.type, n.name, n.parent_id, n.content, n.template, n.node_type, n.user_id, u.username, n.create_time, n.update_time
+			FROM sml_nodes n
+			LEFT JOIN users u ON n.user_id = u.id
+			WHERE n.id = ?`
+		args = []interface{}{id}
+	}
 
 	var parentID sql.NullInt64
-	err := r.QueryRow(query, id, userID).Scan(&n.ID, &n.Type, &n.Name, &parentID, &n.Content, &n.Template, &n.NodeType, &n.UserID, &n.Username, &n.CreateTime, &n.UpdateTime)
+	err := r.QueryRow(query, args...).Scan(&n.ID, &n.Type, &n.Name, &parentID, &n.Content, &n.Template, &n.NodeType, &n.UserID, &n.Username, &n.CreateTime, &n.UpdateTime)
 
 	if err != nil {
 		if err == sql.ErrNoRows {
