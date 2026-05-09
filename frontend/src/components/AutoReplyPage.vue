@@ -81,11 +81,11 @@
     <el-drawer
       v-model="dialogVisible"
       :title="isEdit ? 'Edit AutoReply' : 'Add AutoReply'"
-      size="500px"
+      size="560px"
       :destroy-on-close="true"
       @close="handleDialogClose"
     >
-      <el-form ref="formRef" :model="formData" :rules="formRules" label-width="120px">
+      <el-form ref="formRef" :model="formData" :rules="formRules" label-width="120px" class="drawer-form">
         <el-form-item label="SxFy" prop="sxFy">
           <el-input v-model="formData.sxFy" placeholder="e.g. S6F11" />
         </el-form-item>
@@ -99,14 +99,10 @@
         <el-form-item label="Match">
           <div class="match-editor">
             <div v-for="(m, idx) in matchList" :key="idx" class="match-row">
-              <el-input v-model="m.value" placeholder="Expected value" size="small" style="flex: 1" />
-              <span class="match-eq">=</span>
-              <el-input v-model="m.path" placeholder="Index path" size="small" style="flex: 1" />
-              <el-button type="primary" :icon="MapLocation" circle size="small" title="Pick from SML" @click="openSmlPicker('match', idx)" />
-              <el-button type="danger" :icon="Delete" circle size="small" @click="removeMatchCondition(idx)" />
-            </div>
-            <div v-if="!matchList.length" class="match-row match-placeholder">
-              <span class="placeholder-text">No conditions — matches all received messages</span>
+              <el-input v-model="m.value" placeholder="Expected value" style="width: 120px" />
+              <el-tag type="info" class="match-eq-tag">=</el-tag>
+              <el-input v-model="m.path" placeholder="Index path" style="flex: 1" @focus="openSmlPicker('match', idx)" />
+              <el-button text type="danger" :icon="Close" @click="removeMatchCondition(idx)" />
             </div>
             <el-button type="primary" link size="small" @click="addMatchCondition" class="add-match-btn">
               <el-icon><Plus /></el-icon> Add Condition
@@ -117,10 +113,9 @@
         <el-form-item label="Variables">
           <div class="var-editor">
             <div v-for="(v, idx) in variableList" :key="idx" class="var-row">
-              <el-input v-model="v.name" placeholder="Name" size="small" style="width: 100px" />
-              <el-input v-model="v.path" placeholder="Index path" size="small" style="flex: 1" />
-              <el-button type="primary" :icon="MapLocation" circle size="small" title="Pick from SML" @click="openSmlPicker('var', idx)" />
-              <el-button type="danger" :icon="Delete" circle size="small" @click="removeVariable(idx)" />
+              <el-input v-model="v.name" placeholder="Name" style="width: 100px" />
+              <el-input v-model="v.path" placeholder="Index path" style="flex: 1" @focus="openSmlPicker('var', idx)" />
+              <el-button text type="danger" :icon="Close" @click="removeVariable(idx)" />
             </div>
             <el-button type="primary" link size="small" @click="addVariable" class="add-var-btn">
               <el-icon><Plus /></el-icon> Add Variable
@@ -128,12 +123,12 @@
           </div>
         </el-form-item>
 
-        <el-form-item label="SML">
+        <el-form-item label="SML Source">
           <el-tree-select
             v-model="formData.smlId"
             :data="smlTreeOptions"
             :props="{ label: 'name', value: 'id', children: 'children' }"
-            placeholder="Select SML file"
+            placeholder="Load from SML Library..."
             check-strictly
             filterable
             clearable
@@ -142,23 +137,8 @@
           />
         </el-form-item>
 
-        <el-form-item label="SML Template">
-          <el-input
-            v-model="smlTemplateContent"
-            type="textarea"
-            :rows="4"
-            readonly
-            placeholder="SML content will appear here when selected"
-          />
-        </el-form-item>
-
-        <el-form-item label="Reply" prop="reply">
-          <el-input
-            v-model="formData.reply"
-            type="textarea"
-            :rows="8"
-            placeholder="Reply SML with {VariableName} placeholders"
-          />
+        <el-form-item label="Reply" prop="reply" class="reply-item">
+          <div ref="replyEditorRef" class="reply-monaco-container"></div>
         </el-form-item>
       </el-form>
 
@@ -179,15 +159,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Edit, Delete, Search, Refresh, CopyDocument, MapLocation } from '@element-plus/icons-vue'
+import { Plus, Edit, Close, Search, Refresh, CopyDocument } from '@element-plus/icons-vue'
+import * as monaco from 'monaco-editor'
 import { autoReplyApi } from '../api/autoReply'
 import { engineApi } from '../api/engine'
 import { smlApi } from '../api/sml'
 import { userApi } from '../api/user'
 import { useCurrentUser } from '../composables/useCurrentUser'
 import SmlPickerDialog from './common/SmlPickerDialog.vue'
+import { registerSMLLanguage } from '../utils/smlLanguage'
 import type { AutoReply, SMLNode } from '../types'
 
 const loading = ref(false)
@@ -197,8 +179,9 @@ const formRef = ref()
 const tableData = ref<AutoReply[]>([])
 const engines = ref<any[]>([])
 const smlTree = ref<SMLNode[]>([])
-const smlTemplateContent = ref('')
-
+const replyEditorRef = ref<HTMLElement>()
+let replyEditor: monaco.editor.IStandaloneCodeEditor | null = null
+let replyEditorUpdating = false
 // ===== Variables Editor =====
 interface VarDef { name: string; path: string }
 const variableList = ref<VarDef[]>([])
@@ -207,6 +190,55 @@ const smlPickerTargetType = ref<'var' | 'match'>('var')
 const smlPickerTargetIndex = ref<number | null>(null)
 const smlPickerInitialPath = ref('')
 const smlPickerInitialSmlId = ref<number | null>(null)
+const lastPickedSmlId = ref<number | null>(null)
+let ignorePickerFocusUntil = 0
+
+watch(smlPickerVisible, (val) => {
+  if (!val) {
+    ignorePickerFocusUntil = Date.now() + 400
+  }
+})
+
+async function initReplyEditor() {
+  if (replyEditor || !replyEditorRef.value) return
+  await nextTick()
+  if (!replyEditorRef.value) return
+  registerSMLLanguage()
+  replyEditor = monaco.editor.create(replyEditorRef.value, {
+    value: formData.reply,
+    theme: 'sml-light',
+    language: 'sml',
+    automaticLayout: true,
+    fontSize: 13,
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    wordWrap: 'on',
+    lineNumbers: 'on',
+    tabSize: 2,
+  })
+  replyEditor.onDidChangeModelContent(() => {
+    if (!replyEditorUpdating) {
+      formData.reply = replyEditor!.getValue()
+    }
+  })
+}
+
+function disposeReplyEditor() {
+  if (replyEditor) {
+    replyEditor.dispose()
+    replyEditor = null
+  }
+}
+
+watch(() => dialogVisible.value, async (visible) => {
+  if (visible) {
+    await nextTick()
+    await nextTick()
+    await initReplyEditor()
+  } else {
+    disposeReplyEditor()
+  }
+})
 
 function parseVariables(str: string): VarDef[] {
   if (!str.trim()) return []
@@ -267,11 +299,12 @@ function removeMatchCondition(idx: number) {
 }
 
 function openSmlPicker(type: 'var' | 'match', idx: number) {
+  if (Date.now() < ignorePickerFocusUntil) return
   smlPickerTargetType.value = type
   smlPickerTargetIndex.value = idx
   const list = type === 'var' ? variableList.value : matchList.value
   smlPickerInitialPath.value = list[idx]?.path || ''
-  smlPickerInitialSmlId.value = null
+  smlPickerInitialSmlId.value = lastPickedSmlId.value
   smlPickerVisible.value = true
 }
 
@@ -283,6 +316,10 @@ function onSmlPickerConfirm(payload: { indexPath: string; smlId?: number }) {
   } else if (smlPickerTargetType.value === 'match' && matchList.value[idx]) {
     matchList.value[idx].path = payload.indexPath
   }
+  if (payload.smlId) {
+    lastPickedSmlId.value = payload.smlId
+  }
+  ignorePickerFocusUntil = Date.now() + 400
 }
 
 const { currentUser } = useCurrentUser()
@@ -307,23 +344,42 @@ const formData = reactive({
 })
 const pagination = reactive({ currentPage: 1, pageSize: 10, total: 0 })
 
+watch(() => formData.reply, (val) => {
+  if (replyEditor && replyEditor.getValue() !== val) {
+    replyEditorUpdating = true
+    replyEditor.setValue(val)
+    replyEditorUpdating = false
+  }
+})
+
 const formRules = {
   sxFy: [{ required: true, message: 'SxFy is required', trigger: 'blur' }]
 }
 
 const smlTreeOptions = computed(() => {
-  const filter = (nodes: SMLNode[]): any[] => {
+  const filterChildren = (nodes: SMLNode[]): any[] => {
     return nodes
       .filter(n => n.type === 'folder' || n.type === 'sml')
       .map(n => ({
         id: n.id,
         name: n.name,
-        children: n.children ? filter(n.children) : undefined,
+        children: n.children ? filterChildren(n.children) : undefined,
         disabled: n.type === 'folder'
       }))
       .filter(n => n.disabled || (n.children && n.children.length > 0) || !n.children)
   }
-  return filter(smlTree.value)
+  const filterTop = (nodes: SMLNode[]): any[] => {
+    return nodes
+      .filter(n => n.type === 'folder')
+      .map(n => ({
+        id: n.id,
+        name: n.name,
+        children: n.children ? filterChildren(n.children) : undefined,
+        disabled: false
+      }))
+      .filter(n => n.children && n.children.length > 0)
+  }
+  return filterTop(smlTree.value)
 })
 
 const loadData = async () => {
@@ -382,13 +438,6 @@ const handleCopy = (row: AutoReply) => {
   variableList.value = parseVariables(row.variables)
   formData.smlId = row.smlId
   formData.reply = row.reply
-  if (row.smlId) {
-    autoReplyApi.getSmlContent(row.smlId).then(resp => {
-      smlTemplateContent.value = resp.data?.data?.content || ''
-    }).catch(() => { smlTemplateContent.value = '' })
-  } else {
-    smlTemplateContent.value = ''
-  }
   dialogVisible.value = true
 }
 
@@ -403,7 +452,6 @@ const handleAdd = () => {
   variableList.value = []
   formData.smlId = null
   formData.reply = ''
-  smlTemplateContent.value = ''
   dialogVisible.value = true
 }
 
@@ -418,13 +466,6 @@ const handleEdit = (row: AutoReply) => {
   variableList.value = parseVariables(row.variables)
   formData.smlId = row.smlId
   formData.reply = row.reply
-  if (row.smlId) {
-    autoReplyApi.getSmlContent(row.smlId).then(resp => {
-      smlTemplateContent.value = resp.data?.data?.content || ''
-    }).catch(() => { smlTemplateContent.value = '' })
-  } else {
-    smlTemplateContent.value = ''
-  }
   dialogVisible.value = true
 }
 
@@ -446,11 +487,14 @@ const handleDelete = (row: AutoReply) => {
 }
 
 const handleSmlSelect = async (smlId: number | null) => {
-  if (!smlId) { smlTemplateContent.value = ''; return }
+  if (!smlId) return
   try {
     const resp = await autoReplyApi.getSmlContent(smlId)
-    smlTemplateContent.value = resp.data?.data?.content || ''
-  } catch { smlTemplateContent.value = '' }
+    const content = resp.data?.data?.content || ''
+    if (content) {
+      formData.reply = content
+    }
+  } catch { /* ignore */ }
 }
 
 const handleSubmit = async () => {
@@ -482,9 +526,9 @@ const handleSubmit = async () => {
 
 const handleDialogClose = () => {
   formRef.value?.resetFields()
-  smlTemplateContent.value = ''
   variableList.value = []
   matchList.value = []
+  disposeReplyEditor()
 }
 
 onMounted(() => {
@@ -612,19 +656,69 @@ onMounted(() => {
   font-size: 14px;
 }
 
-.match-placeholder {
-  padding: 6px 10px;
-  background: #f5f7fa;
-  border-radius: 4px;
-  border: 1px dashed #dcdfe6;
-}
-
-.match-placeholder .placeholder-text {
-  color: #909399;
-  font-size: 13px;
-}
-
 .add-match-btn {
   margin-top: 2px;
+}
+
+.match-eq-tag {
+  flex-shrink: 0;
+}
+
+.reply-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #909399;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.var-chips {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+:deep(.el-drawer__body) {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+}
+
+:deep(.drawer-form) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+:deep(.drawer-form .el-form-item:not(.reply-item)) {
+  flex-shrink: 0;
+}
+
+.reply-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-bottom: 0 !important;
+}
+
+.reply-item :deep(.el-form-item__content) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.reply-monaco-container {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  overflow: hidden;
 }
 </style>
