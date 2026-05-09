@@ -39,15 +39,10 @@
           @node-click="onSmlTreeNodeClick"
           style="height: 100%; overflow: auto;"
         />
-        <el-empty v-else description="Select or paste SML, then click Parse" style="padding-top: 60px" />
+        <el-empty v-else description="Select an SML file or paste content" style="padding-top: 60px" />
       </div>
     </div>
 
-    <div style="margin-top: 10px; text-align: center">
-      <el-button type="primary" size="small" @click="parseSml">
-        <el-icon style="margin-right:4px"><RefreshRight /></el-icon> Parse SML
-      </el-button>
-    </div>
 
     <template #footer>
       <div class="sml-picker-footer">
@@ -67,7 +62,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
-import { RefreshRight } from '@element-plus/icons-vue'
+
 import * as monaco from 'monaco-editor'
 import { parseSMLToTree, type SMLTreeNode } from '../../utils/smlParser'
 import { registerSMLLanguage } from '../../utils/smlLanguage'
@@ -100,6 +95,7 @@ const selectedTreeNode = ref<SMLTreeNode | null>(null)
 const monacoContainerRef = ref<HTMLElement>()
 const smlTreeRef = ref<any>(null)
 let monacoEditor: monaco.editor.IStandaloneCodeEditor | null = null
+let parseTimer: ReturnType<typeof setTimeout> | null = null
 
 const filteredSmlTree = computed(() => {
   if (!props.smlTree?.length) return []
@@ -164,6 +160,10 @@ function confirm() {
 }
 
 function onClosed() {
+  if (parseTimer) {
+    clearTimeout(parseTimer)
+    parseTimer = null
+  }
   if (monacoEditor) {
     monacoEditor.dispose()
     monacoEditor = null
@@ -214,6 +214,13 @@ watch(visible, async (val) => {
     wordWrap: 'on',
     lineNumbers: 'on',
     tabSize: 2,
+  })
+  monacoEditor.onDidChangeModelContent(() => {
+    if (parseTimer) clearTimeout(parseTimer)
+    parseTimer = setTimeout(() => {
+      parseSml()
+      parseTimer = null
+    }, 500)
   })
   if (selectedSmlId.value) {
     await loadSmlContent(selectedSmlId.value)
