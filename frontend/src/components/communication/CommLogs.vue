@@ -12,6 +12,9 @@
         >
           <el-icon><Connection /></el-icon>
         </el-button>
+        <el-button size="small" circle @click="downloadActiveLogs" title="Download Today's Log" :disabled="activeTabId === null">
+          <el-icon><Download /></el-icon>
+        </el-button>
         <el-button size="small" circle @click="clearActiveLogs" title="Clear Current Tab" :disabled="tabEngineIds.length === 0">
           <el-icon><Delete /></el-icon>
         </el-button>
@@ -40,9 +43,11 @@
 
 <script setup lang="ts">
 import { ref, nextTick, watch, onUnmounted } from 'vue'
-import { Delete, Connection } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { Delete, Connection, Download } from '@element-plus/icons-vue'
 import * as monaco from 'monaco-editor'
 import { registerSMLLanguage } from '../../utils/smlLanguage'
+import { engineApi } from '../../api/engine'
 
 interface EngineNameLookup {
   (engineId: number): string
@@ -148,6 +153,33 @@ const clearActiveLogs = () => {
     if (model) {
       model.applyEdits([{ range: model.getFullModelRange(), text: '' }])
     }
+  }
+}
+
+const downloadActiveLogs = async () => {
+  if (activeTabId.value === null) return
+  const engineId = activeTabId.value
+  const today = new Date().toISOString().slice(0, 10)
+
+  try {
+    const response = await engineApi.downloadLogs(engineId, today, today, false)
+    const blob = new Blob([response.data])
+    const url = window.URL.createObjectURL(blob)
+    const contentDisposition = response.headers?.['content-disposition'] || ''
+    let filename = `${getEngineName(engineId) || 'Engine'}_${today.replace(/-/g, '')}.log`
+    const match = contentDisposition.match(/filename="(.+?)"/)
+    if (match) filename = match[1]
+
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+  } catch (e: any) {
+    const msg = e?.response?.data?.error || 'Failed to download log file'
+    ElMessage.error(msg)
   }
 }
 

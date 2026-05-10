@@ -1,6 +1,8 @@
 package service
 
 import (
+	"archive/zip"
+	"bytes"
 	"database/sql"
 	"errors"
 
@@ -51,4 +53,55 @@ func (s *SMLService) Delete(id, userID int) error {
 
 func (s *SMLService) CountChildren(id int) (int, error) {
 	return s.smlRepo.CountChildren(id)
+}
+
+func (s *SMLService) DownloadFolder(folderID int) (*bytes.Buffer, string, error) {
+	node, err := s.smlRepo.GetByID(folderID, 0)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, "", errors.New("folder not found")
+		}
+		return nil, "", err
+	}
+	if node.Type != "folder" {
+		return nil, "", errors.New("node is not a folder")
+	}
+
+	files, err := s.smlRepo.GetDescendantSMLFiles(folderID)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(files) == 0 {
+		return nil, "", errors.New("folder contains no SML files")
+	}
+
+	buf := new(bytes.Buffer)
+	zw := zip.NewWriter(buf)
+
+	for _, f := range files {
+		name := f.Name
+		if !hasExtension(name, ".sml") {
+			name += ".sml"
+		}
+		w, err := zw.Create(name)
+		if err != nil {
+			return nil, "", err
+		}
+		if _, err := w.Write([]byte(f.Content)); err != nil {
+			return nil, "", err
+		}
+	}
+
+	if err := zw.Close(); err != nil {
+		return nil, "", err
+	}
+
+	return buf, node.Name, nil
+}
+
+func hasExtension(name, ext string) bool {
+	if len(name) < len(ext) {
+		return false
+	}
+	return name[len(name)-len(ext):] == ext
 }

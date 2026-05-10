@@ -14,6 +14,8 @@ import (
 	"github.com/arloliu/go-secs/sml"
 )
 
+const smlMaxZipSize = 50 * 1024 * 1024
+
 var macroRe = regexp.MustCompile(`\{[^}]*\}`)
 
 type SMLHandler struct {
@@ -164,4 +166,28 @@ func (h *SMLHandler) CountChildren(c *gin.Context) {
 	}
 
 	utils.SuccessResponse(c, http.StatusOK, count)
+}
+
+func (h *SMLHandler) DownloadFolder(c *gin.Context) {
+	_, exists := c.Get("userID")
+	if !exists {
+		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	id := utils.ParseInt(c.Param("id"))
+	buf, folderName, err := h.smlService.DownloadFolder(id)
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if buf.Len() > smlMaxZipSize {
+		utils.ErrorResponse(c, http.StatusBadRequest, "Archive too large")
+		return
+	}
+
+	c.Header("Content-Type", "application/zip")
+	c.Header("Content-Disposition", "attachment; filename=\""+folderName+".zip\"")
+	c.Data(http.StatusOK, "application/zip", buf.Bytes())
 }

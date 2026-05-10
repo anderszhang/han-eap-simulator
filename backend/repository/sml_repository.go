@@ -306,6 +306,57 @@ func (r *SMLRepository) DeleteFolderTree(folderID int) error {
 	return err
 }
 
+func (r *SMLRepository) GetDescendantSMLFiles(folderID int) ([]models.SMLNode, error) {
+	query := `SELECT id, type, name, parent_id, content FROM sml_nodes ORDER BY type DESC, name ASC`
+	rows, err := r.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	nodes := make(map[int]*models.SMLNode)
+	parentToChildren := make(map[int][]int)
+
+	for rows.Next() {
+		var n models.SMLNode
+		var parentID sql.NullInt64
+		err := rows.Scan(&n.ID, &n.Type, &n.Name, &parentID, &n.Content)
+		if err != nil {
+			return nil, err
+		}
+		if parentID.Valid {
+			pid := int(parentID.Int64)
+			n.ParentID = &pid
+			parentToChildren[pid] = append(parentToChildren[pid], n.ID)
+		}
+		nodes[n.ID] = &n
+	}
+
+	var result []models.SMLNode
+	var collect func(id int, prefix string)
+	collect = func(id int, prefix string) {
+		node, ok := nodes[id]
+		if !ok {
+			return
+		}
+		if node.Type == "sml" {
+			smlNode := *node
+			smlNode.Name = prefix + smlNode.Name
+			result = append(result, smlNode)
+		}
+		for _, cid := range parentToChildren[id] {
+			childPrefix := prefix
+			if node.Type == "folder" {
+				childPrefix = prefix + node.Name + "/"
+			}
+			collect(cid, childPrefix)
+		}
+	}
+
+	collect(folderID, "")
+	return result, nil
+}
+
 func (r *SMLRepository) CopyFolderTree(sourceID int, newParentID int, skipName string, userID int) error {
 	rows, err := r.Query("SELECT id, type, name, content, node_type FROM sml_nodes WHERE parent_id = ? ORDER BY type DESC, name", sourceID)
 	if err != nil {

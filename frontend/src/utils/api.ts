@@ -5,6 +5,8 @@ const api: AxiosInstance = axios.create({
   timeout: 10000
 })
 
+let isRedirectingToLogin = false
+
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     const configUrl = config.url as string | undefined
@@ -34,8 +36,12 @@ api.interceptors.response.use(
   },
   (error: any) => {
     if (error.response && error.response.status === 401) {
-      localStorage.removeItem('user')
-      window.location.href = '/'
+      if (!isRedirectingToLogin) {
+        isRedirectingToLogin = true
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+        window.location.replace('/')
+      }
     }
     return Promise.reject(error)
   }

@@ -121,6 +121,9 @@
               >
                 <el-icon><Connection /></el-icon>
               </el-button>
+              <el-button size="small" circle @click="downloadLogs" title="Download Today's Log" :disabled="!selectedEngineId">
+                <el-icon><Download /></el-icon>
+              </el-button>
               <el-button size="small" circle @click="clearLogs" title="Clear Logs" :disabled="logLines.length === 0">
                 <el-icon><Delete /></el-icon>
               </el-button>
@@ -158,7 +161,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
-  VideoPlay, SwitchButton, Delete, SetUp, Connection
+  VideoPlay, SwitchButton, Delete, SetUp, Connection, Download
 } from '@element-plus/icons-vue'
 import { VueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -549,6 +552,35 @@ function clearLogs() {
   if (logEditor) {
     const model = logEditor.getModel()
     if (model) model.setValue('')
+  }
+}
+
+async function downloadLogs() {
+  if (!selectedEngineId.value) {
+    ElMessage.warning('Please select an engine first')
+    return
+  }
+  const today = new Date().toISOString().slice(0, 10)
+
+  try {
+    const response = await engineApi.downloadLogs(selectedEngineId.value, today, today, false)
+    const blob = new Blob([response.data])
+    const url = window.URL.createObjectURL(blob)
+    const contentDisposition = response.headers?.['content-disposition'] || ''
+    let filename = `${selectedEngine.value?.engineName || 'Engine'}_${today.replace(/-/g, '')}.log`
+    const match = contentDisposition.match(/filename="(.+?)"/)
+    if (match) filename = match[1]
+
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+  } catch (e: any) {
+    const msg = e?.response?.data?.error || 'Failed to download log file'
+    ElMessage.error(msg)
   }
 }
 

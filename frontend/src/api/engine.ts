@@ -70,6 +70,21 @@ export const engineApi = {
 
   getVars: (id: number): Promise<any> => {
     return api.get(`/engine/${id}/vars`)
+  },
+
+  getLogDates: (id: number): Promise<any> => {
+    return api.get(`/engine/${id}/logs/dates`)
+  },
+
+  getLogInfo: (id: number, startDate: string, endDate: string): Promise<any> => {
+    return api.get(`/engine/${id}/logs/info`, { params: { startDate, endDate } })
+  },
+
+  downloadLogs: (id: number, startDate: string, endDate: string, raw: boolean): Promise<any> => {
+    return api.get(`/engine/${id}/logs/download`, {
+      params: { startDate, endDate, raw: raw ? 'true' : 'false' },
+      responseType: 'blob'
+    })
   }
 }
 

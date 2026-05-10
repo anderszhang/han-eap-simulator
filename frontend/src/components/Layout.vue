@@ -100,7 +100,12 @@
       </el-header>
 
       <el-main class="main-content">
-        <router-view />
+        <router-view v-slot="{ Component, route }">
+          <keep-alive v-if="route.meta.keepAlive">
+            <component :is="Component" :key="route.path" />
+          </keep-alive>
+          <component v-else :is="Component" :key="route.path" />
+        </router-view>
       </el-main>
     </el-container>
 
@@ -326,8 +331,13 @@ onMounted(() => {
   height: 44px;
   line-height: 44px;
   margin: 2px 8px;
+  padding-left: 12px !important;
   border-radius: 6px;
-  transition: all 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    margin 0.3s ease,
+    padding 0.3s ease;
 }
 
 .sidebar-menu :deep(.el-menu-item:hover) {
@@ -354,19 +364,37 @@ onMounted(() => {
 
 .sidebar-menu :deep(.el-menu-item .el-icon) {
   color: inherit;
+  flex-shrink: 0;
+  transition: margin-right 0.3s ease;
+}
+
+.sidebar-menu :deep(.el-menu-item span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 0.2s ease, max-width 0.3s ease;
 }
 
 /* Collapsed menu adjustments */
-.sidebar-menu:deep(.el-menu--collapse) .el-menu-item {
-  margin: 2px 0 !important;
-  padding: 0 !important;
+.sidebar-menu.el-menu--collapse {
+  --el-menu-base-level-padding: 0;
+}
+
+.sidebar-menu.el-menu--collapse :deep(.el-menu-item) {
+  margin: 2px 8px !important;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
 }
 
-.sidebar-menu:deep(.el-menu--collapse) .el-menu-item .el-icon {
+.sidebar-menu.el-menu--collapse :deep(.el-menu-item .el-icon) {
   margin-right: 0 !important;
+}
+
+.sidebar-menu.el-menu--collapse :deep(.el-menu-item span) {
+  max-width: 0;
+  opacity: 0;
 }
 
 /* Footer */

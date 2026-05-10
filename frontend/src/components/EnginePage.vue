@@ -111,6 +111,9 @@
             <el-button v-if="row.userId === currentUser?.id" text type="danger" @click="handleDelete(row)" title="Delete">
               <el-icon><Delete /></el-icon>
             </el-button>
+            <el-button text @click="handleDownloadLogs(row)" title="Download Logs">
+              <el-icon><Document /></el-icon>
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -224,18 +227,25 @@
         <el-button type="primary" @click="handleSubmit">Confirm</el-button>
       </template>
     </el-drawer>
+
+    <LogDownloadDialog
+      v-model="logDialogVisible"
+      :engine-id="logDialogEngine?.id ?? 0"
+      :engine-name="logDialogEngine?.engineName ?? ''"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause, ArrowUp, ArrowDown } from '@element-plus/icons-vue'
+import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause, ArrowUp, ArrowDown, Document } from '@element-plus/icons-vue'
 import { engineApi } from '../api/engine'
 import { checklistApi } from '../api/checklist'
 import { userApi } from '../api/user'
 import { useCurrentUser } from '../composables/useCurrentUser'
 import { Engine } from '../types'
+import LogDownloadDialog from './common/LogDownloadDialog.vue'
 
 
 // Reactive data
@@ -245,6 +255,9 @@ const isEdit = ref(false)
 const formRef = ref()
 const checklists = ref<{ id: number; name: string }[]>([])
 const searchExpanded = ref(false)
+
+const logDialogVisible = ref(false)
+const logDialogEngine = ref<{ id: number; engineName: string } | null>(null)
 
 const { currentUser } = useCurrentUser()
 const userOptions = ref<{ id: number; username: string }[]>([])
@@ -466,6 +479,11 @@ const handleDelete = (row: Engine) => {
     }).catch(() => {
       ElMessage.info('Delete canceled')
     })
+}
+
+const handleDownloadLogs = (row: Engine) => {
+  logDialogEngine.value = { id: row.id, engineName: row.engineName }
+  logDialogVisible.value = true
 }
 
 const isActive = (status?: string) => status === 'running' || status === 'connected'

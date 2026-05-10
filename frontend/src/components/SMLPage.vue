@@ -99,6 +99,9 @@
                           <el-dropdown-item command="copy">
                             <el-icon><CopyDocument /></el-icon> Copy
                           </el-dropdown-item>
+                          <el-dropdown-item v-if="data.type === 'folder'" command="download" divided>
+                            <el-icon><Download /></el-icon> Download
+                          </el-dropdown-item>
                           <el-dropdown-item v-if="!data.template && !data.isProtected && data.userId === currentUser?.id" command="delete" divided>
                             <el-icon><Delete /></el-icon> Delete
                           </el-dropdown-item>
@@ -186,6 +189,9 @@
         <li @click="handleContextCopy">
           <el-icon><CopyDocument /></el-icon> Copy
         </li>
+        <li v-if="contextMenu.node?.type === 'folder'" @click="handleContextDownload">
+          <el-icon><Download /></el-icon> Download
+        </li>
         <li class="divider" v-if="contextMenu.node?.userId === currentUser?.id"></li>
         <li v-if="contextMenu.node?.userId === currentUser?.id" class="danger" @click="handleContextDelete">
           <el-icon><Delete /></el-icon> Delete
@@ -201,7 +207,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, Plus, Folder, Document,
   CopyDocument, Delete, Edit, FolderAdd, DocumentAdd,
-  ArrowDown, ArrowUp, MoreFilled, Refresh
+  ArrowDown, ArrowUp, MoreFilled, Refresh, Download
 } from '@element-plus/icons-vue'
 import * as monaco from 'monaco-editor'
 import { smlApi } from '../api/sml'
@@ -677,8 +683,23 @@ const onNodeAction = (command: string, data: SMLNode) => {
     case 'addSml': handleContextAdd('sml'); break
     case 'rename': startRename(); break
     case 'copy': handleContextCopy(); break
+    case 'download': handleDownload(data); break
     case 'delete': handleContextDelete(); break
   }
+}
+
+const handleDownload = async (node: SMLNode) => {
+  if (node.type !== 'folder') return
+  try {
+    await smlApi.downloadFolder(node.id)
+  } catch (e: any) {
+    const msg = e?.response?.data?.error || 'Download failed'
+    ElMessage.error(msg)
+  }
+}
+
+const handleContextDownload = () => {
+  if (contextMenu.node) handleDownload(contextMenu.node)
 }
 
 const startRename = () => {

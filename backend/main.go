@@ -43,6 +43,29 @@ func init() {
 func main() {
 	secs2.UseHexLiteral()
 
+	logDir := computeLogDir()
+	if logDir != "" {
+		secs.LogBaseDir = logDir
+		if err := os.MkdirAll(logDir, 0o755); err != nil {
+			log.Printf("Warning: failed to create log directory %s: %v", logDir, err)
+		}
+
+		defaultLogDir := filepath.Join(logDir, "default")
+		if err := os.MkdirAll(defaultLogDir, 0o755); err != nil {
+			log.Printf("Warning: failed to create default log directory %s: %v", defaultLogDir, err)
+		} else {
+			appLogPath := filepath.Join(defaultLogDir, "app.log")
+			appLogFile, err := os.OpenFile(appLogPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+			if err != nil {
+				log.Printf("Warning: failed to open app log file %s: %v", appLogPath, err)
+			} else {
+				log.SetOutput(appLogFile)
+				gin.DefaultWriter = appLogFile
+				gin.DefaultErrorWriter = appLogFile
+			}
+		}
+	}
+
 	cfg := config.Load()
 
 	dbExists, err := databaseFileExists(cfg.Database.DSN)
@@ -88,7 +111,7 @@ func main() {
 		AllowOrigins:     cfg.CORS.AllowOrigins,
 		AllowMethods:     cfg.CORS.AllowMethods,
 		AllowHeaders:     cfg.CORS.AllowHeaders,
-		ExposeHeaders:    []string{"Content-Length"},
+		ExposeHeaders:    []string{"Content-Length", "Content-Disposition"},
 		AllowCredentials: true,
 		MaxAge:           12 * 60 * 60,
 	}))
@@ -98,6 +121,7 @@ func main() {
 
 	engineService := service.NewEngineService(db)
 	engineHandler := handlers.NewEngineHandler(engineService)
+	logHandler := handlers.NewLogHandler(engineService)
 
 	smlService := service.NewSMLService(db)
 	smlHandler := handlers.NewSMLHandler(smlService)
@@ -168,6 +192,9 @@ func main() {
 			apiAuthorized.POST("/engine/:id/stop", engineHandler.Stop)
 			apiAuthorized.POST("/engine/:id/send", engineHandler.SendSML)
 			apiAuthorized.GET("/engine/:id/vars", engineHandler.GetVars)
+			apiAuthorized.GET("/engine/:id/logs/dates", logHandler.GetLogDates)
+			apiAuthorized.GET("/engine/:id/logs/info", logHandler.GetLogInfo)
+			apiAuthorized.GET("/engine/:id/logs/download", logHandler.DownloadLogs)
 
 			apiAuthorized.GET("/sml/tree", smlHandler.GetTree)
 			apiAuthorized.POST("/sml", smlHandler.Create)
@@ -175,6 +202,7 @@ func main() {
 			apiAuthorized.PUT("/sml/:id", smlHandler.Update)
 			apiAuthorized.DELETE("/sml/:id", smlHandler.Delete)
 			apiAuthorized.GET("/sml/:id/children", smlHandler.CountChildren)
+			apiAuthorized.GET("/sml/download/:id", smlHandler.DownloadFolder)
 
 			apiAuthorized.GET("/auto-reply", autoReplyHandler.GetAll)
 			apiAuthorized.GET("/auto-reply/:id", autoReplyHandler.GetByID)
@@ -390,8 +418,12 @@ func migrateUp(db *sql.DB) error {
 		}
 
 		if _, err := tx.Exec(string(content)); err != nil {
-			tx.Rollback()
-			return fmt.Errorf("apply migration %s: %w", file, err)
+			if strings.Contains(err.Error(), "duplicate column name") {
+				log.Printf("Migration %s skipped: column already exists", file)
+			} else {
+				tx.Rollback()
+				return fmt.Errorf("apply migration %s: %w", file, err)
+			}
 		}
 		if _, err := tx.Exec("INSERT INTO schema_migrations (version, applied_at) VALUES (?, CURRENT_TIMESTAMP)", file); err != nil {
 			tx.Rollback()
@@ -748,4 +780,22 @@ func seedSMLFile(db *sql.DB, parentID int64, name, filePath, now string) {
 	if err != nil {
 		log.Printf("Failed to insert SML file %s: %v", name, err)
 	}
+}
+
+func computeLogDir() string {
+	if dir := os.Getenv("LOG_DIR"); dir != "" {
+		return dir
+	}
+
+	exePath, err := os.Executable()
+	if err != nil {
+		return "logs"
+	}
+
+	exeDir := filepath.Dir(exePath)
+	if strings.Contains(exeDir, "go-build") {
+		return "logs"
+	}
+
+	return filepath.Join(exeDir, "logs")
 }

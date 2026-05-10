@@ -60,5 +60,5 @@ else
     echo
 
     cd out
-    DB_PATH=../backend/database/eap.db ./eap-simulator
+    DB_PATH=./database/eap.db ./eap-simulator
 fi

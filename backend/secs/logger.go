@@ -32,11 +32,13 @@ var globalLoggers = struct {
 	loggers map[int]*CommLogger
 }{loggers: make(map[int]*CommLogger)}
 
+var LogBaseDir = "logs"
+
 // NewCommLogger 创建通信日志记录器
 func NewCommLogger(engineID int, engineName string) *CommLogger {
 	logger := &CommLogger{
 		engineName: engineName,
-		logDir:     "logs",
+		logDir:     filepath.Join(LogBaseDir, engineName),
 	}
 
 	globalLoggers.Lock()

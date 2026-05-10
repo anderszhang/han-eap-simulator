@@ -27,17 +27,17 @@ const routes = [
     path: '/',
     component: Layout,
     children: [
-      { path: 'roles', component: RoleManagement },
-      { path: 'engine', component: EnginePage },
-      { path: 'autoreply', component: AutoReplyPage },
-      { path: 'sml', component: SMLPage },
+      { path: 'roles', component: RoleManagement, meta: { keepAlive: true } },
+      { path: 'engine', component: EnginePage, meta: { keepAlive: true } },
+      { path: 'autoreply', component: AutoReplyPage, meta: { keepAlive: true } },
+      { path: 'sml', component: SMLPage, meta: { keepAlive: true } },
       { path: 'communication', component: CommunicationPage },
-      { path: 'flow', component: FlowPage },
+      { path: 'flow', component: FlowPage, meta: { keepAlive: true } },
       { path: 'flow/:id/edit', component: FlowEditorPage },
       { path: 'auto-secs', component: AutoSecsPage },
-      { path: 'checklist', component: ChecklistPage },
+      { path: 'checklist', component: ChecklistPage, meta: { keepAlive: true } },
       { path: 'checklist/:id/edit', component: ChecklistDetailPage },
-      { path: 'vendors', component: VendorModelPage }
+      { path: 'vendors', component: VendorModelPage, meta: { keepAlive: true } }
     ]
   }
 ]
@@ -49,6 +49,13 @@ const router = createRouter({
 
 router.beforeEach((to, _from, next) => {
   const isLoggedIn = !!localStorage.getItem('token')
+  const publicPaths = ['/', '/success']
+  const isPublic = publicPaths.includes(to.path)
+
+  if (!isLoggedIn && !isPublic) {
+    next('/')
+    return
+  }
 
   if (to.path === '/' && isLoggedIn) {
     next('/engine')
