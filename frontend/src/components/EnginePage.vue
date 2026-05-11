@@ -94,7 +94,6 @@
         <el-table-column label="Operations" min-width="120" fixed="right">
           <template #default="{ row }">
             <el-button
-              size="small"
               text
               :disabled="row.status === 'starting'"
               @click="handleStartStop(row)"

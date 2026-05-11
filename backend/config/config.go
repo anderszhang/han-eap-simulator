@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
+	_ "github.com/mutecomm/go-sqlcipher/v4"
 )
 
 type Config struct {
@@ -24,6 +24,7 @@ type ServerConfig struct {
 
 type DatabaseConfig struct {
 	DSN          string
+	DBKey        string
 	MaxOpenConns int
 	MaxIdleConns int
 }
@@ -43,6 +44,7 @@ func Load() *Config {
 		},
 		Database: DatabaseConfig{
 			DSN:          getEnv("DB_PATH", "./database/eap.db"),
+			DBKey:        getEnv("DB_KEY", ""),
 			MaxOpenConns: getEnvInt("MAX_OPEN_CONNS", 25),
 			MaxIdleConns: getEnvInt("MAX_IDLE_CONNS", 10),
 		},
@@ -55,7 +57,11 @@ func Load() *Config {
 }
 
 func NewDB(cfg *DatabaseConfig) (*sql.DB, error) {
-	db, err := sql.Open("sqlite3", cfg.DSN+"?_journal_mode=WAL&_busy_timeout=5000")
+	dsn := cfg.DSN + "?_journal_mode=WAL&_busy_timeout=5000"
+	if cfg.DBKey != "" {
+		dsn += "&_pragma_key=" + cfg.DBKey
+	}
+	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}

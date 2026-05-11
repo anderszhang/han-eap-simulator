@@ -164,7 +164,7 @@ async function handleOpen() {
 async function loadAvailableDates() {
   try {
     const resp = await engineApi.getLogDates(props.engineId)
-    availableDates.value = resp.data?.data || []
+    availableDates.value = resp.data || []
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.error || 'Failed to load log dates')
   }
@@ -181,7 +181,7 @@ async function onDateChange() {
       dateRange.value[0],
       dateRange.value[1]
     )
-    const data = resp.data?.data
+    const data = resp.data
     if (data) {
       fileCount.value = data.fileCount || 0
       totalSize.value = data.totalSize || 0
@@ -197,19 +197,16 @@ async function handleDownload() {
   if (!canDownload.value) return
   downloading.value = true
   try {
-    const response = await engineApi.downloadLogs(
+    const blobData = await engineApi.downloadLogs(
       props.engineId,
       dateRange.value[0],
       dateRange.value[1],
       logType.value === 'raw'
     )
 
-    const blob = new Blob([response.data])
+    const blob = new Blob([blobData])
     const url = window.URL.createObjectURL(blob)
-    const contentDisposition = response.headers?.['content-disposition'] || ''
-    let filename = `${props.engineName}_logs_${dateRange.value[0]}_${dateRange.value[1]}.zip`
-    const match = contentDisposition.match(/filename="(.+?)"/)
-    if (match) filename = match[1]
+    const filename = `${props.engineName}_logs_${dateRange.value[0]}_${dateRange.value[1]}.zip`
 
     const link = document.createElement('a')
     link.href = url

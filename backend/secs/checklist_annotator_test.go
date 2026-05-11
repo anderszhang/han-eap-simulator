@@ -46,6 +46,34 @@ func TestAnnotateS6F11Body(t *testing.T) {
 	}
 }
 
+func TestAnnotateS6F11BodyNestedVIDKeepsIndentation(t *testing.T) {
+	ann := &ChecklistAnnotations{
+		RPTIDNames: map[int]string{8703: "Report_SlotMap"},
+		RPTIDLinks: map[int][]string{
+			8703: {"SlotMap"},
+		},
+	}
+
+	dataid := secs2.NewUintItem(2, 316)
+	ceid := secs2.NewUintItem(4, 20033)
+	rptid := secs2.NewUintItem(2, 8703)
+	slotMap := secs2.NewListItem(
+		secs2.NewUintItem(1, 3),
+		secs2.NewUintItem(1, 1),
+	)
+
+	vars := secs2.NewListItem(slotMap)
+	report := secs2.NewListItem(rptid, vars)
+	reports := secs2.NewListItem(report)
+	root := secs2.NewListItem(dataid, ceid, reports)
+
+	result := ann.AnnotateS6F11Body(root)
+
+	if !strings.Contains(result, "\t\t\t\t<L [2]\n\t\t\t\t  <U1 [1] 3>\n\t\t\t\t  <U1 [1] 1>\n\t\t\t\t>  // SlotMap") {
+		t.Errorf("nested VID should keep outer indentation on every line, got:\n%s", result)
+	}
+}
+
 func TestAnnotateS6F11BodyNil(t *testing.T) {
 	var ann *ChecklistAnnotations = nil
 	dataid := secs2.NewUintItem(2, 0)

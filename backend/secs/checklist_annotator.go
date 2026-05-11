@@ -99,19 +99,20 @@ func (a *ChecklistAnnotations) AnnotateS6F11Body(root secs2.Item) string {
 	var sb strings.Builder
 	sb.WriteString("<L\n")
 
-	sb.WriteString("\t" + addSMLSpacing(children[0].ToSML()) + "\n")
+	sb.WriteString(indentSMLBlock(addSMLSpacing(children[0].ToSML()), "\t", "") + "\n")
 
 	ceidVal := itemToInt(children[1])
 	ceidSML := addSMLSpacing(children[1].ToSML())
+	ceidComment := ""
 	if name, ok := a.CEIDNames[ceidVal]; ok {
-		ceidSML += "  // " + name
+		ceidComment = "  // " + name
 	}
-	sb.WriteString("\t" + ceidSML + "\n")
+	sb.WriteString(indentSMLBlock(ceidSML, "\t", ceidComment) + "\n")
 
 	// [2] Reports list
 	reports, err := children[2].ToList()
 	if err != nil {
-		sb.WriteString("\t" + addSMLSpacing(children[2].ToSML()) + "\n")
+		sb.WriteString(indentSMLBlock(addSMLSpacing(children[2].ToSML()), "\t", "") + "\n")
 		sb.WriteString(">")
 		return sb.String()
 	}
@@ -120,7 +121,7 @@ func (a *ChecklistAnnotations) AnnotateS6F11Body(root secs2.Item) string {
 	for _, report := range reports {
 		reportItems, err := report.ToList()
 		if err != nil || len(reportItems) < 2 {
-			sb.WriteString("\t\t" + addSMLSpacing(report.ToSML()) + "\n")
+			sb.WriteString(indentSMLBlock(addSMLSpacing(report.ToSML()), "\t\t", "") + "\n")
 			continue
 		}
 
@@ -129,15 +130,16 @@ func (a *ChecklistAnnotations) AnnotateS6F11Body(root secs2.Item) string {
 		// [0] RPTID — annotate with RPTID name
 		rptidVal := itemToInt(reportItems[0])
 		rptidSML := addSMLSpacing(reportItems[0].ToSML())
+		rptidComment := ""
 		if name, ok := a.RPTIDNames[rptidVal]; ok {
-			rptidSML += "  // " + name
+			rptidComment = "  // " + name
 		}
-		sb.WriteString("\t\t\t" + rptidSML + "\n")
+		sb.WriteString(indentSMLBlock(rptidSML, "\t\t\t", rptidComment) + "\n")
 
 		// [1] Variable values list
 		vars, err := reportItems[1].ToList()
 		if err != nil {
-			sb.WriteString("\t\t\t" + addSMLSpacing(reportItems[1].ToSML()) + "\n")
+			sb.WriteString(indentSMLBlock(addSMLSpacing(reportItems[1].ToSML()), "\t\t\t", "") + "\n")
 			sb.WriteString("\t\t>\n")
 			continue
 		}
@@ -146,18 +148,18 @@ func (a *ChecklistAnnotations) AnnotateS6F11Body(root secs2.Item) string {
 		sb.WriteString("\t\t\t<L\n")
 		for j, v := range vars {
 			varSML := addSMLSpacing(v.ToSML())
+			comment := ""
 			if j < len(vidNames) && vidNames[j] != "" {
 				vidName := vidNames[j]
-				comment := "  // " + vidName
+				comment = "  // " + vidName
 				if vm, ok := a.ValueMaps[vidName]; ok {
 					rawVal := extractItemValue(v)
 					if desc, ok := vm[rawVal]; ok {
 						comment += "  " + rawVal + "-" + desc
 					}
 				}
-				varSML += comment
 			}
-			sb.WriteString("\t\t\t\t" + varSML + "\n")
+			sb.WriteString(indentSMLBlock(varSML, "\t\t\t\t", comment) + "\n")
 		}
 		sb.WriteString("\t\t\t>\n")
 
@@ -196,6 +198,32 @@ func (a *ChecklistAnnotations) AnnotateS6F11(rawHex string) string {
 	sb.WriteString("\n.")
 
 	return sb.String()
+}
+
+func indentSMLBlock(sml, indent, comment string) string {
+	sml = strings.TrimRight(sml, "\n")
+	if sml == "" {
+		return ""
+	}
+
+	lines := strings.Split(sml, "\n")
+	if comment != "" {
+		for i := len(lines) - 1; i >= 0; i-- {
+			if strings.TrimSpace(lines[i]) != "" {
+				lines[i] += comment
+				break
+			}
+		}
+	}
+
+	for i, line := range lines {
+		if line == "" {
+			lines[i] = indent
+			continue
+		}
+		lines[i] = indent + line
+	}
+	return strings.Join(lines, "\n")
 }
 
 func decodeHex(s string) ([]byte, error) {

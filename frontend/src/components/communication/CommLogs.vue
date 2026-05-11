@@ -162,13 +162,10 @@ const downloadActiveLogs = async () => {
   const today = new Date().toISOString().slice(0, 10)
 
   try {
-    const response = await engineApi.downloadLogs(engineId, today, today, false)
-    const blob = new Blob([response.data])
+    const blobData = await engineApi.downloadLogs(engineId, today, today, false)
+    const blob = new Blob([blobData])
     const url = window.URL.createObjectURL(blob)
-    const contentDisposition = response.headers?.['content-disposition'] || ''
-    let filename = `${getEngineName(engineId) || 'Engine'}_${today.replace(/-/g, '')}.log`
-    const match = contentDisposition.match(/filename="(.+?)"/)
-    if (match) filename = match[1]
+    const filename = `${getEngineName(engineId) || 'Engine'}_${today.replace(/-/g, '')}.log`
 
     const link = document.createElement('a')
     link.href = url

@@ -2,6 +2,7 @@
 
 MODE=${1:-"prod"}
 DB_PATH_VALUE=${DB_PATH:-"./database/eap.db"}
+DB_KEY_VALUE=${DB_KEY:-"eap-simulator-2026"}
 
 if [ "$MODE" = "migrate" ]; then
     echo "=== EAP Simulator 数据库迁移 ==="
@@ -10,7 +11,7 @@ if [ "$MODE" = "migrate" ]; then
     echo "数据库: $DB_PATH_VALUE"
     echo
     cd backend
-    DB_PATH="$DB_PATH_VALUE" go run main.go migrate up
+    DB_PATH="$DB_PATH_VALUE" DB_KEY="$DB_KEY_VALUE" go run main.go migrate up
     cd ..
 
 elif [ "$MODE" = "dev" ]; then
@@ -19,7 +20,7 @@ elif [ "$MODE" = "dev" ]; then
 
     echo "🚀 启动后端开发服务器..."
     cd backend
-    DB_PATH=./database/eap.db DEV_MODE=1 go run main.go &
+    DB_PATH=./database/eap.db DB_KEY="$DB_KEY_VALUE" DEV_MODE=1 go run main.go &
     BACKEND_PID=$!
     cd ..
 

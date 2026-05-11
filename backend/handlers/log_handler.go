@@ -21,9 +21,8 @@ func NewLogHandler(engineService *service.EngineService) *LogHandler {
 }
 
 func (h *LogHandler) GetLogDates(c *gin.Context) {
-	userID, _ := c.Get("userID")
 	engineID := utils.ParseInt(c.Param("id"))
-	engine, err := h.engineService.GetByID(engineID, userID.(int))
+	engine, err := h.engineService.GetByID(engineID, 0)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, "Engine not found")
 		return
@@ -39,9 +38,8 @@ func (h *LogHandler) GetLogDates(c *gin.Context) {
 }
 
 func (h *LogHandler) GetLogInfo(c *gin.Context) {
-	userID, _ := c.Get("userID")
 	engineID := utils.ParseInt(c.Param("id"))
-	engine, err := h.engineService.GetByID(engineID, userID.(int))
+	engine, err := h.engineService.GetByID(engineID, 0)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, "Engine not found")
 		return
@@ -68,9 +66,8 @@ func (h *LogHandler) GetLogInfo(c *gin.Context) {
 }
 
 func (h *LogHandler) DownloadLogs(c *gin.Context) {
-	userID, _ := c.Get("userID")
 	engineID := utils.ParseInt(c.Param("id"))
-	engine, err := h.engineService.GetByID(engineID, userID.(int))
+	engine, err := h.engineService.GetByID(engineID, 0)
 	if err != nil {
 		utils.ErrorResponse(c, http.StatusNotFound, "Engine not found")
 		return
