@@ -99,9 +99,9 @@
         <el-form-item label="Match">
           <div class="match-editor">
             <div v-for="(m, idx) in matchList" :key="idx" class="match-row">
-              <el-input v-model="m.value" placeholder="Expected value" style="width: 120px" />
+              <el-input v-model="m.path" placeholder="Index path" style="flex: 1" @click="openSmlPicker('match', idx)" />
               <el-tag type="info" class="match-eq-tag">=</el-tag>
-              <el-input v-model="m.path" placeholder="Index path" style="flex: 1" @focus="openSmlPicker('match', idx)" />
+              <el-input v-model="m.value" placeholder="Expected value" style="width: 120px" />
               <el-button text type="danger" :icon="Close" @click="removeMatchCondition(idx)" />
             </div>
             <el-button type="primary" link size="small" @click="addMatchCondition" class="add-match-btn">
@@ -113,8 +113,9 @@
         <el-form-item label="Variables">
           <div class="var-editor">
             <div v-for="(v, idx) in variableList" :key="idx" class="var-row">
-              <el-input v-model="v.name" placeholder="Name" style="width: 100px" />
-              <el-input v-model="v.path" placeholder="Index path" style="flex: 1" @focus="openSmlPicker('var', idx)" />
+              <el-input v-model="v.path" placeholder="Index path" style="flex: 1" @click="openSmlPicker('var', idx)" />
+              <el-tag type="info" class="var-arrow-tag">></el-tag>
+              <el-input v-model="v.name" placeholder="Name" style="width: 120px" />
               <el-button text type="danger" :icon="Close" @click="removeVariable(idx)" />
             </div>
             <el-button type="primary" link size="small" @click="addVariable" class="add-var-btn">
@@ -191,13 +192,6 @@ const smlPickerTargetIndex = ref<number | null>(null)
 const smlPickerInitialPath = ref('')
 const smlPickerInitialSmlId = ref<number | null>(null)
 const lastPickedSmlId = ref<number | null>(null)
-let ignorePickerFocusUntil = 0
-
-watch(smlPickerVisible, (val) => {
-  if (!val) {
-    ignorePickerFocusUntil = Date.now() + 400
-  }
-})
 
 async function initReplyEditor() {
   if (replyEditor || !replyEditorRef.value) return
@@ -299,7 +293,6 @@ function removeMatchCondition(idx: number) {
 }
 
 function openSmlPicker(type: 'var' | 'match', idx: number) {
-  if (Date.now() < ignorePickerFocusUntil) return
   smlPickerTargetType.value = type
   smlPickerTargetIndex.value = idx
   const list = type === 'var' ? variableList.value : matchList.value
@@ -319,7 +312,6 @@ function onSmlPickerConfirm(payload: { indexPath: string; smlId?: number }) {
   if (payload.smlId) {
     lastPickedSmlId.value = payload.smlId
   }
-  ignorePickerFocusUntil = Date.now() + 400
 }
 
 const { currentUser } = useCurrentUser()
@@ -660,7 +652,8 @@ onMounted(() => {
   margin-top: 2px;
 }
 
-.match-eq-tag {
+.match-eq-tag,
+.var-arrow-tag {
   flex-shrink: 0;
 }
 

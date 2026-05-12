@@ -70,60 +70,144 @@
 
     <!-- Three Panel Layout -->
     <div class="editor-body">
-      <!-- Left Panel: Components & Functions -->
+      <!-- Left Panel: Activity Bar + Sidebar -->
       <div class="panel-left">
-        <div class="section-header">
-          <span class="section-title">Components</span>
-        </div>
-        <div class="component-list">
+        <!-- Activity Bar (always visible) -->
+        <div class="activity-bar">
           <div
-            v-for="comp in stepTypes"
-            :key="comp.type"
-            class="component-item"
-            :class="'comp-' + comp.type"
-            draggable="true"
-            @dragstart="(e: DragEvent) => onDragStart(e, comp.type)"
+            class="activity-icon"
+            :class="{ active: activeSidebarView === 'components' && sidebarExpanded }"
+            title="Components"
+            @click="toggleSidebarView('components')"
           >
-            <div class="comp-icon" :style="{ backgroundColor: comp.color }">
-              <el-icon :size="16"><component :is="comp.icon" /></el-icon>
-            </div>
-            <div class="comp-info">
-              <span class="comp-name">{{ comp.label }}</span>
-              <span class="comp-desc">{{ comp.desc }}</span>
-            </div>
+            <el-icon><Grid /></el-icon>
+          </div>
+          <div
+            class="activity-icon"
+            :class="{ active: activeSidebarView === 'functions' && sidebarExpanded }"
+            title="Functions"
+            @click="toggleSidebarView('functions')"
+          >
+            <el-icon><Tickets /></el-icon>
+          </div>
+          <div
+            class="activity-icon"
+            :class="{ active: activeSidebarView === 'table' && sidebarExpanded }"
+            title="Table View"
+            @click="toggleSidebarView('table')"
+          >
+            <el-icon><Setting /></el-icon>
           </div>
         </div>
 
-        <div class="section-header" style="margin-top: 8px;">
-          <span class="section-title">Functions</span>
-          <el-button type="primary" :icon="Plus" circle size="small" @click="openFunctionDrawer()" />
-        </div>
-        <div class="function-list">
-          <div v-if="flowFunctions.length === 0" class="fn-empty">
-            No functions yet
-          </div>
-          <div
-            v-for="fn in flowFunctions"
-            :key="fn.id"
-            class="function-item"
-            @click="openFunctionDrawer(fn)"
-          >
-            <div class="fn-row">
-              <span class="fn-name">{{ fn.name }}</span>
-              <el-tag size="small" :type="fn.scope === 'global' ? '' : 'warning'" effect="plain">
-                {{ fn.scope === 'global' ? 'G' : 'F' }}
-              </el-tag>
-              <el-dropdown trigger="click" @command="(cmd: string) => onFnCommand(cmd, fn)" @click.stop>
-                <el-icon class="fn-more"><MoreFilled /></el-icon>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item command="delete"><el-icon><Delete /></el-icon> Delete</el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
+        <!-- Sidebar Content (toggleable) -->
+        <div v-show="sidebarExpanded" class="sidebar-content">
+          <!-- Components View -->
+          <template v-if="activeSidebarView === 'components'">
+            <div class="sidebar-header">
+              <span class="section-title">Components</span>
+              <el-icon class="collapse-btn" @click="sidebarExpanded = false"><ArrowLeft /></el-icon>
             </div>
-            <div v-if="fn.description" class="fn-desc">{{ fn.description }}</div>
-          </div>
+            <div class="component-list">
+              <div
+                v-for="comp in stepTypes"
+                :key="comp.type"
+                class="component-item"
+                :class="'comp-' + comp.type"
+                draggable="true"
+                @dragstart="(e: DragEvent) => onDragStart(e, comp.type)"
+              >
+                <div class="comp-icon" :style="{ backgroundColor: comp.color }">
+                  <el-icon :size="16"><component :is="comp.icon" /></el-icon>
+                </div>
+                <div class="comp-info">
+                  <span class="comp-name">{{ comp.label }}</span>
+                  <span class="comp-desc">{{ comp.desc }}</span>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <!-- Functions View -->
+          <template v-if="activeSidebarView === 'functions'">
+            <div class="sidebar-header">
+              <span class="section-title">Functions</span>
+              <div class="header-actions">
+                <el-button type="primary" :icon="Plus" circle size="small" @click="openFunctionDrawer()" />
+                <el-icon class="collapse-btn" @click="sidebarExpanded = false"><ArrowLeft /></el-icon>
+              </div>
+            </div>
+            <div class="function-list">
+              <div v-if="flowFunctions.length === 0" class="fn-empty">
+                No functions yet
+              </div>
+              <div
+                v-for="fn in flowFunctions"
+                :key="fn.id"
+                class="function-item"
+                @click="openFunctionDrawer(fn)"
+              >
+                <div class="fn-row">
+                  <span class="fn-name">{{ fn.name }}</span>
+                  <el-tag size="small" :type="fn.scope === 'global' ? '' : 'warning'" effect="plain">
+                    {{ fn.scope === 'global' ? 'G' : 'F' }}
+                  </el-tag>
+                  <el-dropdown trigger="click" @command="(cmd: string) => onFnCommand(cmd, fn)" @click.stop>
+                    <el-icon class="fn-more"><MoreFilled /></el-icon>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item command="delete"><el-icon><Delete /></el-icon> Delete</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </div>
+                <div v-if="fn.description" class="fn-desc">{{ fn.description }}</div>
+              </div>
+            </div>
+          </template>
+
+          <!-- Table View -->
+          <template v-if="activeSidebarView === 'table'">
+            <div class="sidebar-header">
+              <span class="section-title">Table View</span>
+              <el-icon class="collapse-btn" @click="sidebarExpanded = false"><ArrowLeft /></el-icon>
+            </div>
+            <div v-if="sortedNodes.length === 0" class="table-empty">
+              <el-icon :size="24" color="#c0c4cc"><InfoFilled /></el-icon>
+              <p class="table-empty-text">No nodes</p>
+            </div>
+            <el-table
+              v-else
+              :data="sortedNodes"
+              size="small"
+              stripe
+              highlight-current-row
+              :row-class-name="getTableRowClassName"
+              @row-click="onTableRowClick"
+              class="node-table"
+            >
+              <el-table-column type="index" width="32" align="center" />
+              <el-table-column prop="data.name" label="Name" min-width="140" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <span :class="{ 'unnamed-node': !row.data?.name }">
+                    {{ row.data?.name || 'Unnamed' }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column label="Type" width="48" align="center">
+                <template #default="{ row }">
+                  <el-tag
+                    :type="getStepTagType(row.data?.stepType)"
+                    size="small"
+                    effect="dark"
+                    style="width: 28px; padding: 0; justify-content: center"
+                  >
+                    {{ getStepTypeShort(row.data?.stepType) }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+            </el-table>
+          </template>
         </div>
       </div>
 
@@ -193,95 +277,114 @@
 
       <!-- Right Panel: Properties -->
       <div class="panel-right">
-        <div v-if="selectedNode" class="props-content">
-          <!-- Send: separate layout with full-width SML -->
-          <div class="send-panel" :class="{ 'panel-hidden': selectedNode.data.stepType !== 'send' }">
-            <el-form label-width="80px" size="small">
-              <el-form-item label="Type">
-                <el-tag type="success" size="small">SEND</el-tag>
-              </el-form-item>
-              <el-form-item label="Name">
-                <el-input
-                  v-if="smlSource === 'custom'"
-                  v-model="selectedNode.data.name"
-                  placeholder="Required"
-                />
-                <el-input
-                  v-else
-                  :model-value="selectedNode.data.name"
-                  disabled
-                />
-              </el-form-item>
-              <el-form-item label="Source">
-                <el-radio-group v-model="smlSource" @change="onSmlSourceChange">
-                  <el-radio value="saved">Saved</el-radio>
-                  <el-radio value="custom">Custom</el-radio>
-                </el-radio-group>
-              </el-form-item>
-              <el-form-item v-if="smlSource === 'saved'" label="Folder">
-                <el-select
-                  v-model="selectedSmlFolderId"
-                  placeholder="Select folder..."
-                  style="width: 100%"
-                  @change="onSmlFolderChange"
-                >
-                  <el-option v-for="f in smlFolderOptions" :key="f.value" :label="f.label" :value="f.value" />
-                </el-select>
-              </el-form-item>
-              <el-form-item v-if="smlSource === 'saved' && selectedSmlFolderId" label="SML">
-                <el-tree-select
-                  v-model="selectedSmlId"
-                  :data="smlTreeSelectData"
-                  :props="{ label: 'name', children: 'children', disabled: 'disabled' }"
-                  node-key="id"
-                  placeholder="Select SML..."
-                  style="width: 100%"
-                  clearable
-                  filterable
-                  :render-after-expand="false"
-                  @change="onSmlSelected"
-                />
-              </el-form-item>
-            </el-form>
-            <div ref="smlEditorRef" class="sml-editor-container"></div>
+        <!-- Sidebar Content (toggleable) -->
+        <div v-show="rightSidebarExpanded" class="sidebar-content right-sidebar">
+          <div class="sidebar-header">
+            <span class="section-title">Properties</span>
+            <el-icon class="collapse-btn" @click="rightSidebarExpanded = false"><ArrowRight /></el-icon>
           </div>
-
-          <!-- Non-Send nodes: standard form -->
-          <div class="non-send-panel" :class="{ 'panel-hidden': selectedNode.data.stepType === 'send' }">
-            <el-form label-width="80px" size="small">
-              <el-form-item label="Type">
-                <el-tag :type="getStepTagType(selectedNode.data.stepType)" size="small">
-                  {{ selectedNode.data.stepType.toUpperCase() }}
-                </el-tag>
-              </el-form-item>
-
-              <!-- Receive -->
-              <template v-if="selectedNode.data.stepType === 'receive'">
-                <ReceiveProperties
-                  :nodeData="selectedNode.data"
-                  :nodeId="selectedNode.id"
-                  :flowFunctions="flowFunctions"
-                  :nodes="nodes"
-                  :smlList="smlTreeData"
-                />
-              </template>
-
-              <!-- Delay -->
-              <template v-if="selectedNode.data.stepType === 'delay'">
+          <div v-if="selectedNode" class="props-content">
+            <!-- Send: separate layout with full-width SML -->
+            <div class="send-panel" :class="{ 'panel-hidden': selectedNode.data.stepType !== 'send' }">
+              <el-form label-width="80px" size="small">
+                <el-form-item label="Type">
+                  <el-tag type="success" size="small">SEND</el-tag>
+                </el-form-item>
                 <el-form-item label="Name">
-                  <el-input v-model="selectedNode.data.name" placeholder="Step name" />
+                  <el-input
+                    v-if="smlSource === 'custom'"
+                    v-model="selectedNode.data.name"
+                    placeholder="Required"
+                  />
+                  <el-input
+                    v-else
+                    :model-value="selectedNode.data.name"
+                    disabled
+                  />
                 </el-form-item>
-                <el-form-item label="Delay(ms)">
-                  <el-input-number v-model="selectedNode.data.config.milliseconds" :min="100" :max="60000" :step="100" controls-position="right" style="width: 100%" />
+                <el-form-item label="Source">
+                  <el-radio-group v-model="smlSource" @change="onSmlSourceChange">
+                    <el-radio value="saved">Saved</el-radio>
+                    <el-radio value="custom">Custom</el-radio>
+                  </el-radio-group>
                 </el-form-item>
-              </template>
+                <el-form-item v-if="smlSource === 'saved'" label="Folder">
+                  <el-select
+                    v-model="selectedSmlFolderId"
+                    placeholder="Select folder..."
+                    style="width: 100%"
+                    @change="onSmlFolderChange"
+                  >
+                    <el-option v-for="f in smlFolderOptions" :key="f.value" :label="f.label" :value="f.value" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item v-if="smlSource === 'saved' && selectedSmlFolderId" label="SML">
+                  <el-tree-select
+                    v-model="selectedSmlId"
+                    :data="smlTreeSelectData"
+                    :props="{ label: 'name', children: 'children', disabled: 'disabled' }"
+                    node-key="id"
+                    placeholder="Select SML..."
+                    style="width: 100%"
+                    clearable
+                    filterable
+                    :render-after-expand="false"
+                    @change="onSmlSelected"
+                  />
+                </el-form-item>
+              </el-form>
+              <div ref="smlEditorRef" class="sml-editor-container"></div>
+            </div>
 
-            </el-form>
+            <!-- Non-Send nodes: standard form -->
+            <div class="non-send-panel" :class="{ 'panel-hidden': selectedNode.data.stepType === 'send' }">
+              <el-form label-width="80px" size="small">
+                <el-form-item label="Type">
+                  <el-tag :type="getStepTagType(selectedNode.data.stepType)" size="small">
+                    {{ selectedNode.data.stepType.toUpperCase() }}
+                  </el-tag>
+                </el-form-item>
+
+                <!-- Receive -->
+                <template v-if="selectedNode.data.stepType === 'receive'">
+                  <ReceiveProperties
+                    :nodeData="selectedNode.data"
+                    :nodeId="selectedNode.id"
+                    :flowFunctions="flowFunctions"
+                    :nodes="nodes"
+                    :smlList="smlTreeData"
+                  />
+                </template>
+
+                <!-- Delay -->
+                <template v-if="selectedNode.data.stepType === 'delay'">
+                  <el-form-item label="Name">
+                    <el-input v-model="selectedNode.data.name" placeholder="Step name" />
+                  </el-form-item>
+                  <el-form-item label="Delay(ms)">
+                    <el-input-number v-model="selectedNode.data.config.milliseconds" :min="100" :max="60000" :step="100" controls-position="right" style="width: 100%" />
+                  </el-form-item>
+                </template>
+
+              </el-form>
+            </div>
+          </div>
+          <div v-else class="props-empty">
+            <el-icon :size="32" color="#dcdfe6"><InfoFilled /></el-icon>
+            <p>Select a node to edit properties</p>
           </div>
         </div>
-        <div v-else class="props-empty">
-          <el-icon :size="32" color="#dcdfe6"><InfoFilled /></el-icon>
-          <p>Select a node to edit properties</p>
+
+        <!-- Activity Bar (always visible, on the right edge) -->
+        <div class="activity-bar right-activity-bar">
+          <div
+            class="activity-icon"
+            :class="{ active: rightSidebarExpanded }"
+            title="Properties"
+            @click="rightSidebarExpanded = !rightSidebarExpanded"
+          >
+            <el-icon><Setting /></el-icon>
+          </div>
         </div>
       </div>
     </div>
@@ -421,7 +524,8 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   ArrowLeft, ArrowRight, Check, Delete, Promotion, Message, Clock,
-  Connection, InfoFilled, Plus, VideoPlay, Upload, CircleCheck, MoreFilled
+  Connection, InfoFilled, Plus, VideoPlay, Upload, CircleCheck, MoreFilled,
+  Grid, Tickets, Setting
 } from '@element-plus/icons-vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -479,6 +583,24 @@ const isDragOver = ref(false)
 const interactionMode = ref<'select' | 'pan'>('pan')
 const runEngineId = ref<number | null>(null)
 const engines = ref<any[]>([])
+
+// ===== Right Sidebar State =====
+const rightSidebarExpanded = ref(true)
+
+// ===== Sidebar State =====
+const activeSidebarView = ref<'components' | 'functions' | 'table' | null>('components')
+const sidebarExpanded = ref(true)
+
+function toggleSidebarView(view: 'components' | 'functions' | 'table') {
+  if (activeSidebarView.value === view && sidebarExpanded.value) {
+    // Clicking the already active view: collapse sidebar
+    sidebarExpanded.value = false
+  } else {
+    // Switch to new view or expand
+    activeSidebarView.value = view
+    sidebarExpanded.value = true
+  }
+}
 
 // ===== Save as Template =====
 const saveTemplateVisible = ref(false)
@@ -774,6 +896,28 @@ const getStepTagType = (type: string) => {
     case 'delay': return 'info'
     default: return 'info'
   }
+}
+
+const getStepTypeShort = (type: string) => {
+  switch (type) {
+    case 'send': return 'S'
+    case 'receive': return 'R'
+    case 'function': return 'F'
+    case 'delay': return 'D'
+    default: return '?'
+  }
+}
+
+function onTableRowClick(row: any) {
+  const node = nodes.value.find(n => n.id === row.id)
+  if (node) {
+    selectedNode.value = node as GraphNode
+  }
+}
+
+function getTableRowClassName({ row }: { row: any }) {
+  if (selectedNode.value?.id === row.id) return 'current-row'
+  return ''
 }
 
 // ===== DnD =====
@@ -1647,31 +1791,173 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-/* Left Panel */
+/* ===== Left Panel: Activity Bar + Sidebar ===== */
 .panel-left {
-  width: 180px;
-  background: #fff;
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  overflow: hidden;
+  height: 100%;
+}
+
+/* Activity Bar */
+.activity-bar {
+  width: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0;
+  gap: 4px;
+  background: #f5f7fa;
   border-right: 1px solid #e4e7ed;
+  flex-shrink: 0;
+}
+
+.activity-icon {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #606266;
+  font-size: 20px;
+  transition: all 0.2s;
+  position: relative;
+}
+
+.activity-icon:hover {
+  background: #e4e7ed;
+  color: #409eff;
+}
+
+.activity-icon.active {
+  color: #409eff;
+  background: #ecf5ff;
+}
+
+.activity-icon.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 20px;
+  background: #409eff;
+  border-radius: 0 2px 2px 0;
+}
+
+/* Sidebar Content */
+.sidebar-content {
+  width: 200px;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  overflow-y: auto;
+  background: #fff;
+  border-right: 1px solid #e4e7ed;
+  overflow: hidden;
 }
 
-.section-header {
+.sidebar-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
   border-bottom: 1px solid #ebeef5;
+  flex-shrink: 0;
 }
 
-.section-title {
+.sidebar-header .section-title {
   font-size: 12px;
   font-weight: 600;
   color: #909399;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+}
+
+.sidebar-header .header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.collapse-btn {
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #909399;
+  font-size: 12px;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.collapse-btn:hover {
+  color: #409eff;
+  background: #f5f7fa;
+}
+
+/* Node Table */
+.node-table :deep(.el-table__row) {
+  cursor: pointer;
+}
+
+.node-table :deep(.current-row) {
+  background-color: #ecf5ff !important;
+}
+
+.node-table :deep(.el-table__cell) {
+  padding: 3px 0 !important;
+}
+
+.unnamed-node {
+  color: #c0c4cc;
+  font-style: italic;
+}
+
+.table-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 8px;
+  color: #c0c4cc;
+  text-align: center;
+}
+
+.table-empty-text {
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+/* ===== Right Panel: Activity Bar + Sidebar ===== */
+.panel-right {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  overflow: hidden;
+  height: 100%;
+}
+
+.right-activity-bar {
+  border-right: none;
+  border-left: 1px solid #e4e7ed;
+}
+
+.right-activity-bar .activity-icon.active::before {
+  left: auto;
+  right: 0;
+  border-radius: 2px 0 0 2px;
+}
+
+.right-sidebar {
+  width: 332px;
+  border-right: none;
+  border-left: 1px solid #e4e7ed;
 }
 
 .component-list {
@@ -1763,19 +2049,9 @@ onUnmounted(() => {
   font-size: 14px;
 }
 
-/* Right Panel */
-.panel-right {
-  width: 380px;
-  background: #fff;
-  border-left: 1px solid #e4e7ed;
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-}
-
 .props-content {
   padding: 12px 16px;
-  overflow: hidden;
+  overflow-y: auto;
   flex: 1;
   display: flex;
   flex-direction: column;

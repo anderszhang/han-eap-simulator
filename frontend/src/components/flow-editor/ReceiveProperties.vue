@@ -11,29 +11,25 @@
 
     <el-tabs v-model="varTab" class="receive-tabs" lazy>
       <el-tab-pane label="Node Var" name="node">
-        <div v-for="(v, idx) in config.nodeVariables" :key="'nv'+idx" class="rule-item compact">
-          <div class="rule-row">
-            <el-input v-model="v.name" placeholder="Name" size="small" style="width: 80px" />
-            <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" />
-            <el-button type="primary" :icon="MapLocation" circle size="small" title="Pick from SML" @click="openSmlPicker('nodeVariables', idx as number)" />
-            <el-button type="danger" :icon="Delete" circle size="small" @click="config.nodeVariables.splice(idx, 1)" />
-          </div>
+        <div v-for="(v, idx) in config.nodeVariables" :key="'nv'+idx" class="rule-row" style="margin-bottom: 6px">
+          <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" @click="openSmlPicker('nodeVariables', idx as number)" />
+          <el-tag type="info" class="var-arrow-tag">></el-tag>
+          <el-input v-model="v.name" placeholder="Name" size="small" style="width: 120px" />
+          <el-button text type="danger" :icon="Close" size="small" @click="config.nodeVariables.splice(idx, 1)" />
         </div>
         <el-button type="primary" link size="small" @click="addVar('nodeVariables')" class="add-btn">
-          <el-icon><Plus /></el-icon> Add
+          <el-icon><Plus /></el-icon> Add Variable
         </el-button>
       </el-tab-pane>
       <el-tab-pane label="Flow Var" name="flow">
-        <div v-for="(v, idx) in config.flowVariables" :key="'fv'+idx" class="rule-item compact">
-          <div class="rule-row">
-            <el-input v-model="v.name" placeholder="Name" size="small" style="width: 80px" />
-            <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" />
-            <el-button type="primary" :icon="MapLocation" circle size="small" title="Pick from SML" @click="openSmlPicker('flowVariables', idx as number)" />
-            <el-button type="danger" :icon="Delete" circle size="small" @click="config.flowVariables.splice(idx, 1)" />
-          </div>
+        <div v-for="(v, idx) in config.flowVariables" :key="'fv'+idx" class="rule-row" style="margin-bottom: 6px">
+          <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" @click="openSmlPicker('flowVariables', idx as number)" />
+          <el-tag type="info" class="var-arrow-tag">></el-tag>
+          <el-input v-model="v.name" placeholder="Name" size="small" style="width: 120px" />
+          <el-button text type="danger" :icon="Close" size="small" @click="config.flowVariables.splice(idx, 1)" />
         </div>
         <el-button type="primary" link size="small" @click="addVar('flowVariables')" class="add-btn">
-          <el-icon><Plus /></el-icon> Add
+          <el-icon><Plus /></el-icon> Add Variable
         </el-button>
       </el-tab-pane>
       <el-tab-pane label="Computed" name="computed">
@@ -46,7 +42,7 @@
                 <el-tag size="small" :type="fn.scope === 'global' ? '' : 'warning'" style="margin-left: 8px">{{ fn.scope === 'global' ? 'G' : 'F' }}</el-tag>
               </el-option>
             </el-select>
-            <el-button type="danger" :icon="Delete" circle size="small" @click="config.computedVariables.splice(idx, 1)" />
+            <el-button text type="danger" :icon="Close" size="small" @click="config.computedVariables.splice(idx, 1)" />
           </div>
           <template v-if="getFnParams(cv.functionId).length > 0">
             <div v-for="p of getFnParams(cv.functionId)" :key="p" class="rule-row" style="margin-top: 2px">
@@ -162,7 +158,7 @@
 
 <script setup lang="ts">
 import { ref, computed, inject, watch, nextTick } from 'vue'
-import { Delete, Plus, MapLocation, RefreshRight } from '@element-plus/icons-vue'
+import { Close, Delete, Plus, RefreshRight } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as monaco from 'monaco-editor'
 import { parseSMLToTree, type SMLTreeNode } from '../../utils/smlParser'
@@ -423,7 +419,6 @@ watch(() => config.value.defaultStepIdx, () => onRuleConfigChange())
   display: flex;
   gap: 6px;
   align-items: center;
-  margin-bottom: 6px;
 }
 
 .rule-target {
@@ -442,6 +437,10 @@ watch(() => config.value.defaultStepIdx, () => onRuleConfigChange())
 
 .add-btn {
   margin-bottom: 10px;
+}
+
+.var-arrow-tag {
+  flex-shrink: 0;
 }
 
 .cv-param-label {
