@@ -30,14 +30,15 @@
              <el-icon><Document /></el-icon>
              <span>SML</span>
            </el-menu-item>
-           <el-menu-item index="/flow">
-             <el-icon><Guide /></el-icon>
-             <span>Flow</span>
-           </el-menu-item>
-          <el-menu-item index="/autoreply">
-            <el-icon><ChatDotRound /></el-icon>
-            <span>AutoReply</span>
-          </el-menu-item>
+        <el-menu-item index="/autoreply">
+          <el-icon><ChatDotRound /></el-icon>
+          <span>AutoReply</span>
+        </el-menu-item>
+        <el-menu-item index="/flow">
+          <el-icon><Connection /></el-icon>
+          <span>Flow</span>
+        </el-menu-item>
+
            <el-menu-item index="/communication">
              <el-icon><Position /></el-icon>
              <span>Manual SECS</span>
@@ -186,7 +187,7 @@ const isCollapsed = ref(false)
 const appVersion = __APP_VERSION__
 
 watch(() => route.path, (path) => {
-  if (path === '/communication' || path === '/auto-secs') {
+  if (path === '/communication' || path === '/auto-secs' || path.startsWith('/flow/')) {
     isCollapsed.value = true
   }
 })

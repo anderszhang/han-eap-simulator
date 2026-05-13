@@ -100,7 +100,7 @@
           </div>
           <el-form-item label="Target →" class="rule-target">
             <el-select v-model="rule.targetStepIdx" style="width: 100%" size="small">
-              <el-option v-for="(n, ni) in targetOptions" :key="n.id" :label="targetLabel(n)" :value="ni" />
+              <el-option v-for="option in targetOptions" :key="option.node.id" :label="targetLabel(option.node)" :value="option.index" />
             </el-select>
           </el-form-item>
         </div>
@@ -169,7 +169,10 @@ const stepName = computed({
   },
 })
 const sortedNodes = computed(() => [...props.nodes].sort((a, b) => a.position.y - b.position.y))
-const targetOptions = computed(() => sortedNodes.value.filter(n => n.id !== props.nodeId))
+const targetOptions = computed(() => sortedNodes.value
+  .map((node, index) => ({ node, index }))
+  .filter(option => option.node.id !== props.nodeId)
+)
 
 function targetLabel(node: Node): string {
   const idx = sortedNodes.value.findIndex(n => n.id === node.id)

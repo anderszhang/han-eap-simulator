@@ -50,7 +50,7 @@
         <el-table-column prop="username" label="Creator" width="100" />
         <el-table-column label="Actions" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" @click="handleCopy(row)" circle title="Copy">
+            <el-button text @click="handleCopy(row)" title="Copy">
               <el-icon><CopyDocument /></el-icon>
             </el-button>
             <template v-if="row.userId === currentUser?.id">

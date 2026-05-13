@@ -91,7 +91,7 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="Operations" min-width="120" fixed="right">
+        <el-table-column label="Actions" min-width="120" fixed="right">
           <template #default="{ row }">
             <el-button
               text
@@ -107,11 +107,11 @@
             <el-button v-if="row.userId === currentUser?.id" text type="primary" @click="handleEdit(row)" title="Edit">
               <el-icon><Edit /></el-icon>
             </el-button>
+            <el-button text @click="handleDownloadLogs(row)" title="Download Logs">
+              <el-icon><Download /></el-icon>
+            </el-button>
             <el-button v-if="row.userId === currentUser?.id" text type="danger" @click="handleDelete(row)" title="Delete">
               <el-icon><Delete /></el-icon>
-            </el-button>
-            <el-button text @click="handleDownloadLogs(row)" title="Download Logs">
-              <el-icon><Document /></el-icon>
             </el-button>
           </template>
         </el-table-column>
@@ -238,7 +238,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause, ArrowUp, ArrowDown, Document } from '@element-plus/icons-vue'
+import { Refresh, Plus, Edit, Delete, Search, VideoPlay, VideoPause, ArrowUp, ArrowDown, Download } from '@element-plus/icons-vue'
 import { engineApi } from '../api/engine'
 import { checklistApi } from '../api/checklist'
 import { userApi } from '../api/user'
