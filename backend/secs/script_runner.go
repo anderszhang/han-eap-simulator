@@ -140,7 +140,7 @@ func RunFunctionScript(lastRecv string, vars map[string]string, script string, p
 		return "", logEntries, fmt.Errorf("main function not defined")
 	}
 
-	value, err := vm.RunString("main()")
+	value, err := vm.RunString("main(params)")
 	if err != nil {
 		return "", logEntries, fmt.Errorf("main() error: %v", err)
 	}

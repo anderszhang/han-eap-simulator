@@ -60,9 +60,10 @@
             <el-table-column prop="createTime" label="Created" width="165" />
             <el-table-column label="Actions" min-width="140" fixed="right">
               <template #default="{ row }">
+                <el-button text type="success" :disabled="!row.published" @click="handleRun(row)" title="Run in Auto SECS"><el-icon><VideoPlay /></el-icon></el-button>
                 <el-button v-if="row.userId === currentUser?.id" text type="primary" @click="handleEdit(row)" title="Edit Flow"><el-icon><Edit /></el-icon></el-button>
                 <el-button v-if="row.userId === currentUser?.id" text @click="handleEditProps(row)" title="Edit Properties"><el-icon><SetUp /></el-icon></el-button>
-                <el-button text @click="handleDuplicate(row)" title="Duplicate"><el-icon><CopyDocument /></el-icon></el-button>
+                <el-button text @click="handleCopy(row)" title="Copy"><el-icon><CopyDocument /></el-icon></el-button>
                 <el-button v-if="row.userId === currentUser?.id" text type="danger" @click="handleDelete(row)" title="Delete"><el-icon><Delete /></el-icon></el-button>
               </template>
             </el-table-column>
@@ -120,12 +121,12 @@
             </el-table-column>
             <el-table-column prop="username" label="Creator" width="100" />
             <el-table-column prop="createTime" label="Created" width="165" />
-            <el-table-column label="Actions" width="120" fixed="right">
-              <template #default="{ row }">
-                <el-button size="small" type="primary" @click="handleUseTemplate(row)" circle title="Use Template"><el-icon><CopyDocument /></el-icon></el-button>
-                <el-button v-if="row.userId === currentUser?.id" size="small" type="danger" @click="handleDeleteTemplate(row)" circle title="Delete"><el-icon><Delete /></el-icon></el-button>
-              </template>
-            </el-table-column>
+              <el-table-column label="Actions" width="120" fixed="right">
+                <template #default="{ row }">
+                  <el-button text @click="handleUseTemplate(row)" title="Use Template"><el-icon><CopyDocument /></el-icon></el-button>
+                  <el-button v-if="row.userId === currentUser?.id" text type="danger" @click="handleDeleteTemplate(row)" title="Delete"><el-icon><Delete /></el-icon></el-button>
+                </template>
+              </el-table-column>
           </el-table>
 
           <div class="pagination">
@@ -144,7 +145,7 @@
     </el-card>
 
     <!-- Create Flow Dialog -->
-    <el-dialog v-model="dialogVisible" title="Add Flow" width="480px" :destroy-on-close="true">
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="480px" :destroy-on-close="true">
       <el-form :model="formData" label-width="100px">
         <el-form-item label="Name" required>
           <el-input v-model="formData.name" placeholder="Flow name" maxlength="100" />
@@ -152,7 +153,7 @@
         <el-form-item label="Description">
           <el-input v-model="formData.description" placeholder="Description" />
         </el-form-item>
-        <el-form-item label="Template">
+        <el-form-item v-if="dialogMode === 'create'" label="Template">
           <el-select v-model="formData.templateId" placeholder="Select template (optional)" clearable style="width: 100%" @change="onTemplateChange">
             <el-option v-for="t in allTemplates" :key="t.id" :label="t.name" :value="t.id" />
           </el-select>
@@ -170,7 +171,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">Cancel</el-button>
-        <el-button type="primary" @click="handleCreate">Create & Edit</el-button>
+        <el-button type="primary" @click="handleCreate">{{ dialogMode === 'copy' ? 'Copy & Edit' : 'Create & Edit' }}</el-button>
       </template>
     </el-dialog>
 
@@ -203,10 +204,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Edit, Delete, Search, Refresh, CopyDocument, SetUp } from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Search, Refresh, CopyDocument, SetUp, VideoPlay } from '@element-plus/icons-vue'
 import { flowApi } from '../api/flow'
 import { flowTemplateApi } from '../api/flow-template'
 import { userApi } from '../api/user'
@@ -229,11 +230,14 @@ const loadUsers = async () => {
 // ===== Flow Tab =====
 const loading = ref(false)
 const dialogVisible = ref(false)
+const dialogMode = ref<'create' | 'copy'>('create')
 const editPropsVisible = ref(false)
 const editPropsId = ref(0)
 const tableData = ref<Flow[]>([])
 const searchForm = reactive({ name: '', userId: null as number | null })
 const pagination = reactive({ currentPage: 1, pageSize: 10, total: 0 })
+const copySource = ref<{ steps: any[]; edges: string } | null>(null)
+const dialogTitle = computed(() => dialogMode.value === 'copy' ? 'Copy Flow' : 'Add Flow')
 
 // ===== Template Tab =====
 const templateLoading = ref(false)
@@ -245,7 +249,7 @@ const allTemplates = ref<FlowTemplate[]>([])
 const formData = reactive({
   name: '',
   description: '',
-  stepInterval: 500,
+  stepInterval: 1000,
   commMode: 'active' as 'active' | 'passive',
   templateId: null as number | null,
 })
@@ -253,7 +257,7 @@ const formData = reactive({
 const editPropsData = reactive({
   name: '',
   description: '',
-  stepInterval: 500,
+  stepInterval: 1000,
   commMode: 'active' as 'active' | 'passive',
 })
 
@@ -328,9 +332,11 @@ const onTabChange = (tab: string) => {
 }
 
 const handleAdd = () => {
+  dialogMode.value = 'create'
+  copySource.value = null
   formData.name = ''
   formData.description = ''
-  formData.stepInterval = 500
+  formData.stepInterval = 1000
   formData.commMode = 'active'
   formData.templateId = null
   dialogVisible.value = true
@@ -343,7 +349,7 @@ const onTemplateChange = async (id: number) => {
     const resp = await flowTemplateApi.getByID(id)
     const t = resp.data?.data || resp.data
     if (t) {
-      formData.stepInterval = t.stepInterval || 500
+      formData.stepInterval = t.stepInterval || 1000
       formData.commMode = (t.commMode || 'active') as 'active' | 'passive'
     }
   } catch {
@@ -364,7 +370,16 @@ const handleCreate = async () => {
       commMode: formData.commMode,
       steps: [{ type: 'send', name: 'Send step', config: '{"sml":""}' }],
     }
-    if (formData.templateId) {
+    if (dialogMode.value === 'copy' && copySource.value) {
+      payload = {
+        name: formData.name,
+        description: formData.description,
+        stepInterval: formData.stepInterval,
+        commMode: formData.commMode,
+        edges: copySource.value.edges,
+        steps: copySource.value.steps,
+      }
+    } else if (formData.templateId) {
       const resp = await flowTemplateApi.getByID(formData.templateId)
       const t = resp.data?.data || resp.data
       if (t) {
@@ -395,6 +410,10 @@ const handleCreate = async () => {
 
 const handleEdit = (row: Flow) => {
   router.push(`/flow/${row.id}/edit`)
+}
+
+const handleRun = (row: Flow) => {
+  router.push({ path: '/auto-secs', query: { flowId: String(row.id) } })
 }
 
 const handleEditProps = (row: Flow) => {
@@ -434,7 +453,7 @@ const handleSaveProps = async () => {
   }
 }
 
-const handleDuplicate = async (row: Flow) => {
+const handleCopy = async (row: Flow) => {
   try {
     const resp = await flowApi.getByID(row.id)
     const flow = resp.data?.data || resp.data
@@ -443,17 +462,19 @@ const handleDuplicate = async (row: Flow) => {
       name: s.name,
       config: typeof s.config === 'string' ? s.config : JSON.stringify(s.config),
     }))
-    await flowApi.create({
-      name: row.name + ' (copy)',
-      description: row.description,
-      stepInterval: row.stepInterval || 0,
-      commMode: row.commMode || 'active',
+    dialogMode.value = 'copy'
+    copySource.value = {
       steps,
-    })
-    ElMessage.success('Duplicated')
-    loadData()
+      edges: flow?.edges || '',
+    }
+    formData.name = row.name + ' (copy)'
+    formData.description = row.description || ''
+    formData.stepInterval = row.stepInterval || 0
+    formData.commMode = row.commMode || 'active'
+    formData.templateId = null
+    dialogVisible.value = true
   } catch {
-    ElMessage.error('Duplicate failed')
+    ElMessage.error('Failed to load flow for copy')
   }
 }
 
@@ -481,7 +502,7 @@ const handleUseTemplate = async (row: FlowTemplate) => {
     const createResp = await flowApi.create({
       name: t.name + ' (from template)',
       description: t.description,
-      stepInterval: t.stepInterval || 500,
+      stepInterval: t.stepInterval || 1000,
       commMode: t.commMode || 'active',
       edges: t.edges || '',
       steps: Array.isArray(steps) ? steps : [{ type: 'send', name: 'Send step', config: '{"sml":""}' }],

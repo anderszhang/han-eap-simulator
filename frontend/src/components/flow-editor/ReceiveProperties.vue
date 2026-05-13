@@ -9,161 +9,127 @@
     <el-input-number v-model="config.timeout" :min="1" :max="600" controls-position="right" style="width: 100%" />
   </el-form-item>
 
-    <el-tabs v-model="varTab" class="receive-tabs" lazy>
-      <el-tab-pane label="Node Var" name="node">
-        <div v-for="(v, idx) in config.nodeVariables" :key="'nv'+idx" class="rule-row" style="margin-bottom: 6px">
-          <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" @click="openSmlPicker('nodeVariables', idx as number)" />
-          <el-tag type="info" class="var-arrow-tag">></el-tag>
-          <el-input v-model="v.name" placeholder="Name" size="small" style="width: 120px" />
-          <el-button text type="danger" :icon="Close" size="small" @click="config.nodeVariables.splice(idx, 1)" />
-        </div>
-        <el-button type="primary" link size="small" @click="addVar('nodeVariables')" class="add-btn">
-          <el-icon><Plus /></el-icon> Add Variable
-        </el-button>
-      </el-tab-pane>
-      <el-tab-pane label="Flow Var" name="flow">
-        <div v-for="(v, idx) in config.flowVariables" :key="'fv'+idx" class="rule-row" style="margin-bottom: 6px">
-          <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" @click="openSmlPicker('flowVariables', idx as number)" />
-          <el-tag type="info" class="var-arrow-tag">></el-tag>
-          <el-input v-model="v.name" placeholder="Name" size="small" style="width: 120px" />
-          <el-button text type="danger" :icon="Close" size="small" @click="config.flowVariables.splice(idx, 1)" />
-        </div>
-        <el-button type="primary" link size="small" @click="addVar('flowVariables')" class="add-btn">
-          <el-icon><Plus /></el-icon> Add Variable
-        </el-button>
-      </el-tab-pane>
-      <el-tab-pane label="Computed" name="computed">
-        <div v-for="(cv, idx) in config.computedVariables" :key="'cv'+idx" class="rule-item compact">
-          <div class="rule-row">
-            <el-input v-model="cv.name" placeholder="Var Name" size="small" style="width: 100px" />
-            <el-select v-model="cv.functionId" placeholder="Function" size="small" style="flex: 1" @change="onComputedFnChange(cv)">
-              <el-option v-for="fn in flowFunctions" :key="fn.id" :label="fn.name" :value="fn.id">
-                <span>{{ fn.name }}</span>
-                <el-tag size="small" :type="fn.scope === 'global' ? '' : 'warning'" style="margin-left: 8px">{{ fn.scope === 'global' ? 'G' : 'F' }}</el-tag>
-              </el-option>
-            </el-select>
-            <el-button text type="danger" :icon="Close" size="small" @click="config.computedVariables.splice(idx, 1)" />
-          </div>
-          <template v-if="getFnParams(cv.functionId).length > 0">
-            <div v-for="p of getFnParams(cv.functionId)" :key="p" class="rule-row" style="margin-top: 2px">
-              <span class="cv-param-label">{{ p }}:</span>
-              <el-input
-                :model-value="(cv.params || {})[p] || ''"
-                @update:model-value="(v: string) => setCvParam(cv, p, v)"
-                :placeholder="p"
-                size="small"
-                style="flex: 1"
-              />
+    <el-collapse v-model="activeSections" class="receive-collapse">
+      <el-collapse-item name="variables">
+        <template #title>
+          <span class="collapse-title">Variables</span>
+          <el-tag size="small" effect="plain">{{ variableCount }}</el-tag>
+        </template>
+        <el-tabs v-model="varTab" class="receive-tabs" lazy>
+          <el-tab-pane label="Node Var" name="node">
+            <div v-for="(v, idx) in config.nodeVariables" :key="'nv'+idx" class="rule-row" style="margin-bottom: 6px">
+              <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" @click="openSmlPicker('nodeVariables', idx as number)" />
+              <el-tag type="info" class="var-arrow-tag">></el-tag>
+              <el-input v-model="v.name" placeholder="Name" size="small" style="width: 120px" />
+              <el-button text type="danger" :icon="Close" size="small" @click="config.nodeVariables.splice(idx, 1)" />
             </div>
-          </template>
-        </div>
-        <el-button type="primary" link size="small" @click="addComputedVariable" class="add-btn">
-          <el-icon><Plus /></el-icon> Add
-        </el-button>
-      </el-tab-pane>
-    </el-tabs>
+            <el-button type="primary" link size="small" @click="addVar('nodeVariables')" class="add-btn">
+              <el-icon><Plus /></el-icon> Add Variable
+            </el-button>
+          </el-tab-pane>
+          <el-tab-pane label="Flow Var" name="flow">
+            <div v-for="(v, idx) in config.flowVariables" :key="'fv'+idx" class="rule-row" style="margin-bottom: 6px">
+              <el-input v-model="v.indexPath" placeholder="0,0" size="small" style="flex: 1" @click="openSmlPicker('flowVariables', idx as number)" />
+              <el-tag type="info" class="var-arrow-tag">></el-tag>
+              <el-input v-model="v.name" placeholder="Name" size="small" style="width: 120px" />
+              <el-button text type="danger" :icon="Close" size="small" @click="config.flowVariables.splice(idx, 1)" />
+            </div>
+            <el-button type="primary" link size="small" @click="addVar('flowVariables')" class="add-btn">
+              <el-icon><Plus /></el-icon> Add Variable
+            </el-button>
+          </el-tab-pane>
+          <el-tab-pane label="Computed" name="computed">
+            <div v-for="(cv, idx) in config.computedVariables" :key="'cv'+idx" class="rule-item compact">
+              <div class="rule-row">
+                <el-input v-model="cv.name" placeholder="Var Name" size="small" style="width: 100px" />
+                <el-select v-model="cv.functionId" placeholder="Function" size="small" style="flex: 1" @change="onComputedFnChange(cv)">
+                  <el-option v-for="fn in flowFunctions" :key="fn.id" :label="fn.name" :value="fn.id">
+                    <span>{{ fn.name }}</span>
+                    <el-tag size="small" :type="fn.scope === 'global' ? '' : 'warning'" style="margin-left: 8px">{{ fn.scope === 'global' ? 'G' : 'F' }}</el-tag>
+                  </el-option>
+                </el-select>
+                <el-button text type="danger" :icon="Close" size="small" @click="config.computedVariables.splice(idx, 1)" />
+              </div>
+              <template v-if="getFnParams(cv.functionId).length > 0">
+                <div v-for="p of getFnParams(cv.functionId)" :key="p" class="rule-row" style="margin-top: 2px">
+                  <span class="cv-param-label">{{ p }}:</span>
+                  <el-input
+                    :model-value="(cv.params || {})[p] || ''"
+                    @update:model-value="(v: string) => setCvParam(cv, p, v)"
+                    :placeholder="p"
+                    size="small"
+                    style="flex: 1"
+                  />
+                </div>
+              </template>
+            </div>
+            <el-button type="primary" link size="small" @click="addComputedVariable" class="add-btn">
+              <el-icon><Plus /></el-icon> Add
+            </el-button>
+          </el-tab-pane>
+        </el-tabs>
+      </el-collapse-item>
 
-    <el-divider content-position="left">Match Rules</el-divider>
-    <div v-for="(rule, idx) in config.rules" :key="idx" class="rule-item">
-      <div class="rule-row">
-        <el-select v-model="rule.variable" style="flex: 1" size="small" clearable placeholder="Variable">
-          <el-option-group label="Node">
-            <el-option v-for="nv in config.nodeVariables" :key="'n'+nv.name" :label="nv.name || '?'" :value="nv.name" />
-          </el-option-group>
-          <el-option-group label="Flow">
-            <el-option v-for="fv in config.flowVariables" :key="'f'+fv.name" :label="fv.name || '?'" :value="fv.name" />
-          </el-option-group>
-        </el-select>
-        <el-button type="danger" :icon="Delete" circle size="small" @click="config.rules.splice(idx, 1)" />
-      </div>
-      <div class="rule-row">
-        <el-select v-model="rule.operator" style="width: 100px" size="small">
-          <el-option label="Contains" value="contains" />
-          <el-option label="Equals" value="equals" />
-        </el-select>
-        <el-input v-model="rule.value" placeholder="Value" size="small" style="flex: 1" />
-      </div>
-      <el-form-item label="Target →" class="rule-target">
-        <el-select v-model="rule.targetStepIdx" style="width: 100%" size="small">
-          <el-option v-for="(n, ni) in targetOptions" :key="n.id" :label="`${ni}: ${n.data?.name || n.data?.stepType || 'Step'}`" :value="ni" />
-        </el-select>
-      </el-form-item>
-    </div>
-    <el-button type="primary" link size="small" @click="addRule" class="add-btn">
-      <el-icon><Plus /></el-icon> Add Rule
-    </el-button>
-
-    <el-dialog v-model="smlPickerVisible" title="Pick Index Path" width="900px" append-to-body>
-      <div class="sml-picker-toolbar">
-        <el-radio-group v-model="nodeTypeFilter" size="small">
-          <el-radio-button value="">All</el-radio-button>
-          <el-radio-button value="EQP">EQP</el-radio-button>
-          <el-radio-button value="HOST">HOST</el-radio-button>
-        </el-radio-group>
-        <el-tree-select
-          v-model="selectedSmlId"
-          :data="filteredSmlTree"
-          node-key="id"
-          :default-expanded-keys="defaultExpandedKeys"
-          :props="{ label: 'name', children: 'children', disabled: 'disabled' }"
-          placeholder="Select SML file..."
-          style="flex: 1; margin-left: 8px"
-          clearable
-          @change="onSmlSelected"
-        />
-      </div>
-      <div class="sml-picker-split">
-        <div class="sml-picker-left">
-          <div ref="monacoContainerRef" class="monaco-container"></div>
-        </div>
-        <div class="sml-picker-right">
-          <el-tree
-            v-if="smlTreeData.length"
-            ref="smlTreeRef"
-            :data="smlTreeData"
-            :props="{ label: 'label', children: 'children' }"
-            node-key="key"
-            highlight-current
-            @node-click="onSmlTreeNodeClick"
-            style="height: 100%; overflow: auto;"
-          />
-          <el-empty v-else description="Select or paste SML, then click Parse" style="padding-top: 60px" />
-        </div>
-      </div>
-
-      <div style="margin-top: 10px; text-align: center">
-        <el-button type="primary" size="small" @click="parseSml">
-          <el-icon style="margin-right:4px"><RefreshRight /></el-icon> Parse SML
-        </el-button>
-      </div>
-
-      <template #footer>
-        <div class="sml-picker-footer">
-          <span v-if="selectedTreeNode" class="sml-picker-preview">Path: <strong>{{ selectedTreeNode.indexPath }}</strong> ({{ selectedTreeNode.type }})</span>
-          <span v-else class="sml-picker-preview">Click a tree node to select path</span>
-          <div>
-            <el-button size="small" @click="smlPickerVisible = false">Cancel</el-button>
-            <el-button type="primary" size="small" :disabled="!selectedTreeNode" @click="confirmSmlPicker">Confirm</el-button>
+      <el-collapse-item name="rules">
+        <template #title>
+          <span class="collapse-title">Match Rules</span>
+          <el-tag size="small" effect="plain" :type="config.rules?.length ? 'warning' : 'info'">{{ config.rules?.length || 0 }}</el-tag>
+        </template>
+        <div v-for="(rule, idx) in config.rules" :key="idx" class="rule-item">
+          <div class="rule-heading">
+            <span>Rule {{ Number(idx) + 1 }}</span>
+            <el-tag v-if="isRuleIncomplete(rule)" type="warning" size="small" effect="plain">Incomplete</el-tag>
           </div>
+          <div class="rule-row">
+            <el-select v-model="rule.variable" style="flex: 1" size="small" clearable placeholder="Variable">
+              <el-option-group label="Node">
+                <el-option v-for="nv in config.nodeVariables" :key="'n'+nv.name" :label="nv.name || '?'" :value="nv.name" />
+              </el-option-group>
+              <el-option-group label="Flow">
+                <el-option v-for="fv in config.flowVariables" :key="'f'+fv.name" :label="fv.name || '?'" :value="fv.name" />
+              </el-option-group>
+            </el-select>
+            <el-button type="danger" :icon="Delete" circle size="small" @click="config.rules.splice(idx, 1)" />
+          </div>
+          <div class="rule-row">
+            <el-select v-model="rule.operator" style="width: 100px" size="small">
+              <el-option label="Contains" value="contains" />
+              <el-option label="Equals" value="equals" />
+            </el-select>
+            <el-input v-model="rule.value" placeholder="Value" size="small" style="flex: 1" />
+          </div>
+          <el-form-item label="Target →" class="rule-target">
+            <el-select v-model="rule.targetStepIdx" style="width: 100%" size="small">
+              <el-option v-for="(n, ni) in targetOptions" :key="n.id" :label="targetLabel(n)" :value="ni" />
+            </el-select>
+          </el-form-item>
         </div>
-      </template>
-    </el-dialog>
+        <el-button type="primary" link size="small" @click="addRule" class="add-btn">
+          <el-icon><Plus /></el-icon> Add Rule
+        </el-button>
 
-    <el-form-item label="Default →">
-      <el-select v-model="config.defaultStepIdx" style="width: 100%" size="small" clearable placeholder="Next step">
-        <el-option v-for="(n, ni) in sortedNodes" :key="n.id" :label="`${ni}: ${n.data?.name || n.data?.stepType || 'Step'}`" :value="ni" />
-      </el-select>
-    </el-form-item>
+        <el-form-item label="Default →">
+          <el-select v-model="config.defaultStepIdx" style="width: 100%" size="small" clearable placeholder="Next step">
+            <el-option v-for="(n, ni) in sortedNodes" :key="n.id" :label="targetLabel(n)" :value="ni" />
+          </el-select>
+        </el-form-item>
+      </el-collapse-item>
+    </el-collapse>
+
+    <SmlPickerDialog
+      v-model="smlPickerVisible"
+      :initial-path="smlPickerInitialPath"
+      :initial-sml-id="smlPickerInitialSmlId"
+      :sml-tree="smlList"
+      @confirm="onSmlPickerConfirm"
+    />
+
 </template>
 
 <script setup lang="ts">
-import { ref, computed, inject, watch, nextTick } from 'vue'
-import { Close, Delete, Plus, RefreshRight } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
-import * as monaco from 'monaco-editor'
-import { parseSMLToTree, type SMLTreeNode } from '../../utils/smlParser'
-import { registerSMLLanguage } from '../../utils/smlLanguage'
-import { smlApi } from '../../api/sml'
+import { ref, computed, inject, watch } from 'vue'
+import { Close, Delete, Plus } from '@element-plus/icons-vue'
+import SmlPickerDialog from '../common/SmlPickerDialog.vue'
 import type { FlowFunction } from '../../types'
 import type { Node } from '@vue-flow/core'
 
@@ -183,20 +149,18 @@ const props = defineProps<{
 }>()
 
 const varTab = ref('node')
+const activeSections = ref(['variables', 'rules'])
 const smlPickerVisible = ref(false)
-const smlPickerInput = ref('')
-const smlTreeData = ref<SMLTreeNode[]>([])
 const smlPickerTarget = ref<{ key: 'nodeVariables' | 'flowVariables'; idx: number } | null>(null)
-const selectedTreeNode = ref<SMLTreeNode | null>(null)
-const monacoContainerRef = ref<HTMLElement>()
-const smlTreeRef = ref<any>(null)
-let monacoEditor: monaco.editor.IStandaloneCodeEditor | null = null
-
-const nodeTypeFilter = ref('')
-const selectedSmlId = ref<number | null>(null)
-const selectedSmlName = ref('')
+const smlPickerInitialPath = ref('')
+const smlPickerInitialSmlId = ref<number | null>(null)
 
 const config = computed(() => props.nodeData.config)
+const variableCount = computed(() => (
+  (config.value.nodeVariables?.length || 0) +
+  (config.value.flowVariables?.length || 0) +
+  (config.value.computedVariables?.length || 0)
+))
 const stepName = computed({
   get: () => props.nodeData.name || '',
   set: (val) => {
@@ -207,42 +171,14 @@ const stepName = computed({
 const sortedNodes = computed(() => [...props.nodes].sort((a, b) => a.position.y - b.position.y))
 const targetOptions = computed(() => sortedNodes.value.filter(n => n.id !== props.nodeId))
 
-const filteredSmlTree = computed(() => {
-  if (!props.smlList?.length) return []
-  if (!nodeTypeFilter.value) return props.smlList
-  return props.smlList.filter((n: any) => n.nodeType === nodeTypeFilter.value)
-})
+function targetLabel(node: Node): string {
+  const idx = sortedNodes.value.findIndex(n => n.id === node.id)
+  const name = node.data?.name || node.data?.stepType || 'Step'
+  return `Step ${idx + 1}: ${name}`
+}
 
-const defaultExpandedKeys = computed(() => {
-  return filteredSmlTree.value.map((n: any) => n.id).filter(Boolean)
-})
-
-const currentVarIndexPath = computed(() => {
-  if (!smlPickerTarget.value) return ''
-  const { key, idx } = smlPickerTarget.value
-  return config.value[key]?.[idx]?.indexPath || ''
-})
-
-async function highlightExistingNode() {
-  if (!smlTreeRef.value || !smlTreeData.value.length) return
-  const targetPath = currentVarIndexPath.value
-  if (!targetPath) return
-  await nextTick()
-  const findNode = (nodes: SMLTreeNode[]): SMLTreeNode | null => {
-    for (const n of nodes) {
-      if (n.indexPath === targetPath) return n
-      if (n.children) {
-        const found = findNode(n.children)
-        if (found) return found
-      }
-    }
-    return null
-  }
-  const node = findNode(smlTreeData.value)
-  if (node) {
-    smlTreeRef.value.setCurrentKey(node.key)
-    selectedTreeNode.value = node
-  }
+function isRuleIncomplete(rule: Record<string, any>): boolean {
+  return !rule.operator || !rule.value || rule.targetStepIdx === undefined || rule.targetStepIdx === null
 }
 
 function addVar(key: 'nodeVariables' | 'flowVariables') {
@@ -254,68 +190,22 @@ function addVar(key: 'nodeVariables' | 'flowVariables') {
 
 function openSmlPicker(key: 'nodeVariables' | 'flowVariables', idx: number) {
   smlPickerTarget.value = { key, idx }
-  selectedTreeNode.value = null
-  // Restore saved SML selection from config if component was recreated
-  if (!selectedSmlId.value && config.value.smlId) {
-    selectedSmlId.value = config.value.smlId
-  }
+  smlPickerInitialPath.value = config.value[key]?.[idx]?.indexPath || ''
+  smlPickerInitialSmlId.value = config.value.smlId || null
   smlPickerVisible.value = true
 }
 
-async function loadSmlContent(id: number) {
-  try {
-    const resp = await smlApi.getNode(id)
-    const node = resp.data?.data || resp.data
-    if (node?.content) {
-      selectedSmlName.value = node.name || ''
-      smlPickerInput.value = node.content
-      config.value.smlName = node.name || ''
-      if (monacoEditor) monacoEditor.setValue(node.content)
-      smlTreeData.value = parseSMLToTree(node.content)
-    }
-  } catch {
-    ElMessage.error('Failed to load SML content')
-  }
-}
-
-async function onSmlSelected(id: number) {
-  if (!id) {
-    smlPickerInput.value = ''
-    selectedSmlName.value = ''
-    config.value.smlId = null
-    if (monacoEditor) monacoEditor.setValue('')
-    smlTreeData.value = []
-    return
-  }
-  await loadSmlContent(id)
-  config.value.smlId = id
-}
-
-function parseSml() {
-  try {
-    const content = monacoEditor?.getValue() || smlPickerInput.value
-    smlTreeData.value = parseSMLToTree(content)
-    if (smlTreeData.value.length === 0) {
-      ElMessage.warning('No valid SML structure found')
-    }
-  } catch {
-    ElMessage.error('Failed to parse SML')
-    smlTreeData.value = []
-  }
-}
-
-function onSmlTreeNodeClick(data: SMLTreeNode) {
-  selectedTreeNode.value = data
-}
-
-function confirmSmlPicker() {
-  if (!selectedTreeNode.value || !smlPickerTarget.value) return
+function onSmlPickerConfirm(payload: { indexPath: string; smlId?: number }) {
+  if (!smlPickerTarget.value) return
   const { key, idx } = smlPickerTarget.value
   const arr = config.value[key] || []
   if (arr[idx]) {
-    arr[idx].indexPath = selectedTreeNode.value.indexPath
+    arr[idx].indexPath = payload.indexPath
     config.value[key] = [...arr]
     onRuleConfigChange()
+  }
+  if (payload.smlId) {
+    config.value.smlId = payload.smlId
   }
   smlPickerVisible.value = false
 }
@@ -357,50 +247,6 @@ function setCvParam(cv: Record<string, any>, paramName: string, value: string) {
   cv.params[paramName] = value
 }
 
-watch(smlPickerVisible, async (visible) => {
-  if (!visible) {
-    if (monacoEditor) {
-      monacoEditor.dispose()
-      monacoEditor = null
-    }
-    return
-  }
-  await nextTick()
-  await nextTick()
-  if (!monacoContainerRef.value) return
-  registerSMLLanguage()
-  monacoEditor = monaco.editor.create(monacoContainerRef.value, {
-    value: smlPickerInput.value,
-    theme: 'sml-light',
-    language: 'sml',
-    automaticLayout: true,
-    fontSize: 13,
-    minimap: { enabled: false },
-    scrollBeyondLastLine: false,
-    wordWrap: 'on',
-    lineNumbers: 'on',
-    tabSize: 2,
-  })
-  if (selectedSmlId.value) {
-    await loadSmlContent(selectedSmlId.value)
-  } else if (config.value.smlId) {
-    selectedSmlId.value = config.value.smlId
-    await loadSmlContent(config.value.smlId)
-  }
-})
-
-watch(smlTreeData, async () => {
-  if (smlPickerVisible.value) {
-    highlightExistingNode()
-    await nextTick()
-    if (smlTreeRef.value && smlTreeData.value.length) {
-      smlTreeData.value.forEach((node: any) => {
-        smlTreeRef.value.expandNode(node)
-      })
-    }
-  }
-})
-
 // Watch rules/target changes that happen via v-model in template
 watch(() => config.value.rules, () => onRuleConfigChange(), { deep: true })
 watch(() => config.value.defaultStepIdx, () => onRuleConfigChange())
@@ -413,6 +259,16 @@ watch(() => config.value.defaultStepIdx, () => onRuleConfigChange())
   background: #f5f7fa;
   border-radius: 6px;
   border: 1px solid #e4e7ed;
+}
+
+.rule-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  color: #606266;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .rule-row {
@@ -454,6 +310,24 @@ watch(() => config.value.defaultStepIdx, () => onRuleConfigChange())
   margin-top: 4px;
 }
 
+.receive-collapse {
+  margin-top: 8px;
+}
+
+.receive-collapse :deep(.el-collapse-item__header) {
+  height: 34px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.receive-collapse :deep(.el-collapse-item__content) {
+  padding-bottom: 8px;
+}
+
+.collapse-title {
+  margin-right: 8px;
+}
+
 .receive-tabs :deep(.el-tabs__header) {
   margin: 0 0 8px;
 }
@@ -473,51 +347,4 @@ watch(() => config.value.defaultStepIdx, () => onRuleConfigChange())
   padding: 0;
 }
 
-.sml-picker-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-}
-
-.sml-picker-preview {
-  font-size: 12px;
-  color: #606266;
-}
-
-.sml-picker-toolbar {
-  display: flex;
-  align-items: center;
-  margin-bottom: 8px;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.sml-picker-split {
-  display: flex;
-  gap: 12px;
-  height: 400px;
-}
-
-.sml-picker-left {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid #e4e7ed;
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.sml-picker-right {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid #e4e7ed;
-  border-radius: 4px;
-  padding: 8px;
-  overflow: auto;
-}
-
-.monaco-container {
-  width: 100%;
-  height: 100%;
-}
 </style>

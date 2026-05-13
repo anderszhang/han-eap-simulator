@@ -8,9 +8,16 @@
           Back
         </el-button>
         <el-divider direction="vertical" />
-        <span class="flow-name">{{ flowName || 'New Flow' }}</span>
-        <el-tag v-if="flowId" :type="isPublished ? 'success' : 'warning'" size="small" effect="dark">
-          {{ isPublished ? 'Published' : 'Unpublished' }}
+        <el-input
+          v-model="flowName"
+          class="flow-name-input"
+          :style="{ width: flowNameInputWidth + 'px' }"
+          size="small"
+          maxlength="100"
+          placeholder="Flow name"
+        />
+        <el-tag v-if="flowId" :type="flowStatusTag.type" size="small" effect="dark">
+          {{ flowStatusTag.label }}
         </el-tag>
       </div>
       <div class="topbar-center">
@@ -25,18 +32,26 @@
         </el-form>
       </div>
       <div class="topbar-right">
-        <el-select
-          v-model="runEngineId"
-          placeholder="Select Engine"
-          size="small"
-          style="width: 160px"
-        >
-          <el-option v-for="e in engines" :key="e.id" :label="e.engineName" :value="e.id" />
-        </el-select>
-        <el-button type="success" @click="handleRun" :disabled="!runEngineId" size="small">
-          <el-icon><VideoPlay /></el-icon>
-          Run
-        </el-button>
+        <el-tooltip content="Open Auto SECS with this engine selected" placement="bottom">
+          <span class="action-wrap">
+            <el-select
+              v-model="runEngineId"
+              placeholder="Engine optional"
+              size="small"
+              style="width: 160px"
+            >
+              <el-option v-for="e in filteredEngines" :key="e.id" :label="e.engineName" :value="e.id" />
+            </el-select>
+          </span>
+        </el-tooltip>
+        <el-tooltip content="Save changes before opening Auto SECS" placement="bottom" :disabled="!isDirty">
+          <span class="action-wrap">
+            <el-button type="success" @click="handleRun" :disabled="isDirty" size="small">
+              <el-icon><VideoPlay /></el-icon>
+              Open Runner
+            </el-button>
+          </span>
+        </el-tooltip>
         <el-button
           v-if="isPublished"
           type="success"
@@ -46,62 +61,81 @@
           <el-icon><CircleCheck /></el-icon>
           Published
         </el-button>
-        <el-button
-          v-else
-          type="warning"
+        <el-tooltip content="Save changes before publishing" placement="bottom" :disabled="!isDirty">
+          <span class="action-wrap">
+            <el-button
+              v-if="!isPublished"
+              type="warning"
+              size="small"
+              :disabled="!flowId || isDirty"
+              :loading="publishing"
+              @click="handlePublish"
+            >
+              <el-icon><Upload /></el-icon>
+              Publish
+            </el-button>
+          </span>
+        </el-tooltip>
+        <el-dropdown
+          split-button
+          type="primary"
           size="small"
-          :disabled="!flowId"
-          :loading="publishing"
-          @click="handlePublish"
+          trigger="click"
+          :button-props="{ loading: saving }"
+          @click="handleSave"
+          @command="onSaveDropdownCommand"
         >
-          <el-icon><Upload /></el-icon>
-          Publish
-        </el-button>
-        <el-button type="primary" @click="handleSave" :loading="saving" size="small">
           <el-icon><Check /></el-icon>
-          Save
-        </el-button>
-        <el-button type="info" @click="openSaveTemplateDialog" size="small">
-          <el-icon><Plus /></el-icon>
-          Save as Template
-        </el-button>
+          <span>Save</span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="saveTemplate">
+                <el-icon><Plus /></el-icon>
+                Save as Template
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </div>
 
     <!-- Three Panel Layout -->
-    <div class="editor-body">
+    <div class="editor-body" ref="editorBodyRef">
       <!-- Left Panel: Activity Bar + Sidebar -->
       <div class="panel-left">
         <!-- Activity Bar (always visible) -->
         <div class="activity-bar">
-          <div
-            class="activity-icon"
-            :class="{ active: activeSidebarView === 'components' && sidebarExpanded }"
-            title="Components"
-            @click="toggleSidebarView('components')"
-          >
-            <el-icon><Grid /></el-icon>
-          </div>
-          <div
-            class="activity-icon"
-            :class="{ active: activeSidebarView === 'functions' && sidebarExpanded }"
-            title="Functions"
-            @click="toggleSidebarView('functions')"
-          >
-            <el-icon><Tickets /></el-icon>
-          </div>
-          <div
-            class="activity-icon"
-            :class="{ active: activeSidebarView === 'table' && sidebarExpanded }"
-            title="Table View"
-            @click="toggleSidebarView('table')"
-          >
-            <el-icon><Setting /></el-icon>
-          </div>
+          <el-tooltip content="Components" placement="right">
+            <div
+              class="activity-icon"
+              :class="{ active: activeSidebarView === 'components' && sidebarExpanded }"
+              @click="toggleSidebarView('components')"
+            >
+              <el-icon><Grid /></el-icon>
+            </div>
+          </el-tooltip>
+          <el-tooltip content="Functions" placement="right">
+            <div
+              class="activity-icon"
+              :class="{ active: activeSidebarView === 'functions' && sidebarExpanded }"
+              @click="toggleSidebarView('functions')"
+            >
+              <el-icon><Tickets /></el-icon>
+            </div>
+          </el-tooltip>
+          <el-tooltip content="Table View" placement="right">
+            <div
+              class="activity-icon"
+              :class="{ active: activeSidebarView === 'table' && sidebarExpanded }"
+              @click="toggleSidebarView('table')"
+            >
+              <el-icon><Setting /></el-icon>
+            </div>
+          </el-tooltip>
         </div>
 
         <!-- Sidebar Content (toggleable) -->
-        <div v-show="sidebarExpanded" class="sidebar-content">
+        <div v-show="sidebarExpanded" class="sidebar-content" :style="{ width: leftSidebarWidth + 'px' }">
           <!-- Components View -->
           <template v-if="activeSidebarView === 'components'">
             <div class="sidebar-header">
@@ -211,6 +245,12 @@
         </div>
       </div>
 
+      <div
+        class="flow-resizer"
+        :class="{ disabled: !sidebarExpanded }"
+        @mousedown.left="onFlowResizerDown('left', $event)"
+      ></div>
+
       <!-- Center Panel: Canvas -->
       <div class="panel-center" @drop="onDrop" @dragover="onDragOver" @dragleave="onDragLeave" @contextmenu.prevent :class="{ 'drag-over': isDragOver }">
         <VueFlow
@@ -229,19 +269,20 @@
           @node-click="onNodeClick"
           @pane-click="onPaneClick"
           @connect="onConnect"
+          @edge-click="onEdgeClick"
           @node-drag-stop="onNodeDragStop"
         >
           <template #node-send="props">
-            <FlowNode :data="props.data" :selected="props.selected" type="send" />
+            <FlowNode :data="props.data" :selected="props.selected" :step-index="getNodeStepIndex(props.id)" type="send" />
           </template>
           <template #node-receive="props">
-            <FlowNode :data="props.data" :selected="props.selected" type="receive" />
+            <FlowNode :data="props.data" :selected="props.selected" :step-index="getNodeStepIndex(props.id)" type="receive" />
           </template>
           <template #node-delay="props">
-            <FlowNode :data="props.data" :selected="props.selected" type="delay" />
+            <FlowNode :data="props.data" :selected="props.selected" :step-index="getNodeStepIndex(props.id)" type="delay" />
           </template>
           <template #node-function="props">
-            <FlowNode :data="props.data" :selected="props.selected" type="function" />
+            <FlowNode :data="props.data" :selected="props.selected" :step-index="getNodeStepIndex(props.id)" type="function" />
           </template>
 
           <Background :gap="20" />
@@ -252,33 +293,52 @@
                 :title="interactionMode === 'select' ? 'Switch to Pan' : 'Switch to Select'"
                 @click="interactionMode = interactionMode === 'select' ? 'pan' : 'select'"
               >
-                <svg v-if="interactionMode === 'select'" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
-                  <path d="M13 13l6 6" />
-                </svg>
-                <svg v-else xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M5 9l-3 3 3 3" />
-                  <path d="M9 5l3-3 3 3" />
-                  <path d="M15 19l-3 3-3-3" />
-                  <path d="M19 9l3 3-3 3" />
-                  <line x1="2" y1="12" x2="22" y2="12" />
-                  <line x1="12" y1="2" x2="12" y2="22" />
-                </svg>
+                <el-icon v-if="interactionMode === 'select'"><Rank /></el-icon>
+                <el-icon v-else><Check /></el-icon>
+              </button>
+              <button
+                v-if="nodes.length > 3"
+                class="vue-flow__controls-button"
+                :title="showMiniMap ? 'Hide MiniMap' : 'Show MiniMap'"
+                @click="showMiniMap = !showMiniMap"
+              >
+                <el-icon v-if="showMiniMap"><Hide /></el-icon>
+                <el-icon v-else><View /></el-icon>
               </button>
             </template>
           </Controls>
-          <MiniMap position="bottom-right" />
+          <MiniMap v-if="showMiniMap && nodes.length > 3" position="bottom-right" />
         </VueFlow>
         <div v-if="nodes.length === 0" class="empty-canvas">
           <el-icon :size="48" color="#c0c4cc"><Connection /></el-icon>
           <p>Drag components from the left panel to start building your flow</p>
+          <div class="empty-actions">
+            <el-button size="small" type="success" @click="addQuickNode('send')">
+              <el-icon><Promotion /></el-icon>
+              Send
+            </el-button>
+            <el-button size="small" type="warning" @click="addQuickNode('receive')">
+              <el-icon><Message /></el-icon>
+              Receive
+            </el-button>
+            <el-button size="small" @click="addQuickNode('delay')">
+              <el-icon><Clock /></el-icon>
+              Delay
+            </el-button>
+          </div>
         </div>
       </div>
+
+      <div
+        class="flow-resizer"
+        :class="{ disabled: !rightSidebarExpanded }"
+        @mousedown.left="onFlowResizerDown('right', $event)"
+      ></div>
 
       <!-- Right Panel: Properties -->
       <div class="panel-right">
         <!-- Sidebar Content (toggleable) -->
-        <div v-show="rightSidebarExpanded" class="sidebar-content right-sidebar">
+        <div v-show="rightSidebarExpanded" class="sidebar-content right-sidebar" :style="{ width: rightSidebarWidth + 'px' }">
           <div class="sidebar-header">
             <span class="section-title">Properties</span>
             <el-icon class="collapse-btn" @click="rightSidebarExpanded = false"><ArrowRight /></el-icon>
@@ -377,14 +437,15 @@
 
         <!-- Activity Bar (always visible, on the right edge) -->
         <div class="activity-bar right-activity-bar">
-          <div
-            class="activity-icon"
-            :class="{ active: rightSidebarExpanded }"
-            title="Properties"
-            @click="rightSidebarExpanded = !rightSidebarExpanded"
-          >
-            <el-icon><Setting /></el-icon>
-          </div>
+          <el-tooltip content="Properties" placement="left">
+            <div
+              class="activity-icon"
+              :class="{ active: rightSidebarExpanded }"
+              @click="rightSidebarExpanded = !rightSidebarExpanded"
+            >
+              <el-icon><Setting /></el-icon>
+            </div>
+          </el-tooltip>
         </div>
       </div>
     </div>
@@ -409,7 +470,8 @@
     <el-dialog
       v-model="fnDialogVisible"
       :title="editingFnId && editingFnId !== 0 ? 'Edit Function' : 'New Function'"
-      width="1100px"
+      width="90vw"
+      top="4vh"
       :destroy-on-close="true"
       :close-on-click-modal="false"
       @close="closeFnEditor"
@@ -442,7 +504,7 @@
             </el-form-item>
           </el-form>
           <div class="fn-edit-hint">
-            Available: <code>GoUtils.parseLastRecv(path)</code> <code>GoUtils.log(...)</code> <code>vars.x</code> <code>params.name</code>
+            Available: <code>main(params)</code> <code>GoUtils.parseLastRecv(path)</code> <code>GoUtils.formatDate(Date.now(), "YYYYMMDDHHmmss")</code> <code>GoUtils.log(...)</code> <code>vars.x</code> <code>params.name</code>
           </div>
           <div ref="fnEditorRef" class="fn-editor-container"></div>
         </div>
@@ -521,11 +583,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick, provide } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ArrowLeft, ArrowRight, Check, Delete, Promotion, Message, Clock,
   Connection, InfoFilled, Plus, VideoPlay, Upload, CircleCheck, MoreFilled,
-  Grid, Tickets, Setting
+  Grid, Tickets, Setting, Rank, View, Hide
 } from '@element-plus/icons-vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -572,7 +634,7 @@ const edges = ref<Edge[]>([])
 const flowId = ref<number | null>(null)
 const flowName = ref('')
 const flowDescription = ref('')
-const stepInterval = ref(500)
+const stepInterval = ref(1000)
 const commMode = ref<'active' | 'passive'>('active')
 const saving = ref(false)
 const publishing = ref(false)
@@ -583,6 +645,30 @@ const isDragOver = ref(false)
 const interactionMode = ref<'select' | 'pan'>('pan')
 const runEngineId = ref<number | null>(null)
 const engines = ref<any[]>([])
+const filteredEngines = computed(() => engines.value.filter((e: any) => e.mode === commMode.value))
+const flowNameInputWidth = computed(() => {
+  const textLength = Math.max((flowName.value || 'Flow name').length, 8)
+  return Math.min(320, Math.max(96, textLength * 9 + 28))
+})
+const flowStatusTag = computed(() => {
+  if (isDirty.value) {
+    return { label: 'Unsaved', type: 'danger' as const }
+  }
+  if (!isPublished.value) {
+    return { label: 'Unpublished', type: 'warning' as const }
+  }
+  return { label: 'Published', type: 'success' as const }
+})
+const showMiniMap = ref(true)
+const editorBodyRef = ref<HTMLElement>()
+const leftSidebarWidth = ref(240)
+const rightSidebarWidth = ref(332)
+
+const MIN_SIDEBAR_WIDTH = 180
+const MAX_SIDEBAR_RATIO = 0.38
+let flowResizing: 'left' | 'right' | null = null
+let flowResizeStartX = 0
+let flowResizeStartWidth = 0
 
 // ===== Right Sidebar State =====
 const rightSidebarExpanded = ref(true)
@@ -600,6 +686,35 @@ function toggleSidebarView(view: 'components' | 'functions' | 'table') {
     activeSidebarView.value = view
     sidebarExpanded.value = true
   }
+}
+
+function onFlowResizerDown(side: 'left' | 'right', event: MouseEvent) {
+  if ((side === 'left' && !sidebarExpanded.value) || (side === 'right' && !rightSidebarExpanded.value)) return
+  event.preventDefault()
+  flowResizing = side
+  flowResizeStartX = event.clientX
+  flowResizeStartWidth = side === 'left' ? leftSidebarWidth.value : rightSidebarWidth.value
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+}
+
+function onFlowResizeMove(event: MouseEvent) {
+  if (!flowResizing || !editorBodyRef.value) return
+  const maxWidth = editorBodyRef.value.offsetWidth * MAX_SIDEBAR_RATIO
+  if (flowResizing === 'left') {
+    const delta = event.clientX - flowResizeStartX
+    leftSidebarWidth.value = Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, flowResizeStartWidth + delta))
+  } else {
+    const delta = flowResizeStartX - event.clientX
+    rightSidebarWidth.value = Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, flowResizeStartWidth + delta))
+  }
+}
+
+function onFlowResizeUp() {
+  if (!flowResizing) return
+  flowResizing = null
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
 }
 
 // ===== Save as Template =====
@@ -739,6 +854,7 @@ const stepTypes = [
 
 // ===== Selected Node =====
 const selectedNode = ref<GraphNode | null>(null)
+const selectedEdgeId = ref<string | null>(null)
 
 // Sync selectedNode from VueFlow's internal selection changes.
 // This catches cases where @node-click doesn't fire (e.g., rapid clicks, programmatic selection).
@@ -748,6 +864,8 @@ onNodesChange((changes) => {
       const node = nodes.value.find(n => n.id === change.id)
       if (change.selected && node) {
         selectedNode.value = node as GraphNode
+        clearSelectedEdge()
+        rightSidebarExpanded.value = true
       } else if (selectedNode.value?.id === change.id) {
         selectedNode.value = null
       }
@@ -758,6 +876,90 @@ onNodesChange((changes) => {
 const sortedNodes = computed(() => {
   return [...nodes.value].sort((a, b) => a.position.y - b.position.y)
 })
+
+function getNodeStepIndex(nodeId: string): number {
+  const idx = sortedNodes.value.findIndex(n => n.id === nodeId)
+  return idx >= 0 ? idx + 1 : 0
+}
+
+type PersistedFlowLayout = {
+  edges?: Array<{ id?: string; source: string; target: string }>
+  positions?: Record<string, { x: number; y: number }>
+}
+
+function stepNodeId(idx: number): string {
+  return `step_${idx + 1}`
+}
+
+function isCanonicalLayout(layout: PersistedFlowLayout, stepCount: number): boolean {
+  const positions = layout.positions || {}
+  const keys = Object.keys(positions)
+  if (keys.length !== stepCount) return false
+  for (let idx = 0; idx < stepCount; idx++) {
+    if (!positions[stepNodeId(idx)]) return false
+  }
+  return true
+}
+
+function normalizeSavedLayout(layout: PersistedFlowLayout, stepCount: number): PersistedFlowLayout {
+  if (isCanonicalLayout(layout, stepCount)) return layout
+
+  const entries = Object.entries(layout.positions || {})
+  if (entries.length !== stepCount) return layout
+
+  const remap = new Map<string, string>()
+  const positions: Record<string, { x: number; y: number }> = {}
+  entries
+    .sort(([, a], [, b]) => a.y - b.y || a.x - b.x)
+    .forEach(([oldId, pos], idx) => {
+      const newId = stepNodeId(idx)
+      remap.set(oldId, newId)
+      positions[newId] = pos
+    })
+
+  const edges = (layout.edges || [])
+    .map(e => {
+      const source = remap.get(e.source)
+      const target = remap.get(e.target)
+      if (!source || !target) return null
+      return {
+        id: `e-${source}-${target}`,
+        source,
+        target,
+      }
+    })
+    .filter((e): e is { id: string; source: string; target: string } => !!e)
+
+  return { edges, positions }
+}
+
+function canonicalizeFlowGraph(sorted: Node[]) {
+  const idMap = new Map<string, string>()
+  sorted.forEach((node, idx) => idMap.set(node.id, stepNodeId(idx)))
+
+  const canonicalNodes = sorted.map((node, idx) => ({
+    ...node,
+    id: stepNodeId(idx),
+  }))
+
+  const validNodeIds = new Set(canonicalNodes.map(n => n.id))
+  const canonicalEdges = edges.value
+    .filter(e => !e.id.startsWith('_rule_'))
+    .map(e => {
+      const source = idMap.get(e.source)
+      const target = idMap.get(e.target)
+      if (!source || !target || !validNodeIds.has(source) || !validNodeIds.has(target)) return null
+      return {
+        ...e,
+        id: `e-${source}-${target}`,
+        source,
+        target,
+      }
+    })
+    .filter((e): e is Edge => !!e)
+
+  return { canonicalNodes, canonicalEdges }
+}
 
 // Provide syncRuleEdges to ReceiveProperties child
 provide('onRuleConfigChange', () => nextTick(() => syncRuleEdges()))
@@ -819,6 +1021,12 @@ watch(nodes, () => {
 watch(edges, () => markDirty(), { deep: true })
 
 watch(stepInterval, () => markDirty())
+watch(flowName, () => markDirty())
+watch(commMode, () => {
+  if (runEngineId.value && !filteredEngines.value.some((e: any) => e.id === runEngineId.value)) {
+    runEngineId.value = null
+  }
+})
 
 // ===== Function Inline Editor =====
 watch(fnDialogVisible, async (visible) => {
@@ -955,6 +1163,10 @@ function onDrop(event: DragEvent) {
     y: event.clientY - bounds.top,
   })
 
+  addStepNode(type, position)
+}
+
+function addStepNode(type: string, position: { x: number; y: number }) {
   const config = makeDefaultConfig(type)
   const name = makeDefaultName(type)
   const node: Node = {
@@ -970,6 +1182,17 @@ function onDrop(event: DragEvent) {
   }
 
   addNodes(node)
+  selectedNode.value = node as GraphNode
+  rightSidebarExpanded.value = true
+  markDirty()
+}
+
+function addQuickNode(type: string) {
+  const bounds = vueFlowRef.value?.$el?.getBoundingClientRect()
+  const position = bounds
+    ? project({ x: bounds.width / 2, y: bounds.height / 2 })
+    : { x: 260, y: 80 }
+  addStepNode(type, position)
 }
 
 function makeDefaultName(type: string): string {
@@ -994,6 +1217,8 @@ function onNodeClick({ node }: { node: GraphNode }) {
   // This ensures onSmlSelected mutations are visible when switching back.
   const target = nodes.value.find(n => n.id === node.id)
   selectedNode.value = target ? (target as GraphNode) : (node as GraphNode)
+  clearSelectedEdge()
+  rightSidebarExpanded.value = true
   // Close function editor when selecting a node
   if (editingFnId.value !== null) {
     closeFnEditor()
@@ -1029,6 +1254,7 @@ function restoreSmlFolder(smlId: number) {
 
 function onPaneClick() {
   selectedNode.value = null
+  clearSelectedEdge()
 }
 
 function onNodeDragStop() {
@@ -1036,6 +1262,7 @@ function onNodeDragStop() {
 }
 
 function onConnect(params: VFConnection) {
+  clearSelectedEdge()
   addEdges([{
     id: `e-${params.source}-${params.target}`,
     source: params.source,
@@ -1045,11 +1272,65 @@ function onConnect(params: VFConnection) {
   }])
 }
 
-function deleteSelectedNode() {
+function onEdgeClick({ edge }: { edge: Edge }) {
+  if (edge.id.startsWith('_rule_')) {
+    clearSelectedEdge()
+    ElMessage.info('Rule edges are controlled by Receive match rules')
+    return
+  }
+  selectedNode.value = null
+  selectedEdgeId.value = edge.id
+  edges.value = edges.value.map(e => ({
+    ...e,
+    selected: e.id === edge.id,
+    style: e.id === edge.id
+      ? { ...(e.style || {}), stroke: '#f56c6c', strokeWidth: 3 }
+      : getEdgeDefaultStyle(e),
+  }))
+}
+
+function clearSelectedEdge() {
+  if (!selectedEdgeId.value) return
+  selectedEdgeId.value = null
+  edges.value = edges.value.map(e => ({
+    ...e,
+    selected: false,
+    style: getEdgeDefaultStyle(e),
+  }))
+}
+
+function getEdgeDefaultStyle(edge: Edge) {
+  if (edge.id.startsWith('_rule_')) {
+    return edge.style
+  }
+  return { stroke: '#409eff', strokeWidth: 2 }
+}
+
+function deleteSelectedEdge() {
+  if (!selectedEdgeId.value) return false
+  edges.value = edges.value.filter(e => e.id !== selectedEdgeId.value)
+  selectedEdgeId.value = null
+  markDirty()
+  return true
+}
+
+async function deleteSelectedNode() {
   if (!selectedNode.value) return
   const nodeId = selectedNode.value.id
+  const name = selectedNode.value.data?.name || selectedNode.value.data?.stepType || 'selected node'
+  try {
+    await ElMessageBox.confirm(
+      `Delete "${name}" and its connected edges?`,
+      'Delete Node',
+      { confirmButtonText: 'Delete', cancelButtonText: 'Cancel', type: 'warning', confirmButtonClass: 'el-button--danger' }
+    )
+  } catch {
+    return
+  }
   edges.value = edges.value.filter(e => e.source !== nodeId && e.target !== nodeId)
   removeNodes([nodeId])
+  selectedNode.value = null
+  markDirty()
 }
 
 // ===== Function Library =====
@@ -1075,7 +1356,7 @@ function openFunctionDrawer(fn?: FlowFunction) {
     editingFnForm.value = {
       name: '',
       description: '',
-      script: 'function main() {\n  \n}',
+      script: 'function main(params) {\n  \n}',
       scope: flowId.value ? 'flow' : 'global'
     }
     editingFnParams.value = []
@@ -1208,9 +1489,32 @@ async function saveFlowFunction() {
   }
 }
 
-async function deleteFlowFunction(id: number) {
+function getFunctionUsageCount(id: number): number {
+  let count = 0
+  for (const node of nodes.value) {
+    const computedVariables = node.data?.config?.computedVariables
+    if (!Array.isArray(computedVariables)) continue
+    count += computedVariables.filter((v: Record<string, any>) => Number(v.functionId) === id).length
+  }
+  return count
+}
+
+async function deleteFlowFunction(fn: FlowFunction) {
+  const usageCount = getFunctionUsageCount(fn.id)
+  const detail = usageCount > 0
+    ? ` It is used by ${usageCount} computed variable${usageCount > 1 ? 's' : ''}.`
+    : ''
   try {
-    await flowFunctionApi.delete(id)
+    await ElMessageBox.confirm(
+      `Delete function "${fn.name}"?${detail}`,
+      'Delete Function',
+      { confirmButtonText: 'Delete', cancelButtonText: 'Cancel', type: usageCount > 0 ? 'warning' : 'info', confirmButtonClass: 'el-button--danger' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await flowFunctionApi.delete(fn.id)
     ElMessage.success('Deleted')
     await loadFlowFunctions()
   } catch (e: unknown) {
@@ -1220,7 +1524,7 @@ async function deleteFlowFunction(id: number) {
 }
 
 function onFnCommand(cmd: string, fn: FlowFunction) {
-  if (cmd === 'delete') deleteFlowFunction(fn.id)
+  if (cmd === 'delete') deleteFlowFunction(fn)
 }
 
 // ===== SML Inline Editor =====
@@ -1340,6 +1644,7 @@ async function onSmlSelected(id: number) {
 // ===== Data =====
 async function loadFlow(id: number) {
   try {
+    isLoadingFlow.value = true
     const resp = await flowApi.getByID(id)
     const flow = resp.data?.data || resp.data
     if (!flow) { ElMessage.error('Flow not found'); return }
@@ -1359,7 +1664,7 @@ async function loadFlow(id: number) {
     const newEdges: Edge[] = []
 
     // Restore persisted layout, or fall back to defaults
-    let savedLayout: { edges?: any[]; positions?: Record<string, { x: number; y: number }> } = {}
+    let savedLayout: PersistedFlowLayout = {}
     if (flow.edges) {
       try {
         const parsed = typeof flow.edges === 'string' ? JSON.parse(flow.edges) : flow.edges
@@ -1371,6 +1676,7 @@ async function loadFlow(id: number) {
         }
       } catch { /* fall through */ }
     }
+    savedLayout = normalizeSavedLayout(savedLayout, steps.length)
 
     steps.forEach((step: any, idx: number) => {
       let config: Record<string, any> = {}
@@ -1378,7 +1684,7 @@ async function loadFlow(id: number) {
         const raw = typeof step.config === 'string' ? JSON.parse(step.config) : step.config
         config = typeof raw === 'string' ? JSON.parse(raw) : raw
       } catch { config = {} }
-      const nodeId = `step_${idx + 1}`
+      const nodeId = stepNodeId(idx)
       const pos = savedLayout.positions?.[nodeId] || { x: 300, y: idx * 120 + 50 }
       const node: Node = {
         id: nodeId,
@@ -1422,7 +1728,6 @@ async function loadFlow(id: number) {
     }
 
     nodeIdCounter = steps.length
-    isLoadingFlow.value = true
     nodes.value = newNodes
     edges.value = newEdges
     await nextTick()
@@ -1430,6 +1735,8 @@ async function loadFlow(id: number) {
     syncRuleEdges()
   } catch (e) {
     ElMessage.error('Failed to load flow')
+  } finally {
+    isLoadingFlow.value = false
   }
 }
 
@@ -1441,26 +1748,24 @@ async function loadEngines() {
 }
 
 async function handleRun() {
+  if (isDirty.value) {
+    ElMessage.warning('Save changes before opening Auto SECS')
+    return
+  }
   if (!flowId.value) {
     ElMessage.warning('Save the flow first')
     return
   }
-  if (!runEngineId.value) {
-    ElMessage.warning('Select an engine')
-    return
+  const query: Record<string, string> = { flowId: String(flowId.value) }
+  if (runEngineId.value) {
+    query.engineId = String(runEngineId.value)
   }
-  try {
-    await flowApi.run(flowId.value, { engineId: runEngineId.value })
-    ElMessage.success('Flow started')
-  } catch (e: unknown) {
-    const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Run failed'
-    ElMessage.error(msg)
-  }
+  router.push({ path: '/auto-secs', query })
 }
 
 async function handleSave() {
   if (!flowName.value.trim()) {
-    ElMessage.warning('Please set flow name in the list page first')
+    ElMessage.warning('Flow name is required')
     return
   }
   if (nodes.value.length === 0) {
@@ -1488,43 +1793,15 @@ async function handleSave() {
       isPublished.value = false
     }
 
-    // Sort nodes by Y position to determine order
-    // Also remap step indices so defaultStepIdx / targetStepIdx still point to the same target node
-    const oldNodes = nodes.value
-    const sorted = [...oldNodes].sort((a, b) => a.position.y - b.position.y)
-    const newIndexMap = new Map<string, number>()
-    sorted.forEach((n, i) => newIndexMap.set(n.id, i))
-
-    for (const node of oldNodes) {
-      const cfg = node.data?.config as Record<string, any> | undefined
-      if (!cfg) continue
-
-      if (cfg.defaultStepIdx !== undefined && cfg.defaultStepIdx !== null) {
-        const oldTargetId = oldNodes[cfg.defaultStepIdx]?.id
-        if (oldTargetId) {
-          const newIdx = newIndexMap.get(oldTargetId)
-          cfg.defaultStepIdx = newIdx !== undefined ? newIdx : null
-        } else {
-          cfg.defaultStepIdx = null
-        }
-      }
-
-      if (Array.isArray(cfg.rules)) {
-        for (const rule of cfg.rules) {
-          if (rule.targetStepIdx !== undefined && rule.targetStepIdx !== null) {
-            const oldTargetId = oldNodes[rule.targetStepIdx]?.id
-            if (oldTargetId) {
-              const newIdx = newIndexMap.get(oldTargetId)
-              rule.targetStepIdx = newIdx !== undefined ? newIdx : null
-            } else {
-              rule.targetStepIdx = null
-            }
-          }
-        }
-      }
-    }
-
-    nodes.value = sorted
+    // Sort nodes by Y position to determine execution order, then persist a
+    // canonical node-id layout. The backend stores only step order, so stale
+    // IDs like step_16 would otherwise reconnect to the wrong step on reload.
+    const sorted = [...nodes.value].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+    const { canonicalNodes, canonicalEdges } = canonicalizeFlowGraph(sorted)
+    const selectedIndex = selectedNode.value ? sorted.findIndex(n => n.id === selectedNode.value?.id) : -1
+    nodes.value = canonicalNodes
+    edges.value = canonicalEdges
+    selectedNode.value = selectedIndex >= 0 ? (nodes.value[selectedIndex] as GraphNode) : null
 
     const steps = nodes.value.map(n => {
       const d = n.data as { stepType: string; name: string; config: Record<string, unknown> }
@@ -1535,20 +1812,17 @@ async function handleSave() {
       }
     })
 
-    const validNodeIds = new Set(nodes.value.map(n => n.id))
     const payload = {
       name: flowName.value,
       description: flowDescription.value,
       stepInterval: stepInterval.value,
       commMode: commMode.value,
       edges: JSON.stringify({
-        edges: edges.value
-          .filter(e => !e.id.startsWith('_rule_') && validNodeIds.has(e.source) && validNodeIds.has(e.target))
-          .map(e => ({
-            id: e.id,
-            source: e.source,
-            target: e.target,
-          })),
+        edges: canonicalEdges.map(e => ({
+          id: e.id,
+          source: e.source,
+          target: e.target,
+        })),
         positions: Object.fromEntries(nodes.value.map(n => [
           n.id, { x: n.position.x, y: n.position.y },
         ])),
@@ -1580,6 +1854,12 @@ function openSaveTemplateDialog() {
   saveTemplateVisible.value = true
 }
 
+function onSaveDropdownCommand(command: string) {
+  if (command === 'saveTemplate') {
+    openSaveTemplateDialog()
+  }
+}
+
 async function handleSaveTemplate() {
   if (!saveTemplateForm.value.name.trim()) {
     ElMessage.warning('Template name is required')
@@ -1592,43 +1872,12 @@ async function handleSaveTemplate() {
 
   saveTemplateLoading.value = true
   try {
-    // Sort nodes by Y position to determine order
-    // Also remap step indices so defaultStepIdx / targetStepIdx still point to the same target node
-    const oldNodes = nodes.value
-    const sorted = [...oldNodes].sort((a, b) => a.position.y - b.position.y)
-    const newIndexMap = new Map<string, number>()
-    sorted.forEach((n, i) => newIndexMap.set(n.id, i))
-
-    for (const node of oldNodes) {
-      const cfg = node.data?.config as Record<string, any> | undefined
-      if (!cfg) continue
-
-      if (cfg.defaultStepIdx !== undefined && cfg.defaultStepIdx !== null) {
-        const oldTargetId = oldNodes[cfg.defaultStepIdx]?.id
-        if (oldTargetId) {
-          const newIdx = newIndexMap.get(oldTargetId)
-          cfg.defaultStepIdx = newIdx !== undefined ? newIdx : null
-        } else {
-          cfg.defaultStepIdx = null
-        }
-      }
-
-      if (Array.isArray(cfg.rules)) {
-        for (const rule of cfg.rules) {
-          if (rule.targetStepIdx !== undefined && rule.targetStepIdx !== null) {
-            const oldTargetId = oldNodes[rule.targetStepIdx]?.id
-            if (oldTargetId) {
-              const newIdx = newIndexMap.get(oldTargetId)
-              rule.targetStepIdx = newIdx !== undefined ? newIdx : null
-            } else {
-              rule.targetStepIdx = null
-            }
-          }
-        }
-      }
-    }
-
-    nodes.value = sorted
+    const sorted = [...nodes.value].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+    const { canonicalNodes, canonicalEdges } = canonicalizeFlowGraph(sorted)
+    const selectedIndex = selectedNode.value ? sorted.findIndex(n => n.id === selectedNode.value?.id) : -1
+    nodes.value = canonicalNodes
+    edges.value = canonicalEdges
+    selectedNode.value = selectedIndex >= 0 ? (nodes.value[selectedIndex] as GraphNode) : null
 
     const steps = nodes.value.map(n => {
       const d = n.data as { stepType: string; name: string; config: Record<string, unknown> }
@@ -1639,20 +1888,17 @@ async function handleSaveTemplate() {
       }
     })
 
-    const validNodeIds = new Set(nodes.value.map(n => n.id))
     await flowTemplateApi.create({
       name: saveTemplateForm.value.name,
       description: saveTemplateForm.value.description,
       commMode: commMode.value,
       stepInterval: stepInterval.value,
       edges: JSON.stringify({
-        edges: edges.value
-          .filter(e => !e.id.startsWith('_rule_') && validNodeIds.has(e.source) && validNodeIds.has(e.target))
-          .map(e => ({
-            id: e.id,
-            source: e.source,
-            target: e.target,
-          })),
+        edges: canonicalEdges.map(e => ({
+          id: e.id,
+          source: e.source,
+          target: e.target,
+        })),
         positions: Object.fromEntries(nodes.value.map(n => [
           n.id, { x: n.position.x, y: n.position.y },
         ])),
@@ -1669,7 +1915,18 @@ async function handleSaveTemplate() {
   }
 }
 
-function goBack() {
+async function goBack() {
+  if (isDirty.value) {
+    try {
+      await ElMessageBox.confirm(
+        'You have unsaved changes. Leave without saving?',
+        'Unsaved Changes',
+        { confirmButtonText: 'Leave', cancelButtonText: 'Stay', type: 'warning' }
+      )
+    } catch {
+      return
+    }
+  }
   router.push('/flow')
 }
 
@@ -1681,6 +1938,10 @@ function markDirty() {
 
 async function handlePublish() {
   if (!flowId.value) return
+  if (isDirty.value) {
+    ElMessage.warning('Save changes before publishing')
+    return
+  }
   publishing.value = true
   try {
     await flowApi.publish(flowId.value)
@@ -1700,8 +1961,15 @@ function onKeyDown(e: KeyboardEvent) {
     // Don't delete if user is typing in an input/textarea
     const tag = (e.target as HTMLElement)?.tagName
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+    if (deleteSelectedEdge()) return
     deleteSelectedNode()
   }
+}
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!isDirty.value) return
+  e.preventDefault()
+  e.returnValue = ''
 }
 
 // ===== Lifecycle =====
@@ -1717,10 +1985,17 @@ onMounted(async () => {
   loadSmlTree()
   loadFlowFunctions()
   document.addEventListener('keydown', onKeyDown)
+  document.addEventListener('mousemove', onFlowResizeMove)
+  document.addEventListener('mouseup', onFlowResizeUp)
+  window.addEventListener('beforeunload', onBeforeUnload)
 })
 
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeyDown)
+  document.removeEventListener('mousemove', onFlowResizeMove)
+  document.removeEventListener('mouseup', onFlowResizeUp)
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  onFlowResizeUp()
   if (smlEditor) { smlEditor.dispose(); smlEditor = null; smlEditorReady = false }
   if (fnEditor) { fnEditor.dispose(); fnEditor = null }
 })
@@ -1752,7 +2027,13 @@ onUnmounted(() => {
   gap: 8px;
 }
 
-.flow-name {
+.flow-name-input :deep(.el-input__wrapper) {
+  box-shadow: none;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.flow-name-input :deep(.el-input__inner) {
   font-size: 15px;
   font-weight: 600;
   color: #303133;
@@ -1781,6 +2062,10 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.action-wrap {
+  display: inline-flex;
 }
 
 /* ===== Three Panels ===== */
@@ -1851,13 +2136,32 @@ onUnmounted(() => {
 
 /* Sidebar Content */
 .sidebar-content {
-  width: 200px;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
   background: #fff;
   border-right: 1px solid #e4e7ed;
   overflow: hidden;
+}
+
+.flow-resizer {
+  width: 6px;
+  flex-shrink: 0;
+  background: #f5f7fa;
+  cursor: col-resize;
+  transition: background-color 0.15s;
+}
+
+.flow-resizer:hover {
+  background: #dcdfe6;
+}
+
+.flow-resizer.disabled {
+  cursor: default;
+}
+
+.flow-resizer.disabled:hover {
+  background: #f5f7fa;
 }
 
 .sidebar-header {
@@ -1955,7 +2259,6 @@ onUnmounted(() => {
 }
 
 .right-sidebar {
-  width: 332px;
   border-right: none;
   border-left: 1px solid #e4e7ed;
 }
@@ -2021,6 +2324,7 @@ onUnmounted(() => {
 /* Center Panel */
 .panel-center {
   flex: 1;
+  min-width: 0;
   position: relative;
   background: #fafbfc;
 }
@@ -2032,6 +2336,12 @@ onUnmounted(() => {
 .panel-center :deep(.vue-flow) {
   width: 100%;
   height: 100%;
+}
+
+.panel-center :deep(.vue-flow__controls-button:disabled) {
+  cursor: not-allowed;
+  color: #c0c4cc;
+  background: #f5f7fa;
 }
 
 .empty-canvas {
@@ -2047,6 +2357,14 @@ onUnmounted(() => {
 .empty-canvas p {
   margin-top: 12px;
   font-size: 14px;
+}
+
+.empty-actions {
+  margin-top: 14px;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  pointer-events: auto;
 }
 
 .props-content {
@@ -2196,7 +2514,7 @@ onUnmounted(() => {
 .fn-dialog-body {
   display: flex;
   gap: 16px;
-  height: 600px;
+  height: min(680px, 72vh);
 }
 
 .fn-dialog-left {

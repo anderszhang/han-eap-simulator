@@ -97,6 +97,9 @@ func main() {
 			log.Fatalf("Failed to initialize database: %v", err)
 		}
 	}
+	if err := seedFlowFunctions(db); err != nil {
+		log.Fatalf("Failed to seed flow functions: %v", err)
+	}
 
 	isDev := os.Getenv("DEV_MODE") != ""
 	if isDev {
@@ -261,7 +264,7 @@ func main() {
 			apiAuthorized.POST("/checklist/:id/value-maps", checklistHandler.CreateValueMap)
 			apiAuthorized.PUT("/checklist/:id/value-maps/:vmId", checklistHandler.UpdateValueMap)
 			apiAuthorized.DELETE("/checklist/:id/value-maps/:vmId", checklistHandler.DeleteValueMap)
-		apiAuthorized.POST("/checklist/:id/generate-sml", checklistHandler.GenerateSML)
+			apiAuthorized.POST("/checklist/:id/generate-sml", checklistHandler.GenerateSML)
 
 			apiAuthorized.GET("/vendors", vendorHandler.GetAll)
 			apiAuthorized.GET("/vendor-options", vendorHandler.GetAllSimple)
@@ -274,11 +277,11 @@ func main() {
 			apiAuthorized.GET("/vendors/:id/models", vendorHandler.GetModels)
 			apiAuthorized.GET("/equipment-models", vendorHandler.GetAllModels)
 			apiAuthorized.GET("/model-options", vendorHandler.GetAllModelsSimple)
-		apiAuthorized.GET("/equipment-models/:id", vendorHandler.GetModelByID)
-		apiAuthorized.POST("/equipment-models", vendorHandler.CreateModel)
-		apiAuthorized.PUT("/equipment-models/:id", vendorHandler.UpdateModel)
-		apiAuthorized.DELETE("/equipment-models/:id", vendorHandler.DeleteModel)
-		apiAuthorized.GET("/equipment-model-categories", vendorHandler.GetCategories)
+			apiAuthorized.GET("/equipment-models/:id", vendorHandler.GetModelByID)
+			apiAuthorized.POST("/equipment-models", vendorHandler.CreateModel)
+			apiAuthorized.PUT("/equipment-models/:id", vendorHandler.UpdateModel)
+			apiAuthorized.DELETE("/equipment-models/:id", vendorHandler.DeleteModel)
+			apiAuthorized.GET("/equipment-model-categories", vendorHandler.GetCategories)
 		}
 
 		// WebSocket routes (no auth required for WebSocket)
@@ -506,6 +509,45 @@ func seedDemoData(db *sql.DB) error {
 		log.Printf("Vendor/model seed skipped: %v", err)
 	}
 	return nil
+}
+
+func seedFlowFunctions(db *sql.DB) error {
+	_, err := db.Exec(`
+INSERT INTO flow_function (
+	name,
+	description,
+	params,
+	script,
+	script_js,
+	scope,
+	flow_id,
+	user_id,
+	create_time,
+	update_time
+)
+SELECT
+	'CreateUniqueID',
+	'Create a unique ID by concatenating a prefix with current timestamp formatted as YYYYMMDDHHmmss.',
+	'["prefix"]',
+	'function main(params) {
+  const prefix: string = params.prefix || "";
+  const timestamp: string = GoUtils.formatDate(Date.now(), "YYYYMMDDHHmmss");
+  return prefix + timestamp;
+}',
+	'function main(params) {
+  const prefix = params.prefix || "";
+  const timestamp = GoUtils.formatDate(Date.now(), "YYYYMMDDHHmmss");
+  return prefix + timestamp;
+}',
+	'global',
+	NULL,
+	1,
+	CURRENT_TIMESTAMP,
+	CURRENT_TIMESTAMP
+WHERE NOT EXISTS (
+	SELECT 1 FROM flow_function WHERE name = 'CreateUniqueID' AND scope = 'global'
+)`)
+	return err
 }
 
 func databaseFileExists(dsn string) (bool, error) {

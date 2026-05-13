@@ -1,5 +1,5 @@
 <template>
-  <div class="flow-node" :class="['node-' + type, execClass, { selected }]">
+  <div class="flow-node" :class="['node-' + type, execClass, { selected, 'has-warning': hasWarning }]">
     <Handle type="target" :position="Position.Top" />
     <!-- Left status bar for exec state -->
     <div v-if="execState" class="node-status-bar" :class="'bar-' + execState"></div>
@@ -7,8 +7,10 @@
     <div v-if="execState === 'done'" class="node-check">✓</div>
     <div class="node-header">
       <div class="node-dot" :style="{ backgroundColor: colors[type] }"></div>
+      <span v-if="stepIndex" class="node-step">#{{ stepIndex }}</span>
       <span class="node-type">{{ type.toUpperCase() }}</span>
       <span class="node-name">{{ getNodeLabel() }}</span>
+      <span v-if="hasWarning" class="node-warning" :title="warningText">!</span>
     </div>
     <div class="node-body">
       <template v-if="type === 'send'">
@@ -54,12 +56,14 @@ const props = defineProps<{
   }
   selected?: boolean
   type: string
+  stepIndex?: number
 }>()
 
 const colors: Record<string, string> = {
   send: '#67c23a',
   receive: '#e6a23c',
   delay: '#909399',
+  function: '#409eff',
 }
 
 const execState = computed(() => props.data?._execState || '')
@@ -71,6 +75,15 @@ const execClass = computed(() => {
   if (s === 'pending') return 'exec-pending'
   return ''
 })
+
+const warningText = computed(() => {
+  if (props.type === 'send' && !props.data?.config?.sml) return 'Missing SML'
+  if (props.type === 'receive' && !props.data?.config?.matchSxFy) return 'Missing match SxFy'
+  if (props.type === 'delay' && !props.data?.config?.milliseconds) return 'Missing delay'
+  return ''
+})
+
+const hasWarning = computed(() => !!warningText.value)
 
 function previewText(sml: string): string {
   if (!sml) return ''
@@ -97,12 +110,15 @@ function getNodeLabel(): string {
   font-size: 12px;
   transition: border-color 0.3s, box-shadow 0.3s, background-color 0.3s;
   position: relative;
-  overflow: hidden;
 }
 
 .flow-node.selected {
   border-color: #409eff;
   box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2), 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.flow-node.has-warning {
+  border-color: #e6a23c;
 }
 
 .flow-node:hover {
@@ -193,6 +209,17 @@ function getNodeLabel(): string {
   letter-spacing: 0.5px;
 }
 
+.node-step {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #f5f7fa;
+  color: #606266;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
 .node-name {
   font-size: 12px;
   color: #303133;
@@ -200,6 +227,23 @@ function getNodeLabel(): string {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.node-warning {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fdf6ec;
+  color: #e6a23c;
+  border: 1px solid #f3d19e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .node-body {
@@ -251,5 +295,34 @@ function getNodeLabel(): string {
   font-size: 11px;
   color: #e6a23c;
   font-family: 'Courier New', monospace;
+}
+
+/* ===== Enlarge connection handle hit-area without visual bulk ===== */
+.flow-node :deep(.vue-flow__handle) {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #409eff;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(64, 158, 255, 0.4);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.flow-node :deep(.vue-flow__handle:hover) {
+  transform: scale(1.6);
+  box-shadow: 0 0 0 3px rgba(64, 158, 255, 0.25);
+}
+
+/* Larger invisible hit-area around the handle */
+.flow-node :deep(.vue-flow__handle::before) {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: transparent;
 }
 </style>

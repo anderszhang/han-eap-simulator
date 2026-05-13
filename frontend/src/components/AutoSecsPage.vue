@@ -16,7 +16,7 @@
                   style="width: 130px"
                   @change="onEngineChange"
                 >
-                  <el-option v-for="e in engines" :key="e.id" :label="e.engineName" :value="e.id" />
+                  <el-option v-for="e in availableEngines" :key="e.id" :label="e.engineName" :value="e.id" />
                 </el-select>
                 <template v-if="selectedEngineId">
                   <el-button
@@ -51,6 +51,17 @@
                 >
                   <el-option v-for="f in publishedFlows" :key="f.id" :label="f.name" :value="f.id" />
                 </el-select>
+                <el-tooltip content="Edit selected flow" placement="bottom">
+                  <span class="action-wrap">
+                    <el-button
+                      size="small"
+                      :disabled="!selectedFlowId || flowRunning || flowStarting"
+                      @click="openFlowEditor"
+                    >
+                      <el-icon><Edit /></el-icon>
+                    </el-button>
+                  </span>
+                </el-tooltip>
                 <el-button
                   type="primary"
                   size="small"
@@ -159,9 +170,10 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
-  VideoPlay, SwitchButton, Delete, SetUp, Connection, Download
+  VideoPlay, SwitchButton, Delete, SetUp, Connection, Download, Edit
 } from '@element-plus/icons-vue'
 import { VueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -178,6 +190,9 @@ import { engineApi } from '../api/engine'
 import { flowApi } from '../api/flow'
 import type { Flow, FlowRunStatus } from '../types'
 import FlowNode from './flow-editor/FlowNode.vue'
+
+const route = useRoute()
+const router = useRouter()
 
 // ===== Engine State =====
 const engines = ref<any[]>([])
@@ -215,6 +230,15 @@ const selectedEngine = computed(() => {
   return engines.value.find((e: any) => e.id === selectedEngineId.value) || null
 })
 
+const selectedFlow = computed(() => {
+  return publishedFlows.value.find(f => f.id === selectedFlowId.value) || null
+})
+
+const availableEngines = computed(() => {
+  if (!selectedFlow.value?.commMode) return engines.value
+  return engines.value.filter((e: any) => e.mode === selectedFlow.value?.commMode)
+})
+
 const canExecute = computed(() => {
   return selectedEngineId.value && selectedFlowId.value && wsConnected.value && !flowRunning.value && !flowStarting.value
 })
@@ -241,6 +265,45 @@ async function loadPublishedFlows() {
     const resp = await flowApi.getAll({ page: 1, pageSize: 100, published: true })
     publishedFlows.value = resp.data?.data?.data || []
   } catch { /* ignore */ }
+}
+
+function queryNumber(value: unknown): number | null {
+  const raw = Array.isArray(value) ? value[0] : value
+  if (raw === undefined || raw === null || raw === '') return null
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+async function applyRouteSelection() {
+  const engineId = queryNumber(route.query.engineId)
+  const flowId = queryNumber(route.query.flowId)
+
+  if (!flowId) return
+
+  if (!publishedFlows.value.some(f => f.id === flowId)) {
+    try {
+      const resp = await flowApi.getByID(flowId)
+      const flow = resp.data?.data || resp.data
+      if (flow) {
+        publishedFlows.value = [flow, ...publishedFlows.value]
+      }
+    } catch {
+      ElMessage.error('Failed to load selected flow')
+      return
+    }
+  }
+
+  selectedFlowId.value = flowId
+  await onFlowChange(flowId)
+
+  if (engineId) {
+    if (availableEngines.value.some((e: any) => e.id === engineId)) {
+      selectedEngineId.value = engineId
+      onEngineChange(engineId)
+    } else if (engines.value.some((e: any) => e.id === engineId)) {
+      ElMessage.warning('Selected engine does not match flow mode')
+    }
+  }
 }
 
 // ===== Engine Control =====
@@ -367,6 +430,11 @@ async function onFlowChange(flowId: number) {
   flowRunning.value = false
   runStatus.value = null
   lastStatus.value = false
+  if (selectedEngineId.value && !availableEngines.value.some((e: any) => e.id === selectedEngineId.value)) {
+    selectedEngineId.value = null
+    engineStatus.value = 'stopped'
+    disconnectWs()
+  }
   if (!flowId) {
     flowNodes.value = []
     flowEdges.value = []
@@ -473,6 +541,11 @@ async function handleExecute() {
   } finally {
     flowStarting.value = false
   }
+}
+
+function openFlowEditor() {
+  if (!selectedFlowId.value) return
+  router.push(`/flow/${selectedFlowId.value}/edit`)
 }
 
 // ===== Status Polling =====
@@ -611,6 +684,7 @@ function initLogEditor() {
 // ===== Lifecycle =====
 onMounted(async () => {
   await Promise.all([loadEngines(), loadPublishedFlows()])
+  await applyRouteSelection()
   nextTick(() => initLogEditor())
 })
 

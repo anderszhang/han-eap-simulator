@@ -67,7 +67,7 @@
             <el-button v-if="row.userId === currentUser?.id" text type="primary" @click="handleEdit(row)" title="Edit">
               <el-icon><Edit /></el-icon>
             </el-button>
-            <el-button text @click="handleDuplicate(row)" title="Duplicate">
+            <el-button text @click="handleCopy(row)" title="Copy">
               <el-icon><CopyDocument /></el-icon>
             </el-button>
             <el-button text @click="handleGenerateSMLForRow(row)" title="Generate SML">
@@ -169,15 +169,15 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="duplicateDialogVisible" title="Duplicate Checklist" width="400px" :destroy-on-close="true">
-      <el-form :model="duplicateForm" label-width="100px">
+    <el-dialog v-model="copyDialogVisible" title="Copy Checklist" width="400px" :destroy-on-close="true">
+      <el-form :model="copyForm" label-width="100px">
         <el-form-item label="Name" required>
-          <el-input v-model="duplicateForm.name" placeholder="New checklist name" maxlength="100" />
+          <el-input v-model="copyForm.name" placeholder="New checklist name" maxlength="100" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="duplicateDialogVisible = false">Cancel</el-button>
-        <el-button type="primary" @click="handleConfirmDuplicate" :loading="duplicateLoading">Duplicate</el-button>
+        <el-button @click="copyDialogVisible = false">Cancel</el-button>
+        <el-button type="primary" @click="handleConfirmCopy" :loading="copyLoading">Copy</el-button>
       </template>
     </el-dialog>
   </div>
@@ -212,10 +212,10 @@ const smlTargetName = ref('')
 const smlGenerating = ref(false)
 const smlTargetId = ref<number | null>(null)
 const smlRootFolders = ref<string[]>([])
-const duplicateDialogVisible = ref(false)
-const duplicateLoading = ref(false)
-const duplicateForm = ref({ name: '' })
-const duplicateSource = ref<Checklist | null>(null)
+const copyDialogVisible = ref(false)
+const copyLoading = ref(false)
+const copyForm = ref({ name: '' })
+const copySource = ref<Checklist | null>(null)
 
 const { currentUser } = useCurrentUser()
 const userOptions = ref<{ id: number; username: string }[]>([])
@@ -350,40 +350,40 @@ const handleOpenDetail = (row: Checklist) => {
   router.push(`/checklist/${row.id}/edit`)
 }
 
-const handleDuplicate = async (row: Checklist) => {
+const handleCopy = async (row: Checklist) => {
   try {
     const resp = await checklistApi.getByID(row.id)
     const src = resp.data?.data
-    duplicateSource.value = src
-    duplicateForm.value.name = src.name + ' (copy)'
-    duplicateDialogVisible.value = true
+    copySource.value = src
+    copyForm.value.name = src.name + ' (copy)'
+    copyDialogVisible.value = true
   } catch {
     ElMessage.error('Failed to load checklist')
   }
 }
 
-const handleConfirmDuplicate = async () => {
-  if (!duplicateForm.value.name.trim()) {
+const handleConfirmCopy = async () => {
+  if (!copyForm.value.name.trim()) {
     ElMessage.warning('Please enter a name')
     return
   }
-  const src = duplicateSource.value
+  const src = copySource.value
   if (!src) return
-  duplicateLoading.value = true
+  copyLoading.value = true
   try {
     await checklistApi.create({
-      name: duplicateForm.value.name.trim(),
+      name: copyForm.value.name.trim(),
       vendor: src.vendor,
       model: src.model,
       description: src.description,
     })
-    ElMessage.success('Duplicated')
-    duplicateDialogVisible.value = false
+    ElMessage.success('Copied')
+    copyDialogVisible.value = false
     loadData()
   } catch {
-    ElMessage.error('Duplicate failed')
+    ElMessage.error('Copy failed')
   } finally {
-    duplicateLoading.value = false
+    copyLoading.value = false
   }
 }
 
