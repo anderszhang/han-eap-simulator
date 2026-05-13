@@ -509,66 +509,68 @@
           <div ref="fnEditorRef" class="fn-editor-container"></div>
         </div>
         <div class="fn-dialog-right" :class="{ collapsed: fnTestPanelCollapsed }">
-          <template v-if="!fnTestPanelCollapsed">
+          <div v-if="!fnTestPanelCollapsed" class="fn-test-panel-wrapper">
             <div class="fn-test-panel">
               <div class="fn-test-header">
                 <span class="fn-test-title">Test Function</span>
                 <div class="fn-test-header-actions">
                   <el-button type="primary" size="small" @click="runFunctionTest" :loading="fnTestLoading">Run</el-button>
-                  <el-button text size="small" title="Collapse test panel" @click="fnTestPanelCollapsed = true">
-                    <el-icon><ArrowRight /></el-icon>
-                  </el-button>
                 </div>
               </div>
-            <el-form label-width="80px" size="small">
-              <el-form-item label="SML Source">
-                <el-select-v2
-                  v-model="selectedTestSmlId"
-                  :options="smlFlatOptions"
-                  placeholder="Quick select from SML library..."
-                  size="small"
-                  clearable
-                  style="width: 100%"
-                  @change="onTestSmlSelected"
-                />
-              </el-form-item>
-              <el-form-item label="Sample SML">
-                <el-input v-model="fnTestSampleSML" type="textarea" :rows="15" placeholder="Paste received SML here..." />
-                <div class="fn-test-hint">GoUtils.parseLastRecv() parses from the SML above (lastRecv context)</div>
-              </el-form-item>
-              <el-form-item label="Vars">
-                <div class="fn-test-vars">
-                  <div v-for="(_key, idx) in fnTestVarKeys" :key="idx" class="fn-test-var-row">
-                    <el-input v-model="fnTestVarKeys[idx]" placeholder="name" size="small" style="width: 100px" />
-                    <el-input v-model="fnTestVars[fnTestVarKeys[idx]]" placeholder="value" size="small" style="flex: 1" />
-                    <el-button type="danger" :icon="Delete" circle size="small" @click="fnTestVarKeys.splice(idx, 1)" />
+              <el-form label-width="80px" size="small">
+                <el-form-item label="SML Source">
+                  <el-select-v2
+                    v-model="selectedTestSmlId"
+                    :options="smlFlatOptions"
+                    placeholder="Quick select from SML library..."
+                    size="small"
+                    clearable
+                    style="width: 100%"
+                    @change="onTestSmlSelected"
+                  />
+                </el-form-item>
+                <el-form-item label="Sample SML">
+                  <el-input v-model="fnTestSampleSML" type="textarea" :rows="15" placeholder="Paste received SML here..." />
+                  <div class="fn-test-hint">GoUtils.parseLastRecv() parses from the SML above (lastRecv context)</div>
+                </el-form-item>
+                <el-form-item label="Vars">
+                  <div class="fn-test-vars">
+                    <div v-for="(_key, idx) in fnTestVarKeys" :key="idx" class="fn-test-var-row">
+                      <el-input v-model="fnTestVarKeys[idx]" placeholder="name" size="small" style="width: 100px" />
+                      <el-input v-model="fnTestVars[fnTestVarKeys[idx]]" placeholder="value" size="small" style="flex: 1" />
+                      <el-button type="danger" :icon="Delete" circle size="small" @click="fnTestVarKeys.splice(idx, 1)" />
+                    </div>
+                    <el-button type="primary" link size="small" @click="fnTestVarKeys.push('')">
+                      <el-icon><Plus /></el-icon> Add Var
+                    </el-button>
                   </div>
-                  <el-button type="primary" link size="small" @click="fnTestVarKeys.push('')">
-                    <el-icon><Plus /></el-icon> Add Var
-                  </el-button>
-                </div>
-              </el-form-item>
-            </el-form>
-            <div v-if="fnTestError" class="fn-test-error">
-              <el-alert :title="fnTestError" type="error" :closable="false" />
-            </div>
-            <div v-if="fnTestResult !== '' || fnTestLogs.length > 0" class="fn-test-result">
-              <div v-if="fnTestResult !== ''" class="fn-test-result-section">
-                <div class="fn-test-label">Result:</div>
-                <pre class="result-pre">{{ formattedTestResult }}</pre>
+                </el-form-item>
+              </el-form>
+              <div v-if="fnTestError" class="fn-test-error">
+                <el-alert :title="fnTestError" type="error" :closable="false" />
               </div>
-              <div v-if="fnTestLogs.length > 0" class="fn-test-result-section">
-                <div class="fn-test-label">Logs:</div>
-                <pre class="logs-pre">{{ fnTestLogs.join('\n') }}</pre>
+              <div v-if="fnTestResult !== '' || fnTestLogs.length > 0" class="fn-test-result">
+                <div v-if="fnTestResult !== ''" class="fn-test-result-section">
+                  <div class="fn-test-label">Result:</div>
+                  <pre class="result-pre">{{ formattedTestResult }}</pre>
+                </div>
+                <div v-if="fnTestLogs.length > 0" class="fn-test-result-section">
+                  <div class="fn-test-label">Logs:</div>
+                  <pre class="logs-pre">{{ fnTestLogs.join('\n') }}</pre>
+                </div>
               </div>
             </div>
           </div>
-          </template>
-          <div v-else class="fn-test-collapsed-bar">
-            <el-button text size="small" title="Expand test panel" @click="fnTestPanelCollapsed = false">
-              <el-icon><ArrowLeft /></el-icon>
-            </el-button>
-            <span class="fn-test-collapsed-label">Test</span>
+          <div class="activity-bar fn-test-activity-bar">
+            <el-tooltip :content="fnTestPanelCollapsed ? 'Expand Test Panel' : 'Collapse Test Panel'" placement="left">
+              <div
+                class="activity-icon"
+                :class="{ active: !fnTestPanelCollapsed }"
+                @click="fnTestPanelCollapsed = !fnTestPanelCollapsed"
+              >
+                <el-icon><VideoPlay /></el-icon>
+              </div>
+            </el-tooltip>
           </div>
         </div>
       </div>
@@ -974,17 +976,9 @@ function syncRuleEdges() {
     const cfg = node.data?.config
     if (node.data?.stepType !== 'receive') continue
 
-    const addRuleEdge = (idx: number | undefined, label: string, suffix: string, color: string, useFiltered: boolean = false) => {
+    const addRuleEdge = (idx: number | undefined, label: string, suffix: string, color: string) => {
       if (idx === undefined || idx === null) return
-      let targetId: string | undefined
-      if (useFiltered) {
-        // Rule target index is based on filtered list (excluding current node)
-        const filtered = sorted.filter(n => n.id !== node.id)
-        targetId = filtered[idx]?.id
-      } else {
-        // Default target index is based on full sorted list
-        targetId = sorted[idx]?.id
-      }
+      const targetId = sorted[idx]?.id
       if (!targetId || targetId === node.id) return
       edges.value.push({
         id: `_rule_${node.id}_${suffix}`,
@@ -1003,7 +997,7 @@ function syncRuleEdges() {
         const rule = cfg.rules[ri]
         const varName = rule.variable || '?'
         const val = rule.value || '?'
-        addRuleEdge(rule.targetStepIdx, `${varName} ${rule.operator === 'equals' ? '=' : '∋'} ${val}`, `r${ri}`, '#e6a23c', true)
+        addRuleEdge(rule.targetStepIdx, `${varName} ${rule.operator === 'equals' ? '=' : '∋'} ${val}`, `r${ri}`, '#e6a23c')
       }
     }
 
@@ -2527,31 +2521,31 @@ onUnmounted(() => {
 .fn-dialog-right {
   flex: 1;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   min-width: 0;
-  border-left: 1px solid #e4e7ed;
-  padding-left: 16px;
+  overflow: hidden;
 }
 
 .fn-dialog-right.collapsed {
-  flex: 0 0 36px;
-  padding-left: 4px;
-  align-items: center;
+  flex: 0 0 48px;
 }
 
-.fn-test-collapsed-bar {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding-top: 8px;
-  gap: 4px;
+.fn-test-panel-wrapper {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 16px;
+  overflow: auto;
 }
 
-.fn-test-collapsed-label {
-  writing-mode: vertical-rl;
-  font-size: 11px;
-  color: #909399;
-  letter-spacing: 2px;
+.fn-test-activity-bar {
+  border-right: none;
+  border-left: 1px solid #e4e7ed;
+}
+
+.fn-test-activity-bar .activity-icon.active::before {
+  left: auto;
+  right: 0;
+  border-radius: 2px 0 0 2px;
 }
 
 .fn-test-header-actions {
@@ -2589,7 +2583,6 @@ onUnmounted(() => {
 }
 
 .fn-test-panel {
-  margin-top: 12px;
   padding: 12px;
   border: 1px solid #e4e7ed;
   border-radius: 4px;
