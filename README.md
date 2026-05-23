@@ -172,6 +172,7 @@ PUBLIC_MIGRATIONS_DIR=/path/to/sanitized-migrations ./build-public-release.sh
 ```
 
 导出脚本会创建独立且不继承当前历史的 Git 仓库，并排除内部 Excel 模板及 agent 开发说明。
+公开前端源码在导出仓库中采用 MIT License；该许可不覆盖后端二进制、迁移文件、种子数据或下载模板。
 
 ## 开发说明
 
