@@ -2,7 +2,13 @@
 
 MODE=${1:-"prod"}
 DB_PATH_VALUE=${DB_PATH:-"./database/eap.db"}
-DB_KEY_VALUE=${DB_KEY:-"eap-simulator-2026"}
+DB_KEY_VALUE=${DB_KEY:-""}
+
+if [ "$MODE" != "migrate" ] && [ -z "$JWT_SECRET" ]; then
+    echo "错误: 必须设置 JWT_SECRET（至少 32 个字符）"
+    echo "新数据库首次启动还必须设置 INITIAL_ADMIN_PASSWORD（至少 12 个字符）"
+    exit 1
+fi
 
 GO_CMD="go"
 GO_VERSION_OUTPUT=$($GO_CMD version 2>&1)
@@ -87,7 +93,7 @@ else
     echo
     echo "🚀 启动 hh_eap_simualator..."
     echo "访问地址: http://localhost:8080"
-    echo "默认账号: admin/Forever211 | PXJ158/eap123"
+    echo "管理员账号: ${INITIAL_ADMIN_USERNAME:-admin}（密码由 INITIAL_ADMIN_PASSWORD 在首次初始化时设置）"
     echo
     echo "💡 提示: 如果看到404错误，请检查assets文件是否正确加载"
     echo "按 Ctrl+C 停止服务"

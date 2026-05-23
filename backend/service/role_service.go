@@ -6,6 +6,7 @@ import (
 
 	"hh_eap_simualator/models"
 	"hh_eap_simualator/repository"
+	"hh_eap_simualator/utils"
 )
 
 type RoleService struct {
@@ -35,7 +36,11 @@ func (s *RoleService) CreateUser(req *models.CreateUserRequest) (int64, error) {
 	if exists {
 		return 0, errors.New("username already exists")
 	}
-	return s.roleRepo.CreateUser(req.Username, req.Password, req.RoleID)
+	hash, err := utils.HashPassword(req.Password)
+	if err != nil {
+		return 0, err
+	}
+	return s.roleRepo.CreateUser(req.Username, hash, req.RoleID)
 }
 
 func (s *RoleService) DeleteUser(id int) error {
@@ -47,7 +52,11 @@ func (s *RoleService) UpdateUserStatus(id int, status string) error {
 }
 
 func (s *RoleService) ResetPassword(id int, password string) error {
-	return s.roleRepo.UpdateUserPassword(id, password)
+	hash, err := utils.HashPassword(password)
+	if err != nil {
+		return err
+	}
+	return s.roleRepo.UpdateUserPassword(id, hash)
 }
 
 func (s *RoleService) GetUserByID(id int) (*models.User, error) {

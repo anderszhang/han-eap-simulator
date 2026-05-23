@@ -14,8 +14,8 @@ CREATE TABLE users (
 			"role_id" INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'enabled',
 			FOREIGN KEY (role_id) REFERENCES roles (id)
 		);
-INSERT INTO users VALUES(1,'admin','Forever211',1,'enabled');
-INSERT INTO users VALUES(61,'PXJ158','eap123',2,'enabled');
+INSERT INTO users VALUES(1,'bootstrap_admin','',1,'disabled');
+INSERT INTO users VALUES(61,'disabled_demo_user','',2,'disabled');
 CREATE TABLE engine (
 			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
 			"mode" TEXT NOT NULL CHECK(mode IN ('active', 'passive')),

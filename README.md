@@ -4,7 +4,7 @@
 
 ## 功能特性
 
-- ✅ 用户登录认证 (默认账号: admin/Forever211, PXJ158/eap123)
+- ✅ 用户登录认证（首次启动配置管理员账号，无内置登录密码）
 - ✅ 响应式Web界面
 - ✅ 自动打开浏览器
 - ✅ SQLite数据库存储
@@ -35,6 +35,8 @@
 ./build.sh
 
 # 步骤2: 启动应用（使用编译好的静态文件）
+JWT_SECRET='replace-with-at-least-32-random-characters' \
+INITIAL_ADMIN_PASSWORD='replace-with-a-strong-password' \
 ./run.sh
 ```
 
@@ -42,6 +44,8 @@
 
 ```bash
 # 启动开发模式（支持热更新和调试）
+JWT_SECRET='development-signing-secret-at-least-32-characters' \
+INITIAL_ADMIN_PASSWORD='development-admin-password' \
 ./run.sh dev
 ```
 
@@ -121,7 +125,7 @@ Content-Type: application/json
 
 {
   "username": "admin",
-  "password": "Forever211"
+  "password": "<INITIAL_ADMIN_PASSWORD>"
 }
 ```
 
@@ -136,10 +140,19 @@ Content-Type: application/json
 }
 ```
 
-## 默认账号
+## 运行配置
 
-- 管理员: `admin` / `Forever211`
-- 用户: `PXJ158` / `eap123`
+| 环境变量 | 用途 | 要求 |
+| --- | --- | --- |
+| `JWT_SECRET` | JWT 签名密钥 | 服务启动必填，至少 32 个字符 |
+| `INITIAL_ADMIN_USERNAME` | 新数据库的管理员用户名 | 可选，默认 `admin` |
+| `INITIAL_ADMIN_PASSWORD` | 新数据库管理员密码；升级历史默认管理员账号时也需要 | 初始化/升级时必填，至少 12 个字符 |
+| `DB_PATH` | SQLite 数据库路径 | 可选 |
+| `DB_KEY` | SQLite 加密密钥 | 部署时应显式配置 |
+| `CORS_ALLOWED_ORIGINS` | 跨域允许来源，逗号分隔 | 独立部署前端时配置 |
+
+已有数据库中的明文密码会在服务启动时升级为 bcrypt 哈希。若数据库仍包含历史默认管理员密码，启动时必须传入新的 `INITIAL_ADMIN_PASSWORD`；历史演示用户将被禁用。
+如果已有数据库使用 `DB_KEY` 加密，升级启动时必须继续提供原密钥；启动脚本不再内置数据库密钥。
 
 ## 开发说明
 

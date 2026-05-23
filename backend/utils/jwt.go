@@ -2,12 +2,31 @@ package utils
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-var jwtSecret = []byte("eap-simulator-secret-key-change-in-production")
+var jwtSecret []byte
+
+// ConfigureJWTSecret installs the deployment-specific signing key before HTTP
+// handlers are served. The binary intentionally contains no fallback key.
+func ConfigureJWTSecret(secret string) error {
+	if len(strings.TrimSpace(secret)) < 32 {
+		return errors.New("JWT_SECRET must be set to at least 32 characters after trimming")
+	}
+	jwtSecret = []byte(secret)
+	return nil
+}
+
+func signingSecret() ([]byte, error) {
+	if len(jwtSecret) == 0 {
+		return nil, errors.New("JWT signing secret is not configured")
+	}
+	return jwtSecret, nil
+}
 
 type Claims struct {
 	UserID   int    `json:"user_id"`
@@ -18,6 +37,10 @@ type Claims struct {
 
 // GenerateToken generates a JWT token for a user
 func GenerateToken(userID, roleID int, username string) (string, error) {
+	secret, err := signingSecret()
+	if err != nil {
+		return "", err
+	}
 	claims := Claims{
 		UserID:   userID,
 		RoleID:   roleID,
@@ -30,16 +53,20 @@ func GenerateToken(userID, roleID int, username string) (string, error) {
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(jwtSecret)
+	return token.SignedString(secret)
 }
 
 // ParseToken parses and validates a JWT token
 func ParseToken(tokenString string) (*Claims, error) {
+	secret, err := signingSecret()
+	if err != nil {
+		return nil, err
+	}
 	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, errors.New("unexpected signing method")
+		if token.Method != jwt.SigningMethodHS256 {
+			return nil, fmt.Errorf("unexpected signing method: %s", token.Method.Alg())
 		}
-		return jwtSecret, nil
+		return secret, nil
 	})
 
 	if err != nil {

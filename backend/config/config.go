@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	_ "github.com/mutecomm/go-sqlcipher/v4"
@@ -13,6 +14,7 @@ import (
 type Config struct {
 	Server   ServerConfig
 	Database DatabaseConfig
+	Auth     AuthConfig
 	CORS     CORSConfig
 }
 
@@ -27,6 +29,12 @@ type DatabaseConfig struct {
 	DBKey        string
 	MaxOpenConns int
 	MaxIdleConns int
+}
+
+type AuthConfig struct {
+	JWTSecret            string
+	InitialAdminUsername string
+	InitialAdminPassword string
 }
 
 type CORSConfig struct {
@@ -48,8 +56,13 @@ func Load() *Config {
 			MaxOpenConns: getEnvInt("MAX_OPEN_CONNS", 25),
 			MaxIdleConns: getEnvInt("MAX_IDLE_CONNS", 10),
 		},
+		Auth: AuthConfig{
+			JWTSecret:            os.Getenv("JWT_SECRET"),
+			InitialAdminUsername: getEnv("INITIAL_ADMIN_USERNAME", "admin"),
+			InitialAdminPassword: os.Getenv("INITIAL_ADMIN_PASSWORD"),
+		},
 		CORS: CORSConfig{
-			AllowOrigins: []string{"http://localhost:3000", "http://127.0.0.1:3000"},
+			AllowOrigins: getEnvList("CORS_ALLOWED_ORIGINS", []string{"http://localhost:3000", "http://127.0.0.1:3000"}),
 			AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 			AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization"},
 		},
@@ -95,4 +108,21 @@ func getEnvInt(key string, defaultValue int) int {
 		return defaultValue
 	}
 	return value
+}
+
+func getEnvList(key string, defaultValue []string) []string {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return defaultValue
+	}
+	var values []string
+	for _, item := range strings.Split(value, ",") {
+		if trimmed := strings.TrimSpace(item); trimmed != "" {
+			values = append(values, trimmed)
+		}
+	}
+	if len(values) == 0 {
+		return defaultValue
+	}
+	return values
 }

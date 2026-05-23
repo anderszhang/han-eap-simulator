@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/arloliu/go-secs/secs2"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	_ "github.com/mutecomm/go-sqlcipher/v4"
@@ -25,8 +27,7 @@ import (
 	"hh_eap_simualator/middleware"
 	"hh_eap_simualator/secs"
 	"hh_eap_simualator/service"
-
-	"github.com/arloliu/go-secs/secs2"
+	"hh_eap_simualator/utils"
 )
 
 var appVersion = "dev"
@@ -67,6 +68,11 @@ func main() {
 	}
 
 	cfg := config.Load()
+	if !isMigrateUpCommand(os.Args) {
+		if err := utils.ConfigureJWTSecret(cfg.Auth.JWTSecret); err != nil {
+			log.Fatalf("Invalid authentication configuration: %v", err)
+		}
+	}
 
 	dbExists, err := databaseFileExists(cfg.Database.DSN)
 	if err != nil {
@@ -93,9 +99,15 @@ func main() {
 	}
 
 	if !dbExists {
-		if err := initializeNewDatabase(db); err != nil {
+		if err := initializeNewDatabase(db, cfg.Auth); err != nil {
 			log.Fatalf("Failed to initialize database: %v", err)
 		}
+	}
+	if err := configureBootstrapAdmin(db, cfg.Auth); err != nil {
+		log.Fatalf("Failed to configure initial administrator: %v", err)
+	}
+	if err := upgradeLegacyPasswords(db, cfg.Auth); err != nil {
+		log.Fatalf("Failed to secure stored passwords: %v", err)
 	}
 	if err := seedFlowFunctions(db); err != nil {
 		log.Fatalf("Failed to seed flow functions: %v", err)
@@ -337,12 +349,12 @@ func openBrowser(url string) {
 	exec.Command(cmd, args...).Start()
 }
 
-func initializeNewDatabase(db *sql.DB) error {
+func initializeNewDatabase(db *sql.DB, authCfg config.AuthConfig) error {
 	if err := migrateUp(db); err != nil {
 		return err
 	}
 
-	if err := seedBaseData(db); err != nil {
+	if err := seedBaseData(db, authCfg); err != nil {
 		return err
 	}
 	if err := seedDemoData(db); err != nil {
@@ -452,27 +464,118 @@ func migrationApplied(db *sql.DB, version string) (bool, error) {
 	return count > 0, nil
 }
 
-func seedBaseData(db *sql.DB) error {
-	seedData := [][]interface{}{
+func seedBaseData(db *sql.DB, authCfg config.AuthConfig) error {
+	for _, role := range [][]interface{}{
 		{1, "admin", "Administrator role with full access"},
 		{2, "user", "User role"},
-		{"admin", "Forever211", 1},
-		{"PXJ158", "eap123", 2},
+	} {
+		if _, err := db.Exec("INSERT OR IGNORE INTO roles (id, name, description) VALUES (?, ?, ?)", role[0], role[1], role[2]); err != nil {
+			return err
+		}
+	}
+	return configureBootstrapAdmin(db, authCfg)
+}
+
+func configureBootstrapAdmin(db *sql.DB, authCfg config.AuthConfig) error {
+	var pending int
+	if err := db.QueryRow("SELECT COUNT(*) FROM users WHERE id = 1 AND username = 'bootstrap_admin'").Scan(&pending); err != nil {
+		return err
+	}
+	if pending == 0 {
+		return nil
+	}
+	if err := validateInitialAdminPassword(authCfg.InitialAdminPassword); err != nil {
+		return err
+	}
+	adminHash, err := utils.HashPassword(authCfg.InitialAdminPassword)
+	if err != nil {
+		return err
 	}
 
-	for _, seed := range seedData {
-		if len(seed) == 3 {
-			switch seed[0].(type) {
-			case int:
-				if _, err := db.Exec("INSERT OR IGNORE INTO roles (id, name, description) VALUES (?, ?, ?)", seed[0], seed[1], seed[2]); err != nil {
-					return err
-				}
-			case string:
-				if _, err := db.Exec("INSERT OR IGNORE INTO users (username, password, role_id) VALUES (?, ?, ?)", seed[0], seed[1], seed[2]); err != nil {
-					return err
-				}
-			}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(
+		"UPDATE users SET username = ?, password = ?, status = 'enabled' WHERE id = 1",
+		authCfg.InitialAdminUsername, adminHash,
+	); err != nil {
+		return err
+	}
+	// Historical demo data owns records through this user ID. Keep the
+	// reference intact, but do not ship a usable second built-in account.
+	if _, err := tx.Exec("UPDATE users SET password = ?, status = 'disabled' WHERE id = 61", adminHash); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func validateInitialAdminPassword(password string) error {
+	if len(strings.TrimSpace(password)) < 12 {
+		return errors.New("INITIAL_ADMIN_PASSWORD must be set to at least 12 characters after trimming when initializing or upgrading the default admin account")
+	}
+	return nil
+}
+
+func upgradeLegacyPasswords(db *sql.DB, authCfg config.AuthConfig) error {
+	type storedPassword struct {
+		id       int
+		username string
+		password string
+	}
+
+	rows, err := db.Query("SELECT id, username, password FROM users")
+	if err != nil {
+		return err
+	}
+	var users []storedPassword
+	for rows.Next() {
+		var user storedPassword
+		if err := rows.Scan(&user.id, &user.username, &user.password); err != nil {
+			rows.Close()
+			return err
 		}
+		users = append(users, user)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+
+	upgraded := 0
+	for _, user := range users {
+		if utils.IsHashedPassword(user.password) {
+			continue
+		}
+
+		password := user.password
+		status := ""
+		if user.username == "admin" && user.password == "Forever211" {
+			if err := validateInitialAdminPassword(authCfg.InitialAdminPassword); err != nil {
+				return fmt.Errorf("existing default admin credential must be replaced: %w", err)
+			}
+			password = authCfg.InitialAdminPassword
+		}
+		if user.username == "PXJ158" && user.password == "eap123" {
+			status = "disabled"
+		}
+
+		hash, err := utils.HashPassword(password)
+		if err != nil {
+			return err
+		}
+		if status == "" {
+			_, err = db.Exec("UPDATE users SET password = ? WHERE id = ?", hash, user.id)
+		} else {
+			_, err = db.Exec("UPDATE users SET password = ?, status = ? WHERE id = ?", hash, status, user.id)
+		}
+		if err != nil {
+			return err
+		}
+		upgraded++
+	}
+	if upgraded > 0 {
+		log.Printf("Secured %d legacy plaintext user password(s)", upgraded)
 	}
 	return nil
 }

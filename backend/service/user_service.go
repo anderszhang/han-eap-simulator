@@ -6,6 +6,7 @@ import (
 
 	"hh_eap_simualator/models"
 	"hh_eap_simualator/repository"
+	"hh_eap_simualator/utils"
 )
 
 type UserService struct {
@@ -31,7 +32,7 @@ func (s *UserService) Login(username, password string) (*models.User, error) {
 		return nil, errors.New("account disabled")
 	}
 
-	if user.Password != password {
+	if !utils.VerifyPassword(user.Password, password) {
 		return nil, errors.New("invalid credentials")
 	}
 
@@ -43,10 +44,14 @@ func (s *UserService) ChangePassword(userID int, oldPassword, newPassword string
 	if err != nil {
 		return err
 	}
-	if user.Password != oldPassword {
+	if !utils.VerifyPassword(user.Password, oldPassword) {
 		return errors.New("incorrect old password")
 	}
-	return s.userRepo.UpdatePassword(userID, newPassword)
+	hash, err := utils.HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	return s.userRepo.UpdatePassword(userID, hash)
 }
 
 func (s *UserService) Register(username, password string) (*models.User, error) {
@@ -58,7 +63,12 @@ func (s *UserService) Register(username, password string) (*models.User, error) 
 		return nil, err
 	}
 
-	id, err := s.userRepo.CreateUser(username, password, 2)
+	hash, err := utils.HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+
+	id, err := s.userRepo.CreateUser(username, hash, 2)
 	if err != nil {
 		return nil, err
 	}

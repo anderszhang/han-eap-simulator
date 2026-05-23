@@ -79,11 +79,10 @@ fi
 echo "✅ Windows 后端构建成功"
 echo
 
-# 复制数据库目录到构建输出
-echo "📋 复制数据库目录..."
-mkdir -p out/database 2>/dev/null || true
-cp -r backend/database out/ 2>/dev/null || true
-echo "✅ 数据库目录复制成功"
+# 创建运行数据库目录；发布产物不得包含开发机的数据库文件
+echo "📋 创建空数据库目录..."
+mkdir -p out/database
+echo "✅ 空数据库目录创建成功"
 echo
 
 # 复制 migrations 目录到构建输出
@@ -120,7 +119,13 @@ if [ -f "$CONFIG_FILE" ]; then
     PORT=$(grep -o '"port"[[:space:]]*:[[:space:]]*[0-9]*' "$CONFIG_FILE" | grep -o '[0-9]*' | head -1)
 fi
 PORT=${PORT:-8080}
-DB_KEY=${DB_KEY:-"eap-simulator-2026"}
+DB_KEY=${DB_KEY:-""}
+
+if [ -z "$JWT_SECRET" ]; then
+    echo "JWT_SECRET is required and must contain at least 32 characters."
+    echo "For a new database, also set INITIAL_ADMIN_PASSWORD (at least 12 characters)."
+    exit 1
+fi
 
 PID_FILE="$(dirname "$0")/hh_eap_simualator.pid"
 
@@ -193,7 +198,11 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set "PORT=8080"
-if not defined DB_KEY set "DB_KEY=eap-simulator-2026"
+if not defined JWT_SECRET (
+    echo JWT_SECRET is required and must contain at least 32 characters.
+    echo For a new database, also set INITIAL_ADMIN_PASSWORD with at least 12 characters.
+    exit /b 1
+)
 for /f "tokens=2 delims=:," %%a in ('type config.json ^| findstr /C:""port""') do (
     set "RAW=%%a"
     set "RAW=!RAW: =!"
