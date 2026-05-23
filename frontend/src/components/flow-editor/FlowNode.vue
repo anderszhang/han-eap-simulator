@@ -1,10 +1,11 @@
 <template>
-  <div class="flow-node" :class="['node-' + type, execClass, { selected, 'has-warning': hasWarning }]">
+  <div class="flow-node" :class="['node-' + type, execClass, { selected, 'has-warning': hasWarning, 'is-start': data._isStart }]">
     <Handle type="target" :position="Position.Top" />
     <!-- Left status bar for exec state -->
     <div v-if="execState" class="node-status-bar" :class="'bar-' + execState"></div>
     <!-- Done checkmark -->
     <div v-if="execState === 'done'" class="node-check">✓</div>
+    <div v-if="data._isStart" class="node-start">START</div>
     <div class="node-header">
       <div class="node-dot" :style="{ backgroundColor: colors[type] }"></div>
       <span v-if="stepIndex" class="node-step">#{{ stepIndex }}</span>
@@ -53,6 +54,7 @@ const props = defineProps<{
     config: Record<string, any>
     label: string
     _execState?: string
+    _isStart?: boolean
   }
   selected?: boolean
   type: string
@@ -123,6 +125,23 @@ function getNodeLabel(): string {
 
 .flow-node:hover {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.flow-node.is-start {
+  border-color: #409eff;
+}
+
+.node-start {
+  position: absolute;
+  top: -11px;
+  left: 8px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #409eff;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
 }
 
 /* ===== Execution States ===== */

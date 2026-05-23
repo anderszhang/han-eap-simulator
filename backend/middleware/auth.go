@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"eap-simulator/utils"
+	"hh_eap_simualator/utils"
 )
 
 func AuthMiddleware() gin.HandlerFunc {

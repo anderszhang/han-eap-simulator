@@ -1,14 +1,15 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 
-	"eap-simulator/models"
-	"eap-simulator/service"
-	"eap-simulator/utils"
+	"hh_eap_simualator/models"
+	"hh_eap_simualator/service"
+	"hh_eap_simualator/utils"
 )
 
 type FlowHandler struct {
@@ -136,7 +137,11 @@ func (h *FlowHandler) Run(c *gin.Context) {
 		return
 	}
 
-	if err := h.flowService.RunFlow(id, req.EngineID); err != nil {
+	if err := h.flowService.RunFlow(id, req.EngineID, req.StartStepID, req.InitialVariables); err != nil {
+		if errors.Is(err, service.ErrInvalidStartStepID) {
+			utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+			return
+		}
 		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
 		return
 	}

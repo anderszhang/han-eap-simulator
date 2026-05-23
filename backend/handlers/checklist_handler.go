@@ -5,18 +5,23 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"eap-simulator/models"
-	"eap-simulator/service"
-	"eap-simulator/utils"
+	"hh_eap_simualator/models"
+	"hh_eap_simualator/service"
+	"hh_eap_simualator/utils"
 )
 
 type ChecklistHandler struct {
-	checklistService *service.ChecklistService
-	smlGenerator     *service.SMLGenerator
+	checklistService       *service.ChecklistService
+	smlGenerator           *service.SMLGenerator
+	checklistFlowGenerator *service.ChecklistFlowGenerator
 }
 
-func NewChecklistHandler(checklistService *service.ChecklistService, smlGenerator *service.SMLGenerator) *ChecklistHandler {
-	return &ChecklistHandler{checklistService: checklistService, smlGenerator: smlGenerator}
+func NewChecklistHandler(checklistService *service.ChecklistService, smlGenerator *service.SMLGenerator, checklistFlowGenerator *service.ChecklistFlowGenerator) *ChecklistHandler {
+	return &ChecklistHandler{
+		checklistService:       checklistService,
+		smlGenerator:           smlGenerator,
+		checklistFlowGenerator: checklistFlowGenerator,
+	}
 }
 
 func (h *ChecklistHandler) GetAllNames(c *gin.Context) {
@@ -422,4 +427,27 @@ func (h *ChecklistHandler) GenerateSML(c *gin.Context) {
 		return
 	}
 	utils.SuccessResponse(c, http.StatusCreated, gin.H{"id": folderID})
+}
+
+func (h *ChecklistHandler) GenerateFlow(c *gin.Context) {
+	id := utils.ParseInt(c.Param("id"))
+	var req models.ChecklistGenerateFlowRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	userID, exists := c.Get("userID")
+	if !exists {
+		utils.ErrorResponse(c, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	result, err := h.checklistFlowGenerator.Generate(id, &req, userID.(int))
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	utils.SuccessResponse(c, http.StatusCreated, result)
 }

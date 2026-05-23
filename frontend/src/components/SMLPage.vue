@@ -409,6 +409,21 @@ const handleNodeExpand = (data: SMLNode) => {
   }
 }
 
+const collectDescendantFolderIds = (node: SMLNode): number[] => {
+  const ids: number[] = []
+  const walk = (nodes?: SMLNode[]) => {
+    if (!nodes?.length) return
+    for (const child of nodes) {
+      if (child.type === 'folder') {
+        ids.push(child.id)
+      }
+      walk(child.children)
+    }
+  }
+  walk(node.children)
+  return ids
+}
+
 const collectAllFolderIds = (nodes: SMLNode[]): number[] => {
   let ids: number[] = []
   for (const node of nodes) {
@@ -456,7 +471,8 @@ const collapseAll = () => {
 }
 
 const handleNodeCollapse = (data: SMLNode) => {
-  expandedKeys.value = expandedKeys.value.filter(k => k !== data.id)
+  const collapsedIds = new Set([data.id, ...collectDescendantFolderIds(data)])
+  expandedKeys.value = expandedKeys.value.filter(k => !collapsedIds.has(k))
 }
 
 const loadTree = async () => {
@@ -507,13 +523,15 @@ const handleNodeClick = (data: SMLNode) => {
 
   // Toggle expand/collapse for folder nodes
   if (data.type === 'folder' && treeRef.value && data.id) {
-    const isExpanded = expandedKeys.value.includes(data.id)
     const node = (treeRef.value as any)?.getNode(data.id)
+    const isExpanded = node?.expanded ?? expandedKeys.value.includes(data.id)
     if (isExpanded) {
-      expandedKeys.value = expandedKeys.value.filter(k => k !== data.id)
       if (node && node.expanded) node.collapse()
+      handleNodeCollapse(data)
     } else {
-      expandedKeys.value = [...expandedKeys.value, data.id]
+      if (!expandedKeys.value.includes(data.id)) {
+        expandedKeys.value = [...expandedKeys.value, data.id]
+      }
       if (node && !node.expanded) node.expand()
     }
   }

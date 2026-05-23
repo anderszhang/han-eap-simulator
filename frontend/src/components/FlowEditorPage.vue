@@ -643,6 +643,7 @@ const publishing = ref(false)
 const isDirty = ref(false)
 const isPublished = ref(false)
 const isLoadingFlow = ref(false)
+const isHydratingFlow = ref(false)
 const isDragOver = ref(false)
 const interactionMode = ref<'select' | 'pan'>('pan')
 const runEngineId = ref<number | null>(null)
@@ -1005,6 +1006,19 @@ function syncRuleEdges() {
       addRuleEdge(cfg.defaultStepIdx, 'default', 'def', '#909399')
     }
   }
+}
+
+async function finishFlowHydration() {
+  await nextTick()
+  await new Promise<void>(resolve => {
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      resolve()
+      return
+    }
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
+  })
+  isDirty.value = false
+  isHydratingFlow.value = false
 }
 
 // Only sync rule edges when config actually changes, not on selection
@@ -1639,6 +1653,7 @@ async function onSmlSelected(id: number) {
 async function loadFlow(id: number) {
   try {
     isLoadingFlow.value = true
+    isHydratingFlow.value = true
     const resp = await flowApi.getByID(id)
     const flow = resp.data?.data || resp.data
     if (!flow) { ElMessage.error('Flow not found'); return }
@@ -1727,8 +1742,10 @@ async function loadFlow(id: number) {
     await nextTick()
     isLoadingFlow.value = false
     syncRuleEdges()
+    await finishFlowHydration()
   } catch (e) {
     ElMessage.error('Failed to load flow')
+    isHydratingFlow.value = false
   } finally {
     isLoadingFlow.value = false
   }
@@ -1795,6 +1812,7 @@ async function handleSave() {
     const selectedIndex = selectedNode.value ? sorted.findIndex(n => n.id === selectedNode.value?.id) : -1
     nodes.value = canonicalNodes
     edges.value = canonicalEdges
+    syncRuleEdges()
     selectedNode.value = selectedIndex >= 0 ? (nodes.value[selectedIndex] as GraphNode) : null
 
     const steps = nodes.value.map(n => {
@@ -1871,6 +1889,7 @@ async function handleSaveTemplate() {
     const selectedIndex = selectedNode.value ? sorted.findIndex(n => n.id === selectedNode.value?.id) : -1
     nodes.value = canonicalNodes
     edges.value = canonicalEdges
+    syncRuleEdges()
     selectedNode.value = selectedIndex >= 0 ? (nodes.value[selectedIndex] as GraphNode) : null
 
     const steps = nodes.value.map(n => {
@@ -1925,7 +1944,7 @@ async function goBack() {
 }
 
 function markDirty() {
-  if (flowId.value && !isLoadingFlow.value) {
+  if (flowId.value && !isLoadingFlow.value && !isHydratingFlow.value) {
     isDirty.value = true
   }
 }

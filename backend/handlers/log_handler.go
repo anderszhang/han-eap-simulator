@@ -6,8 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"eap-simulator/service"
-	"eap-simulator/utils"
+	"hh_eap_simualator/service"
+	"hh_eap_simualator/utils"
 )
 
 type LogHandler struct {

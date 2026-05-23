@@ -19,12 +19,12 @@ import (
 	_ "github.com/mutecomm/go-sqlcipher/v4"
 	"github.com/xuri/excelize/v2"
 
-	"eap-simulator/broadcast"
-	"eap-simulator/config"
-	"eap-simulator/handlers"
-	"eap-simulator/middleware"
-	"eap-simulator/secs"
-	"eap-simulator/service"
+	"hh_eap_simualator/broadcast"
+	"hh_eap_simualator/config"
+	"hh_eap_simualator/handlers"
+	"hh_eap_simualator/middleware"
+	"hh_eap_simualator/secs"
+	"hh_eap_simualator/service"
 
 	"github.com/arloliu/go-secs/secs2"
 )
@@ -146,7 +146,8 @@ func main() {
 
 	checklistService := service.NewChecklistService(db)
 	smlGenerator := service.NewSMLGenerator(db)
-	checklistHandler := handlers.NewChecklistHandler(checklistService, smlGenerator)
+	checklistFlowGenerator := service.NewChecklistFlowGenerator(db, flowService, smlGenerator)
+	checklistHandler := handlers.NewChecklistHandler(checklistService, smlGenerator, checklistFlowGenerator)
 
 	vendorService := service.NewVendorService(db)
 	vendorHandler := handlers.NewVendorHandler(vendorService)
@@ -265,6 +266,7 @@ func main() {
 			apiAuthorized.PUT("/checklist/:id/value-maps/:vmId", checklistHandler.UpdateValueMap)
 			apiAuthorized.DELETE("/checklist/:id/value-maps/:vmId", checklistHandler.DeleteValueMap)
 			apiAuthorized.POST("/checklist/:id/generate-sml", checklistHandler.GenerateSML)
+			apiAuthorized.POST("/checklist/:id/generate-flow", checklistHandler.GenerateFlow)
 
 			apiAuthorized.GET("/vendors", vendorHandler.GetAll)
 			apiAuthorized.GET("/vendor-options", vendorHandler.GetAllSimple)

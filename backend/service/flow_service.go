@@ -5,22 +5,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"eap-simulator/models"
-	"eap-simulator/repository"
+	"hh_eap_simualator/models"
+	"hh_eap_simualator/repository"
 )
 
 type SecsRunner interface {
 	GetStatus(engineID int) (string, error)
-	ExecuteFlow(flowID int, engineID int, steps []models.FlowStep, stepInterval int, edgesJSON string, onDone func())
+	ExecuteFlow(flowID int, engineID int, steps []models.FlowStep, stepInterval int, edgesJSON string, startIdx int, initialVariables map[string]string, onDone func())
 	CancelFlow(flowID int)
 	GetFlowStatus(flowID int) *models.FlowRunStatus
 }
 
 var secsRunner SecsRunner
+var ErrInvalidStartStepID = errors.New("invalid startStepId")
 
 func SetSecsRunner(r SecsRunner) {
 	secsRunner = r
@@ -105,7 +107,7 @@ func (s *FlowService) Delete(id int, userID int) error {
 	return s.repo.Delete(id, userID)
 }
 
-func (s *FlowService) RunFlow(flowID int, engineID int) error {
+func (s *FlowService) RunFlow(flowID int, engineID int, startStepID string, initialVariables map[string]string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -118,6 +120,11 @@ func (s *FlowService) RunFlow(flowID int, engineID int) error {
 		return fmt.Errorf("flow not found: %v", err)
 	}
 
+	startIdx, err := parseStartStepIndex(startStepID, len(flow.Steps))
+	if err != nil {
+		return err
+	}
+
 	mgr := secsRunner
 	status, err := mgr.GetStatus(engineID)
 	if err != nil || (status != "running" && status != "connected") {
@@ -125,13 +132,27 @@ func (s *FlowService) RunFlow(flowID int, engineID int) error {
 	}
 
 	s.executors[flowID] = time.Now()
-	go mgr.ExecuteFlow(flowID, engineID, flow.Steps, flow.StepInterval, flow.Edges, func() {
+	go mgr.ExecuteFlow(flowID, engineID, flow.Steps, flow.StepInterval, flow.Edges, startIdx, initialVariables, func() {
 		s.mu.Lock()
 		delete(s.executors, flowID)
 		s.mu.Unlock()
 	})
 
 	return nil
+}
+
+func parseStartStepIndex(startStepID string, stepCount int) (int, error) {
+	if startStepID == "" {
+		return 0, nil
+	}
+	if !strings.HasPrefix(startStepID, "step_") {
+		return 0, ErrInvalidStartStepID
+	}
+	n, err := strconv.Atoi(strings.TrimPrefix(startStepID, "step_"))
+	if err != nil || n < 1 || n > stepCount {
+		return 0, ErrInvalidStartStepID
+	}
+	return n - 1, nil
 }
 
 func (s *FlowService) StopFlow(flowID int) error {

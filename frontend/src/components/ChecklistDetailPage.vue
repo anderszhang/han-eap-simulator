@@ -13,6 +13,10 @@
           <el-tag v-if="checklist.modelDesc" size="small" effect="plain">{{ checklist.modelDesc }}</el-tag>
         </div>
         <div class="header-right">
+          <el-button type="primary" @click="handleOpenGenerateFlow">
+            <el-icon><DocumentAdd /></el-icon>
+            Generate Flow
+          </el-button>
           <el-button @click="handleOpenGenerateSML">
             <el-icon><DocumentAdd /></el-icon>
             Generate SML
@@ -309,6 +313,38 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="flowDialogVisible" title="Generate Flow from Checklist" width="560px" :destroy-on-close="true">
+      <el-form label-width="130px">
+        <el-form-item label="Checklist">
+          <el-input :model-value="checklist.name" readonly />
+        </el-form-item>
+        <el-form-item label="Flow Template">
+          <el-select v-model="flowTemplateId" filterable placeholder="Select template" style="width: 100%" :loading="flowTemplateLoading">
+            <el-option v-for="t in flowTemplates" :key="t.id" :label="t.name" :value="t.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="Flow Name">
+          <el-input v-model="flowName" placeholder="Generated flow name" maxlength="100" />
+        </el-form-item>
+        <el-form-item label="Source Folder">
+          <el-select v-model="flowSourceFolder" filterable placeholder="Select source folder" style="width: 100%">
+            <el-option v-for="s in smlRootFolders" :key="s" :label="s" :value="s" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="SML Folder">
+          <el-input v-model="flowFolderName" placeholder="Generated SML folder name" maxlength="100" />
+        </el-form-item>
+        <el-form-item label="Options">
+          <el-checkbox v-model="flowForce">Overwrite SML folder</el-checkbox>
+          <el-checkbox v-model="flowPublish">Publish flow after generation</el-checkbox>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="flowDialogVisible = false">Cancel</el-button>
+        <el-button type="primary" @click="handleGenerateFlow" :loading="flowGenerating">Generate</el-button>
+      </template>
+    </el-dialog>
+
     <!-- Import Dialog -->
     <el-dialog v-model="showImportDialog" title="Import Excel" width="480px" :destroy-on-close="true">
       <el-upload ref="importUploadRef" :auto-upload="false" :limit="1" accept=".xlsx,.xlsm" :on-change="handleImportFileChange" :on-remove="() => importFile = null" drag>
@@ -427,7 +463,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Plus, Delete, Upload, DocumentAdd } from '@element-plus/icons-vue'
 import { checklistApi } from '../api/checklist'
 import { smlApi } from '../api/sml'
-import type { Checklist, ChecklistVID, ChecklistRPTID, ChecklistCEID, ChecklistValueMap } from '../types'
+import { flowTemplateApi } from '../api/flow-template'
+import type { Checklist, ChecklistVID, ChecklistRPTID, ChecklistCEID, ChecklistValueMap, FlowTemplate } from '../types'
 import type { UploadFile } from 'element-plus'
 
 const route = useRoute()
@@ -490,6 +527,17 @@ const smlFolderName = ref('')
 const smlSourceFolder = ref('SML demo')
 const smlGenerating = ref(false)
 const smlRootFolders = ref<string[]>([])
+
+const flowDialogVisible = ref(false)
+const flowTemplateLoading = ref(false)
+const flowTemplates = ref<FlowTemplate[]>([])
+const flowTemplateId = ref<number | null>(null)
+const flowName = ref('')
+const flowFolderName = ref('')
+const flowSourceFolder = ref('SML demo')
+const flowForce = ref(false)
+const flowPublish = ref(false)
+const flowGenerating = ref(false)
 
 const showBatchVIDDialog = ref(false)
 const batchVIDText = ref('')
@@ -848,6 +896,70 @@ const loadSMLRootFolders = async () => {
     const data = resp.data?.data || []
     smlRootFolders.value = data.filter((n: any) => n.type === 'folder').map((n: any) => n.name).sort()
   } catch { /* ignore */ }
+}
+
+const loadFlowTemplates = async () => {
+  flowTemplateLoading.value = true
+  try {
+    const resp = await flowTemplateApi.getAll({ page: 1, pageSize: 100 })
+    flowTemplates.value = resp.data?.data?.data || []
+    if (!flowTemplateId.value && flowTemplates.value.length > 0) {
+      flowTemplateId.value = flowTemplates.value[0].id
+    }
+  } catch {
+    flowTemplates.value = []
+  } finally {
+    flowTemplateLoading.value = false
+  }
+}
+
+const handleOpenGenerateFlow = () => {
+  const baseName = checklist.value.name || `Checklist ${checklistId}`
+  flowName.value = `${baseName} Flow`
+  flowFolderName.value = `${baseName} SML`
+  flowSourceFolder.value = 'SML demo'
+  flowForce.value = false
+  flowPublish.value = false
+  loadSMLRootFolders()
+  loadFlowTemplates()
+  flowDialogVisible.value = true
+}
+
+const handleGenerateFlow = async () => {
+  if (!flowTemplateId.value) { ElMessage.warning('Select a flow template'); return }
+  const targetFlowName = flowName.value.trim()
+  const targetFolderName = flowFolderName.value.trim()
+  if (!targetFlowName) { ElMessage.warning('Flow name is required'); return }
+  if (!targetFolderName) { ElMessage.warning('SML folder name is required'); return }
+
+  flowGenerating.value = true
+  try {
+    const resp = await checklistApi.generateFlow(checklistId, {
+      templateId: flowTemplateId.value,
+      flowName: targetFlowName,
+      folderName: targetFolderName,
+      sourceFolder: flowSourceFolder.value,
+      force: flowForce.value,
+      publish: flowPublish.value,
+    })
+    const result = resp.data?.data || {}
+    flowDialogVisible.value = false
+
+    const warningText = Array.isArray(result.warnings) && result.warnings.length
+      ? `\n\nWarnings:\n${result.warnings.join('\n')}`
+      : ''
+    ElMessageBox.confirm(
+      `Flow "${targetFlowName}" generated. Bound ${result.boundSteps || 0}/${result.totalSteps || 0} steps.${warningText}`,
+      'Flow Generated',
+      { confirmButtonText: 'Open Flow', cancelButtonText: 'Close', type: result.warnings?.length ? 'warning' : 'success' }
+    ).then(() => {
+      router.push(`/flow/${result.flowId}/edit`)
+    }).catch(() => {})
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.error || 'Generate flow failed')
+  } finally {
+    flowGenerating.value = false
+  }
 }
 
 const handleGenerateSML = async () => {

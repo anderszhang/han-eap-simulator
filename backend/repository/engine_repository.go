@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"eap-simulator/models"
+	"hh_eap_simualator/models"
 )
 
 type EngineRepository struct {

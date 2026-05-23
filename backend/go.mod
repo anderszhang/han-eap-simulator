@@ -1,4 +1,4 @@
-module eap-simulator
+module hh_eap_simualator
 
 go 1.24.1
 

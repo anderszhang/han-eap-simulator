@@ -12,8 +12,8 @@ import (
 	"github.com/arloliu/go-secs/secs2"
 	"github.com/arloliu/go-secs/sml"
 
-	"eap-simulator/models"
-	"eap-simulator/repository"
+	"hh_eap_simualator/models"
+	"hh_eap_simualator/repository"
 )
 
 type AutoReplyService struct {

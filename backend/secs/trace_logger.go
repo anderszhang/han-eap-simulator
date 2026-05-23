@@ -10,7 +10,7 @@ import (
 	"github.com/arloliu/go-secs/hsms"
 	gosecslogger "github.com/arloliu/go-secs/logger"
 
-	"eap-simulator/broadcast"
+	"hh_eap_simualator/broadcast"
 )
 
 // TraceLogger 实现 logger.Logger 接口，用于捕获所有通信报文

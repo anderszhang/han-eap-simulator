@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"eap-simulator/models"
+	"hh_eap_simualator/models"
 )
 
 type ChecklistRepository struct {

@@ -277,6 +277,8 @@ export interface FlowRequest {
 
 export interface FlowRunRequest {
   engineId: number
+  startStepId?: string
+  initialVariables?: Record<string, string>
 }
 
 export interface FlowRunStatus {
@@ -284,6 +286,7 @@ export interface FlowRunStatus {
   engineId: number
   status: 'idle' | 'running' | 'completed' | 'error' | 'stopped'
   currentIdx: number
+  startStepIdx?: number
   stepName: string
   message?: string
 }

@@ -38,7 +38,7 @@ backend/
 Three groups separated by blank lines:
 1. stdlib (`database/sql`, `net/http`, `errors`, `log`, ...)
 2. third-party (`github.com/gin-gonic/gin`, `github.com/gorilla/websocket`, ...)
-3. local (`eap-simulator/models`, `eap-simulator/service`, ...)
+3. local (`hh_eap_simualator/models`, `hh_eap_simualator/service`, ...)
 
 ### Handler Pattern (REQUIRED)
 ```go
@@ -128,5 +128,5 @@ apiAuthorized.POST("/resource/:id/action", handler.Action)  // non-CRUD actions
 - SQLite WAL journal mode enabled via DSN query params
 - `DB_PATH` defaults to `./database/eap.db` (relative to execution dir)
 - `main.go` has legacy inline SML seeding from `sml/` directory — seed data NOT developer-facing
-- Backend binary is `eap-simulator`, NOT `main` — build outputs to `../out/eap-simulator`
+- Backend binary is `hh_eap_simualator`, NOT `main` - build outputs to `../out/hh_eap_simualator`
 - Test demo engines seeded: Test-Passive (passive, :5000) and Test-Active (active, connects to :5000)

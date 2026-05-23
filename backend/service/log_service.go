@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"eap-simulator/secs"
+	"hh_eap_simualator/secs"
 )
 const maxDownloadDays = 30
 const maxDownloadSize = 200 * 1024 * 1024

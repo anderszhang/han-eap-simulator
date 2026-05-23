@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
-	"eap-simulator/models"
+	"hh_eap_simualator/models"
 )
 
 type FlowTemplateRepository struct {

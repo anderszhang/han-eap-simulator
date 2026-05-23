@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"eap-simulator/models"
-	"eap-simulator/repository"
+	"hh_eap_simualator/models"
+	"hh_eap_simualator/repository"
 )
 
 type SMLGenerator struct {

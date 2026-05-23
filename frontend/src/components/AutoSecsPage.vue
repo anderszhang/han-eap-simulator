@@ -51,6 +51,15 @@
                 >
                   <el-option v-for="f in publishedFlows" :key="f.id" :label="f.name" :value="f.id" />
                 </el-select>
+                <el-button
+                  type="primary"
+                  size="small"
+                  :disabled="!canExecute"
+                  :loading="flowStarting"
+                  @click="handleExecute"
+                >
+                  <el-icon><VideoPlay /></el-icon> Execute
+                </el-button>
                 <el-tooltip content="Edit selected flow" placement="bottom">
                   <span class="action-wrap">
                     <el-button
@@ -62,16 +71,55 @@
                     </el-button>
                   </span>
                 </el-tooltip>
-                <el-button
-                  type="primary"
-                  size="small"
-                  :disabled="!canExecute"
-                  :loading="flowStarting"
-                  @click="handleExecute"
+                <el-tooltip
+                  v-if="selectedFlowId"
+                  :content="runOptionsExpanded ? 'Hide run options' : 'Show run options'"
+                  placement="bottom"
                 >
-                  <el-icon><VideoPlay /></el-icon> Execute
-                </el-button>
+                  <el-badge :value="configuredRunOptionsCount" :hidden="!configuredRunOptionsCount" class="options-badge">
+                    <el-button
+                      class="run-options-toggle"
+                      size="small"
+                      :type="runOptionsExpanded ? 'primary' : ''"
+                      plain
+                      circle
+                      @click="runOptionsExpanded = !runOptionsExpanded"
+                    >
+                      <el-icon><Setting /></el-icon>
+                    </el-button>
+                  </el-badge>
+                </el-tooltip>
               </div>
+            </div>
+            <div v-if="selectedFlowId && runOptionsExpanded" class="run-options">
+              <span class="bar-label">Start From</span>
+              <el-select
+                v-model="startStepId"
+                placeholder="Beginning"
+                size="small"
+                class="start-select"
+                :disabled="flowRunning || flowStarting"
+                @change="handleStartStepChange"
+              >
+                <el-option label="Beginning" value="" />
+                <el-option
+                  v-for="(node, index) in flowNodes"
+                  :key="node.id"
+                  :label="`${index + 1}. ${node.data?.name || node.data?.label || node.type}`"
+                  :value="node.id"
+                />
+              </el-select>
+              <el-button
+                size="small"
+                :disabled="flowRunning || flowStarting"
+                @click="initialVariablesVisible = true"
+              >
+                <el-icon><Setting /></el-icon>
+                Initial Variables
+                <el-tag v-if="initialVariablesCount" size="small" type="info" effect="plain" class="vars-count">
+                  {{ initialVariablesCount }}
+                </el-tag>
+              </el-button>
             </div>
           </div>
           <div v-if="selectedFlowId && flowNodes.length > 0" class="flow-canvas">
@@ -165,6 +213,34 @@
         </div>
       </div>
     </el-card>
+
+    <el-dialog v-model="initialVariablesVisible" title="Initial Variables" width="460px" :destroy-on-close="false">
+      <el-table :data="initialVariableRows" size="small" empty-text="No initial variables">
+        <el-table-column label="Variable" min-width="150">
+          <template #default="{ row }">
+            <el-input v-if="!row.required" v-model="row.name" size="small" placeholder="Variable name" />
+            <span v-else class="required-variable">{{ row.name }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="Value" min-width="190">
+          <template #default="{ row }">
+            <el-input v-model="row.value" size="small" />
+          </template>
+        </el-table-column>
+        <el-table-column width="42">
+          <template #default="{ $index, row }">
+            <el-button v-if="!row.required" link type="danger" :icon="Delete" @click="removeInitialVariable($index)" />
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button @click="addInitialVariable">
+          <el-icon><Plus /></el-icon>
+          Add Variable
+        </el-button>
+        <el-button type="primary" @click="initialVariablesVisible = false">Done</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -173,7 +249,7 @@ import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
-  VideoPlay, SwitchButton, Delete, SetUp, Connection, Download, Edit
+  VideoPlay, SwitchButton, Delete, SetUp, Connection, Download, Edit, Setting, Plus
 } from '@element-plus/icons-vue'
 import { VueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -207,6 +283,17 @@ const flowNodes = ref<Node[]>([])
 const flowEdges = ref<Edge[]>([])
 const totalSteps = ref(0)
 const executedSteps = ref<Set<number>>(new Set())
+const startStepId = ref('')
+
+type InitialVariableRow = {
+  name: string
+  value: string
+  required: boolean
+}
+
+const initialVariablesVisible = ref(false)
+const initialVariableRows = ref<InitialVariableRow[]>([])
+const runOptionsExpanded = ref(false)
 
 // ===== Execution State =====
 const flowStarting = ref(false)
@@ -251,6 +338,87 @@ const statusTagType = computed(() => {
   if (s === 'stopped') return 'info'
   return 'info'
 })
+
+const selectedStartNode = computed(() => flowNodes.value.find(node => node.id === startStepId.value) || null)
+
+const requiredStartVariables = computed(() => {
+  if (!selectedStartNode.value) return []
+  const result = new Set<string>()
+  collectConfigVariables(selectedStartNode.value.data?.config, result)
+  return [...result].sort()
+})
+
+const initialVariablesCount = computed(() => initialVariableRows.value.filter(row => row.name.trim()).length)
+const configuredRunOptionsCount = computed(() => (
+  (startStepId.value ? 1 : 0) + (initialVariablesCount.value > 0 ? 1 : 0)
+))
+
+function collectConfigVariables(value: unknown, result: Set<string>) {
+  if (typeof value === 'string') {
+    const pattern = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g
+    let match: RegExpExecArray | null
+    while ((match = pattern.exec(value)) !== null) result.add(match[1])
+    return
+  }
+  if (Array.isArray(value)) {
+    value.forEach(item => collectConfigVariables(item, result))
+    return
+  }
+  if (value && typeof value === 'object') {
+    Object.values(value as Record<string, unknown>).forEach(item => collectConfigVariables(item, result))
+  }
+}
+
+function syncStartMarker() {
+  flowNodes.value = flowNodes.value.map(node => ({
+    ...node,
+    data: {
+      ...node.data,
+      _isStart: !!startStepId.value && node.id === startStepId.value,
+    },
+  }))
+}
+
+function handleStartStepChange() {
+  const previousValues = new Map(initialVariableRows.value.map(row => [row.name.trim(), row.value]))
+  const required = new Set(requiredStartVariables.value)
+  initialVariableRows.value = [
+    ...requiredStartVariables.value.map(name => ({
+      name,
+      value: previousValues.get(name) || '',
+      required: true,
+    })),
+    ...initialVariableRows.value.filter(row => row.name.trim() && !required.has(row.name.trim())).map(row => ({
+      ...row,
+      required: false,
+    })),
+  ]
+  syncStartMarker()
+}
+
+function addInitialVariable() {
+  initialVariableRows.value.push({ name: '', value: '', required: false })
+}
+
+function removeInitialVariable(index: number) {
+  initialVariableRows.value.splice(index, 1)
+}
+
+function initialVariablesPayload(): Record<string, string> {
+  return Object.fromEntries(
+    initialVariableRows.value
+      .map(row => [row.name.trim(), row.value] as const)
+      .filter(([name]) => !!name)
+  )
+}
+
+function resetExecutionOptions() {
+  startStepId.value = ''
+  initialVariableRows.value = []
+  initialVariablesVisible.value = false
+  runOptionsExpanded.value = false
+  syncStartMarker()
+}
 
 // ===== Data Loading =====
 async function loadEngines() {
@@ -430,6 +598,7 @@ async function onFlowChange(flowId: number) {
   flowRunning.value = false
   runStatus.value = null
   lastStatus.value = false
+  resetExecutionOptions()
   if (selectedEngineId.value && !availableEngines.value.some((e: any) => e.id === selectedEngineId.value)) {
     selectedEngineId.value = null
     engineStatus.value = 'stopped'
@@ -518,6 +687,7 @@ async function loadFlowVisualization(flowId: number) {
 
     flowNodes.value = newNodes
     flowEdges.value = newEdges
+    syncStartMarker()
   } catch {
     ElMessage.error('Failed to load flow')
   }
@@ -526,15 +696,28 @@ async function loadFlowVisualization(flowId: number) {
 // ===== Flow Execution =====
 async function handleExecute() {
   if (!selectedEngineId.value || !selectedFlowId.value) return
+  const initialVariables = initialVariablesPayload()
+  const missingVariables = requiredStartVariables.value.filter(name => !initialVariables[name])
+  if (missingVariables.length > 0) {
+    initialVariablesVisible.value = true
+    ElMessage.warning(`Provide initial values for: ${missingVariables.join(', ')}`)
+    return
+  }
+  const startIdx = startStepId.value ? Math.max(0, flowNodes.value.findIndex(node => node.id === startStepId.value)) : 0
   flowStarting.value = true
   try {
-    await flowApi.run(selectedFlowId.value, { engineId: selectedEngineId.value })
+    await flowApi.run(selectedFlowId.value, {
+      engineId: selectedEngineId.value,
+      startStepId: startStepId.value || undefined,
+      initialVariables,
+    })
     flowRunning.value = true
     lastStatus.value = true
     executedSteps.value = new Set()
-    runStatus.value = { flowId: selectedFlowId.value, engineId: selectedEngineId.value, status: 'running', currentIdx: 0, stepName: '' }
-    highlightStep(0)
-    addLog(`--- Flow execution started ---`)
+    runStatus.value = { flowId: selectedFlowId.value, engineId: selectedEngineId.value, status: 'running', currentIdx: startIdx, startStepIdx: startIdx, stepName: '' }
+    highlightStep(startIdx)
+    const startLabel = selectedStartNode.value?.data?.name || selectedStartNode.value?.data?.label
+    addLog(startLabel ? `--- Flow execution started from step ${startIdx + 1}: ${startLabel} ---` : '--- Flow execution started ---')
     ElMessage.success('Flow started')
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.error || 'Failed to start flow')
@@ -745,6 +928,12 @@ onUnmounted(() => {
   width: 100%;
 }
 
+.flow-panel .panel-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
 .header-divider {
   width: 1px;
   height: 20px;
@@ -756,6 +945,37 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.run-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e4e7ed;
+}
+
+.run-options-toggle {
+  display: inline-flex;
+  align-items: center;
+}
+
+.options-badge :deep(.el-badge__content) {
+  transform: translate(45%, -45%);
+}
+
+.start-select {
+  flex: 1;
+  min-width: 140px;
+}
+
+.vars-count {
+  margin-left: 6px;
+}
+
+.required-variable {
+  font-family: 'Courier New', monospace;
+  color: #303133;
 }
 
 .bar-label {

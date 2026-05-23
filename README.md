@@ -1,4 +1,4 @@
-# EAP Simulator - 半导体设备自动化仿真系统
+# hh_eap_simualator - 半导体设备自动化仿真系统
 
 一个基于 Go + Vue + SQLite 的半导体EAP（Equipment Automation Programming）仿真系统。
 
@@ -72,11 +72,11 @@ npm run build
 ## 项目结构
 
 ```
-eap_simulator/
+hh_eap_simualator/
 ├── build.sh            # 构建脚本
 ├── run.sh              # 启动脚本
 ├── out/                # 构建输出目录
-│   ├── eap-simulator   # 后端可执行文件
+│   ├── hh_eap_simualator   # 后端可执行文件
 │   └── frontend/
 │       └── dist/      # 前端构建产物
 ├── backend/            # Go后端

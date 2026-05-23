@@ -3,7 +3,7 @@ package repository
 import (
 	"database/sql"
 
-	"eap-simulator/models"
+	"hh_eap_simualator/models"
 )
 
 type RoleRepository struct {

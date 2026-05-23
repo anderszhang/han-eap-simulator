@@ -1,4 +1,4 @@
-# EAP Simulator - Agent Development Guide
+# hh_eap_simualator - Agent Development Guide
 
 **Generated:** 2026-05-01 | **Commit:** 18e618a | **Branch:** main
 
@@ -40,7 +40,7 @@ The system simulates HSMS (High-Speed SECS Message Services) connections between
 ## PROJECT STRUCTURE
 
 ```
-eap_simulator/
+hh_eap_simualator/
 ├── backend/               # Go API server
 │   ├── main.go            # Entry: router, manual DI, migrations, seed data
 │   ├── go.mod / go.sum    # Go module definitions
@@ -70,7 +70,7 @@ eap_simulator/
 │       ├── utils/         # Shared axios instance + auth interceptor + SML language
 │       └── types/         # All TypeScript interfaces (single file: index.ts)
 ├── out/                   # Build output (created by build.sh)
-│   ├── eap-simulator      # Compiled Go binary
+│   ├── hh_eap_simualator      # Compiled Go binary
 │   └── frontend/dist/     # Static frontend assets served by Go
 ├── resource/              # Excel seed data (eqplist.xlsx)
 ├── build.sh               # Full build script (frontend + backend → out/)
@@ -107,7 +107,7 @@ service.SetSecsRunner(secsMgr)
 ### Import Order (Go)
 1. stdlib
 2. third-party
-3. local (`eap-simulator/...`)
+3. local (`hh_eap_simualator/...`)
 
 Separate groups with blank lines.
 
@@ -298,7 +298,7 @@ All TypeScript interfaces live in a single file: `src/types/index.ts` (mirrors b
 
 # Backend only
 cd backend
-go mod tidy && go build -o ../out/eap-simulator .
+go mod tidy && go build -o ../out/hh_eap_simualator .
 go run main.go
 PORT=:9090 go run main.go
 DB_PATH=./database/eap.db go run main.go
@@ -338,11 +338,11 @@ No handler tests, service tests, repository tests, integration tests, or auth te
 
 ## DEPLOYMENT
 
-**No containerization.** Production deployment is a single Go binary (`out/eap-simulator`) that serves both the REST API and the embedded static frontend assets (`out/frontend/dist/`).
+**No containerization.** Production deployment is a single Go binary (`out/hh_eap_simualator`) that serves both the REST API and the embedded static frontend assets (`out/frontend/dist/`).
 
 1. Run `./build.sh` on the build machine
 2. Copy `out/` to the target server
-3. Run `cd out && DB_PATH=../backend/database/eap.db ./eap-simulator`
+3. Run `cd out && DB_PATH=../backend/database/eap.db ./hh_eap_simualator`
 
 No CI/CD pipelines, Dockerfiles, or orchestration configs exist.
 

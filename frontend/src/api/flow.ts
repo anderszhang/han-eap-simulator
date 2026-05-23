@@ -1,4 +1,5 @@
 import api from '../utils/api'
+import type { FlowRunRequest } from '../types'
 
 export const flowApi = {
   getAll(params?: Record<string, any>): Promise<any> {
@@ -21,7 +22,7 @@ export const flowApi = {
     return api.delete(`/flow/${id}`)
   },
 
-  run(id: number, data: { engineId: number }): Promise<any> {
+  run(id: number, data: FlowRunRequest): Promise<any> {
     return api.post(`/flow/${id}/run`, data)
   },
 

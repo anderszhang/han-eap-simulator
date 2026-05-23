@@ -4,41 +4,74 @@ MODE=${1:-"prod"}
 DB_PATH_VALUE=${DB_PATH:-"./database/eap.db"}
 DB_KEY_VALUE=${DB_KEY:-"eap-simulator-2026"}
 
+GO_CMD="go"
+GO_VERSION_OUTPUT=$($GO_CMD version 2>&1)
+if [ $? -ne 0 ] && [ -x "/snap/go/current/bin/go" ]; then
+    SNAP_GO_VERSION_OUTPUT=$(/snap/go/current/bin/go version 2>&1)
+    if [ $? -eq 0 ]; then
+        GO_CMD="/snap/go/current/bin/go"
+        GO_VERSION_OUTPUT="$SNAP_GO_VERSION_OUTPUT"
+    fi
+fi
+
 if [ "$MODE" = "migrate" ]; then
-    echo "=== EAP Simulator 数据库迁移 ==="
+    echo "=== hh_eap_simualator 数据库迁移 ==="
     echo
     echo "📦 执行迁移..."
     echo "数据库: $DB_PATH_VALUE"
     echo
+    if [ -z "$GO_VERSION_OUTPUT" ] || ! $GO_CMD version >/dev/null 2>&1; then
+        echo "❌ Go 工具链不可用，无法执行迁移"
+        echo "$GO_VERSION_OUTPUT"
+        exit 1
+    fi
     cd backend
-    DB_PATH="$DB_PATH_VALUE" DB_KEY="$DB_KEY_VALUE" go run main.go migrate up
+    DB_PATH="$DB_PATH_VALUE" DB_KEY="$DB_KEY_VALUE" "$GO_CMD" run main.go migrate up
     cd ..
 
 elif [ "$MODE" = "dev" ]; then
-    echo "=== EAP Simulator 启动脚本 (Dev 模式) ==="
+    echo "=== hh_eap_simualator 启动脚本 (Dev 模式) ==="
     echo
 
     echo "🚀 启动后端开发服务器..."
+    if [ -z "$GO_VERSION_OUTPUT" ] || ! $GO_CMD version >/dev/null 2>&1; then
+        echo "❌ Go 工具链不可用，无法启动后端"
+        echo "$GO_VERSION_OUTPUT"
+        exit 1
+    fi
+
     cd backend
-    DB_PATH=./database/eap.db DB_KEY="$DB_KEY_VALUE" DEV_MODE=1 go run main.go &
+    BACKEND_LOG="/tmp/eap_backend_dev.log"
+    DB_PATH=./database/eap.db DB_KEY="$DB_KEY_VALUE" DEV_MODE=1 LOG_DIR=./logs "$GO_CMD" run main.go > "$BACKEND_LOG" 2>&1 &
     BACKEND_PID=$!
     cd ..
 
     echo "⏳ 等待后端启动..."
     sleep 2
 
+    if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+        echo "❌ 后端启动失败"
+        echo "后端日志: $BACKEND_LOG"
+        echo
+        cat "$BACKEND_LOG"
+        exit 1
+    fi
+
+    echo "✅ 后端已启动: http://localhost:8080"
+
     echo "🚀 启动前端开发服务器..."
+    trap 'kill "$BACKEND_PID" 2>/dev/null' EXIT INT TERM
     cd frontend
     npm run dev
     cd ..
 
-    kill $BACKEND_PID 2>/dev/null
+    kill "$BACKEND_PID" 2>/dev/null
 
 else
-    echo "=== EAP Simulator 启动脚本 (生产模式) ==="
+    echo "=== hh_eap_simualator 启动脚本 (生产模式) ==="
     echo
 
-    if [ ! -f "out/eap-simulator" ]; then
+    if [ ! -f "out/hh_eap_simualator" ]; then
         echo "❌ 错误: 未找到编译产物"
         echo "请先运行 ./build.sh 进行编译"
         exit 1
@@ -52,7 +85,7 @@ else
 
     echo "✅ 检查通过，开始启动..."
     echo
-    echo "🚀 启动 EAP Simulator..."
+    echo "🚀 启动 hh_eap_simualator..."
     echo "访问地址: http://localhost:8080"
     echo "默认账号: admin/Forever211 | PXJ158/eap123"
     echo
@@ -61,5 +94,5 @@ else
     echo
 
     cd out
-    DB_PATH=./database/eap.db ./eap-simulator
+    DB_PATH=./database/eap.db DB_KEY="$DB_KEY_VALUE" ./hh_eap_simualator
 fi

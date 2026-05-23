@@ -2,7 +2,7 @@
   <div class="login-container">
     <div class="login-card">
       <div class="login-header">
-        <h1>EAP Simulator</h1>
+        <h1>hh_eap_simualator</h1>
         <p>Semiconductor EAP Simulation System</p>
       </div>
       

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"eap-simulator/models"
+	"hh_eap_simualator/models"
 )
 
 type VendorRepository struct {

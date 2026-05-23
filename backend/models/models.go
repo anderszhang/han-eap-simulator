@@ -203,16 +203,19 @@ type FlowQuery struct {
 }
 
 type FlowRunRequest struct {
-	EngineID int `json:"engineId" binding:"required"`
+	EngineID         int               `json:"engineId" binding:"required"`
+	StartStepID      string            `json:"startStepId"`
+	InitialVariables map[string]string `json:"initialVariables"`
 }
 
 type FlowRunStatus struct {
-	FlowID     int    `json:"flowId"`
-	EngineID   int    `json:"engineId"`
-	Status     string `json:"status"`
-	CurrentIdx int    `json:"currentIdx"`
-	StepName   string `json:"stepName"`
-	Message    string `json:"message"`
+	FlowID       int    `json:"flowId"`
+	EngineID     int    `json:"engineId"`
+	Status       string `json:"status"`
+	CurrentIdx   int    `json:"currentIdx"`
+	StartStepIdx int    `json:"startStepIdx"`
+	StepName     string `json:"stepName"`
+	Message      string `json:"message"`
 }
 
 type FlowTemplate struct {
@@ -242,6 +245,28 @@ type FlowTemplateQuery struct {
 	Page     int    `form:"page"`
 	PageSize int    `form:"pageSize"`
 	Name     string `form:"name"`
+}
+
+type ChecklistGenerateFlowRequest struct {
+	TemplateID   int    `json:"templateId" binding:"required"`
+	FlowName     string `json:"flowName" binding:"required,max=100"`
+	FolderName   string `json:"folderName"`
+	SourceFolder string `json:"sourceFolder"`
+	Force        bool   `json:"force"`
+	Publish      bool   `json:"publish"`
+}
+
+type ChecklistGenerateFlowResponse struct {
+	FlowID      int64    `json:"flowId"`
+	FolderID    int64    `json:"folderId"`
+	BoundSteps  int      `json:"boundSteps"`
+	TotalSteps  int      `json:"totalSteps"`
+	Warnings    []string `json:"warnings"`
+	Published   bool     `json:"published"`
+	FlowName    string   `json:"flowName"`
+	FolderName  string   `json:"folderName"`
+	TemplateID  int      `json:"templateId"`
+	ChecklistID int      `json:"checklistId"`
 }
 
 type FlowFunction struct {

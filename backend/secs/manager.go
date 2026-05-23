@@ -18,8 +18,8 @@ import (
 	"github.com/arloliu/go-secs/sml"
 	"github.com/dop251/goja"
 
-	"eap-simulator/broadcast"
-	"eap-simulator/models"
+	"hh_eap_simualator/broadcast"
+	"hh_eap_simualator/models"
 )
 
 type EngineStatus string
@@ -639,6 +639,7 @@ type flowExec struct {
 	steps           []models.FlowStep
 	stepInterval    int
 	curIdx          int
+	startIdx        int
 	edgeNext        map[int]int
 	status          string
 	lastRecv        string
@@ -704,7 +705,7 @@ func collectFunctionIDs(steps []models.FlowStep) []int {
 	return ids
 }
 
-func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep, stepInterval int, edgesJSON string, onDone func()) {
+func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep, stepInterval int, edgesJSON string, startIdx int, initialVariables map[string]string, onDone func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	functionScripts := make(map[int]string)
@@ -725,14 +726,21 @@ func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep,
 		}
 	}
 
+	vars := make(map[string]string, len(initialVariables))
+	for name, value := range initialVariables {
+		vars[name] = value
+	}
+
 	exec := &flowExec{
 		flowID:          flowID,
 		engineID:        engineID,
 		steps:           steps,
 		stepInterval:    stepInterval,
+		curIdx:          startIdx,
+		startIdx:        startIdx,
 		edgeNext:        parseStepEdges(edgesJSON, len(steps)),
 		status:          "running",
-		vars:            make(map[string]string),
+		vars:            vars,
 		functionScripts: functionScripts,
 		cancel:          cancel,
 	}
@@ -830,11 +838,12 @@ func (m *Manager) broadcastFlowStatus(exec *flowExec) {
 		stepName = exec.steps[exec.curIdx].Name
 	}
 	status := &models.FlowRunStatus{
-		FlowID:     exec.flowID,
-		EngineID:   exec.engineID,
-		Status:     exec.status,
-		CurrentIdx: exec.curIdx,
-		StepName:   stepName,
+		FlowID:       exec.flowID,
+		EngineID:     exec.engineID,
+		Status:       exec.status,
+		CurrentIdx:   exec.curIdx,
+		StartStepIdx: exec.startIdx,
+		StepName:     stepName,
 	}
 	data, _ := json.Marshal(status)
 	broadcast.BroadcastFlowStatus(exec.engineID, data)
@@ -858,11 +867,12 @@ func (m *Manager) GetFlowStatus(flowID int) *models.FlowRunStatus {
 		stepName = exec.steps[exec.curIdx].Name
 	}
 	return &models.FlowRunStatus{
-		FlowID:     exec.flowID,
-		EngineID:   exec.engineID,
-		Status:     exec.status,
-		CurrentIdx: exec.curIdx,
-		StepName:   stepName,
+		FlowID:       exec.flowID,
+		EngineID:     exec.engineID,
+		Status:       exec.status,
+		CurrentIdx:   exec.curIdx,
+		StartStepIdx: exec.startIdx,
+		StepName:     stepName,
 	}
 }
 

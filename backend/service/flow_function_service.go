@@ -4,9 +4,9 @@ import (
 	"database/sql"
 	"errors"
 
-	"eap-simulator/models"
-	"eap-simulator/repository"
-	"eap-simulator/secs"
+	"hh_eap_simualator/models"
+	"hh_eap_simualator/repository"
+	"hh_eap_simualator/secs"
 )
 
 type FlowFunctionService struct {

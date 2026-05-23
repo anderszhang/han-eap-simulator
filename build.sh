@@ -1,10 +1,21 @@
 #!/bin/bash
 
-echo "=== EAP Simulator 构建和启动脚本 ==="
+echo "=== hh_eap_simualator 构建和启动脚本 ==="
 echo
 
 # 检查Go是否安装
-if ! command -v go &> /dev/null; then
+GO_CMD="go"
+if ! GO_VERSION_OUTPUT=$($GO_CMD version 2>&1); then
+    if [ -x "/snap/go/current/bin/go" ] && GO_VERSION_OUTPUT=$(/snap/go/current/bin/go version 2>&1); then
+        GO_CMD="/snap/go/current/bin/go"
+    else
+        echo "❌ 错误: Go 不可用"
+        echo "$GO_VERSION_OUTPUT"
+        exit 1
+    fi
+fi
+
+if [ -z "$GO_VERSION_OUTPUT" ]; then
     echo "❌ 错误: Go 未安装"
     exit 1
 fi
@@ -44,10 +55,10 @@ echo
 # 构建后端 (Linux)
 echo "🔧 构建后端 (Linux)..."
 cd backend
-go build -o ../out/eap-simulator .
+"$GO_CMD" build -o ../out/hh_eap_simualator .
 cd ..
 
-if [ ! -f "out/eap-simulator" ]; then
+if [ ! -f "out/hh_eap_simualator" ]; then
     echo "❌ Linux 后端构建失败"
     exit 1
 fi
@@ -57,10 +68,10 @@ echo "✅ Linux 后端构建成功"
 # 构建后端 (Windows)
 echo "🔧 构建后端 (Windows)..."
 cd backend
-GOOS=windows GOARCH=amd64 go build -o ../out/eap-simulator.exe .
+GOOS=windows GOARCH=amd64 "$GO_CMD" build -o ../out/hh_eap_simualator.exe .
 cd ..
 
-if [ ! -f "out/eap-simulator.exe" ]; then
+if [ ! -f "out/hh_eap_simualator.exe" ]; then
     echo "❌ Windows 后端构建失败"
     exit 1
 fi
@@ -109,25 +120,26 @@ if [ -f "$CONFIG_FILE" ]; then
     PORT=$(grep -o '"port"[[:space:]]*:[[:space:]]*[0-9]*' "$CONFIG_FILE" | grep -o '[0-9]*' | head -1)
 fi
 PORT=${PORT:-8080}
+DB_KEY=${DB_KEY:-"eap-simulator-2026"}
 
-PID_FILE="$(dirname "$0")/eap-simulator.pid"
+PID_FILE="$(dirname "$0")/hh_eap_simualator.pid"
 
 if [ -f "$PID_FILE" ]; then
     PID=$(cat "$PID_FILE")
     if ps -p "$PID" > /dev/null 2>&1; then
-        echo "EAP Simulator is already running (PID: $PID)"
+        echo "hh_eap_simualator is already running (PID: $PID)"
         echo "Access: http://localhost:$PORT"
         exit 1
     fi
 fi
 
-echo "Starting EAP Simulator on port $PORT..."
+echo "Starting hh_eap_simualator on port $PORT..."
 cd "$(dirname "$0")"
-PORT=":$PORT" nohup ./eap-simulator > eap-simulator.log 2>&1 &
-echo $! > eap-simulator.pid
+PORT=":$PORT" DB_KEY="$DB_KEY" nohup ./hh_eap_simualator > hh_eap_simualator.log 2>&1 &
+echo $! > hh_eap_simualator.pid
 echo "Started with PID: $!"
 echo "Access: http://localhost:$PORT"
-echo "Logs: eap-simulator.log"
+echo "Logs: hh_eap_simualator.log"
 SCRIPT
 chmod +x out/start.sh
 
@@ -135,21 +147,21 @@ cat > out/stop.sh << 'SCRIPT'
 #!/bin/bash
 set -e
 
-PID_FILE="$(dirname "$0")/eap-simulator.pid"
+PID_FILE="$(dirname "$0")/hh_eap_simualator.pid"
 
 if [ ! -f "$PID_FILE" ]; then
-    echo "EAP Simulator is not running (PID file not found)"
+    echo "hh_eap_simualator is not running (PID file not found)"
     exit 1
 fi
 
 PID=$(cat "$PID_FILE")
 if ! ps -p "$PID" > /dev/null 2>&1; then
-    echo "EAP Simulator is not running"
+    echo "hh_eap_simualator is not running"
     rm -f "$PID_FILE"
     exit 1
 fi
 
-echo "Stopping EAP Simulator (PID: $PID)..."
+echo "Stopping hh_eap_simualator (PID: $PID)..."
 kill "$PID"
 rm -f "$PID_FILE"
 echo "Stopped."
@@ -161,7 +173,7 @@ cat > out/restart.sh << 'SCRIPT'
 set -e
 
 DIR="$(dirname "$0")"
-echo "Restarting EAP Simulator..."
+echo "Restarting hh_eap_simualator..."
 "$DIR/stop.sh" || true
 sleep 1
 "$DIR/start.sh"
@@ -181,6 +193,7 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set "PORT=8080"
+if not defined DB_KEY set "DB_KEY=eap-simulator-2026"
 for /f "tokens=2 delims=:," %%a in ('type config.json ^| findstr /C:""port""') do (
     set "RAW=%%a"
     set "RAW=!RAW: =!"
@@ -188,47 +201,47 @@ for /f "tokens=2 delims=:," %%a in ('type config.json ^| findstr /C:""port""') d
     set "PORT=!RAW!"
 )
 
-if exist "eap-simulator.pid" (
-    set /p PID=<eap-simulator.pid
+if exist "hh_eap_simualator.pid" (
+    set /p PID=<hh_eap_simualator.pid
     tasklist /FI "PID eq !PID!" 2>nul | findstr "!PID!" >nul
     if !errorlevel! equ 0 (
-        echo EAP Simulator is already running (PID: !PID!)
+        echo hh_eap_simualator is already running (PID: !PID!)
         echo Access: http://localhost:!PORT!
         exit /b 1
     )
 )
 
-echo Starting EAP Simulator on port !PORT!...
+echo Starting hh_eap_simualator on port !PORT!...
 set "PORT=:!PORT!"
-start /B eap-simulator.exe > eap-simulator.log 2>&1
-for /f "tokens=2" %%a in ('tasklist /FI "IMAGENAME eq eap-simulator.exe" /FO LIST ^| findstr /C:"PID:"') do (
-    echo %%a > eap-simulator.pid
+start /B hh_eap_simualator.exe > hh_eap_simualator.log 2>&1
+for /f "tokens=2" %%a in ('tasklist /FI "IMAGENAME eq hh_eap_simualator.exe" /FO LIST ^| findstr /C:"PID:"') do (
+    echo %%a > hh_eap_simualator.pid
 )
 echo Started.
 echo Access: http://localhost:!PORT!
-echo Logs: eap-simulator.log
+echo Logs: hh_eap_simualator.log
 BATCH
 
 cat > out/stop.bat << 'BATCH'
 @echo off
 cd /d "%~dp0"
 
-if not exist "eap-simulator.pid" (
-    echo EAP Simulator is not running
+if not exist "hh_eap_simualator.pid" (
+    echo hh_eap_simualator is not running
     exit /b 1
 )
 
-set /p PID=<eap-simulator.pid
-echo Stopping EAP Simulator (PID: %PID%)...
+set /p PID=<hh_eap_simualator.pid
+echo Stopping hh_eap_simualator (PID: %PID%)...
 taskkill /PID %PID% /F >nul 2>&1
-del eap-simulator.pid
+del hh_eap_simualator.pid
 echo Stopped.
 BATCH
 
 cat > out/restart.bat << 'BATCH'
 @echo off
 cd /d "%~dp0"
-echo Restarting EAP Simulator...
+echo Restarting hh_eap_simualator...
 call stop.bat
 ping -n 2 127.0.0.1 >nul
 call start.bat

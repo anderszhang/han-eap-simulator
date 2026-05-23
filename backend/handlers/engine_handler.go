@@ -5,10 +5,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"eap-simulator/models"
-	"eap-simulator/secs"
-	"eap-simulator/service"
-	"eap-simulator/utils"
+	"hh_eap_simualator/models"
+	"hh_eap_simualator/secs"
+	"hh_eap_simualator/service"
+	"hh_eap_simualator/utils"
 )
 
 type EngineHandler struct {

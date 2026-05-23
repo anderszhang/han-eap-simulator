@@ -7,7 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
-	"eap-simulator/broadcast"
+	"hh_eap_simualator/broadcast"
 )
 
 // WebSocket upgrader

@@ -1,7 +1,7 @@
 {
-  "name": "eap-simulator-frontend",
+  "name": "hh_eap_simualator-frontend",
   "version": "1.0.0",
-  "description": "EAP Simulator Frontend",
+  "description": "hh_eap_simualator Frontend",
   "main": "index.js",
   "scripts": {
     "dev": "vite",

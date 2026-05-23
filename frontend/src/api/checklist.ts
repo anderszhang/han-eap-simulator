@@ -111,5 +111,9 @@ export const checklistApi = {
 
   generateSML(id: number, data: { folderName: string; sourceFolder?: string; force?: boolean }): Promise<any> {
     return api.post(`/checklist/${id}/generate-sml`, data)
+  },
+
+  generateFlow(id: number, data: { templateId: number; flowName: string; folderName?: string; sourceFolder?: string; force?: boolean; publish?: boolean }): Promise<any> {
+    return api.post(`/checklist/${id}/generate-flow`, data)
   }
 }
