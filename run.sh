@@ -1,5 +1,14 @@
 #!/bin/bash
 
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ -f "$ROOT_DIR/.env.local" ]; then
+    set -a
+    . "$ROOT_DIR/.env.local"
+    set +a
+fi
+
+FRONTEND_DIR=${FRONTEND_DIR:-"$ROOT_DIR/../hh-eap-simulator-community"}
 MODE=${1:-"prod"}
 DB_PATH_VALUE=${DB_PATH:-"./database/eap.db"}
 DB_KEY_VALUE=${DB_KEY:-""}
@@ -21,7 +30,7 @@ if [ $? -ne 0 ] && [ -x "/snap/go/current/bin/go" ]; then
 fi
 
 if [ "$MODE" = "migrate" ]; then
-    echo "=== hh_eap_simualator 数据库迁移 ==="
+    echo "=== HH EAP Simulator 数据库迁移 ==="
     echo
     echo "📦 执行迁移..."
     echo "数据库: $DB_PATH_VALUE"
@@ -31,12 +40,12 @@ if [ "$MODE" = "migrate" ]; then
         echo "$GO_VERSION_OUTPUT"
         exit 1
     fi
-    cd backend
+    cd "$ROOT_DIR/backend"
     DB_PATH="$DB_PATH_VALUE" DB_KEY="$DB_KEY_VALUE" "$GO_CMD" run main.go migrate up
-    cd ..
+    cd "$ROOT_DIR"
 
 elif [ "$MODE" = "dev" ]; then
-    echo "=== hh_eap_simualator 启动脚本 (Dev 模式) ==="
+    echo "=== HH EAP Simulator 启动脚本 (Dev 模式) ==="
     echo
 
     echo "🚀 启动后端开发服务器..."
@@ -45,12 +54,17 @@ elif [ "$MODE" = "dev" ]; then
         echo "$GO_VERSION_OUTPUT"
         exit 1
     fi
+    if [ ! -f "$FRONTEND_DIR/package.json" ]; then
+        echo "❌ 未找到前端仓库: $FRONTEND_DIR"
+        echo "可通过 FRONTEND_DIR 指定前端工作副本路径"
+        exit 1
+    fi
 
-    cd backend
+    cd "$ROOT_DIR/backend"
     BACKEND_LOG="/tmp/eap_backend_dev.log"
-    DB_PATH=./database/eap.db DB_KEY="$DB_KEY_VALUE" DEV_MODE=1 LOG_DIR=./logs "$GO_CMD" run main.go > "$BACKEND_LOG" 2>&1 &
+    DB_PATH="$DB_PATH_VALUE" DB_KEY="$DB_KEY_VALUE" DEV_MODE=1 LOG_DIR=./logs "$GO_CMD" run main.go > "$BACKEND_LOG" 2>&1 &
     BACKEND_PID=$!
-    cd ..
+    cd "$ROOT_DIR"
 
     echo "⏳ 等待后端启动..."
     sleep 2
@@ -65,25 +79,25 @@ elif [ "$MODE" = "dev" ]; then
 
     echo "✅ 后端已启动: http://localhost:8080"
 
-    echo "🚀 启动前端开发服务器..."
+    echo "🚀 启动前端开发服务器: $FRONTEND_DIR"
     trap 'kill "$BACKEND_PID" 2>/dev/null' EXIT INT TERM
-    cd frontend
+    cd "$FRONTEND_DIR"
     npm run dev
-    cd ..
+    cd "$ROOT_DIR"
 
     kill "$BACKEND_PID" 2>/dev/null
 
 else
-    echo "=== hh_eap_simualator 启动脚本 (生产模式) ==="
+    echo "=== HH EAP Simulator 启动脚本 (生产模式) ==="
     echo
 
-    if [ ! -f "out/hh_eap_simualator" ]; then
+    if [ ! -f "$ROOT_DIR/out/hh_eap_simualator" ]; then
         echo "❌ 错误: 未找到编译产物"
         echo "请先运行 ./build.sh 进行编译"
         exit 1
     fi
 
-    if [ ! -d "out/frontend/dist" ]; then
+    if [ ! -d "$ROOT_DIR/out/frontend/dist" ]; then
         echo "❌ 错误: 未找到前端构建产物"
         echo "请先运行 ./build.sh 进行编译"
         exit 1
@@ -91,7 +105,7 @@ else
 
     echo "✅ 检查通过，开始启动..."
     echo
-    echo "🚀 启动 hh_eap_simualator..."
+    echo "🚀 启动 HH EAP Simulator..."
     echo "访问地址: http://localhost:8080"
     echo "管理员账号: ${INITIAL_ADMIN_USERNAME:-admin}（密码由 INITIAL_ADMIN_PASSWORD 在首次初始化时设置）"
     echo
@@ -99,6 +113,6 @@ else
     echo "按 Ctrl+C 停止服务"
     echo
 
-    cd out
+    cd "$ROOT_DIR/out"
     DB_PATH=./database/eap.db DB_KEY="$DB_KEY_VALUE" ./hh_eap_simualator
 fi

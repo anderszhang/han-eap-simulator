@@ -1,7 +1,14 @@
 #!/bin/bash
 
-echo "=== hh_eap_simualator 内部完整构建脚本 ==="
+set -e
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FRONTEND_DIR=${FRONTEND_DIR:-"$ROOT_DIR/../hh-eap-simulator-community"}
+cd "$ROOT_DIR"
+
+echo "=== HH EAP Simulator 内部完整构建脚本 ==="
 echo "注意: 本脚本会复制私有 migrations，仅用于内部构建；公开发行请使用 ./build-public-release.sh"
+echo "前端源码: $FRONTEND_DIR"
 echo
 
 # 检查Go是否安装
@@ -26,6 +33,11 @@ if ! command -v npm &> /dev/null; then
     echo "❌ 错误: npm 未安装"
     exit 1
 fi
+if [ ! -f "$FRONTEND_DIR/package.json" ]; then
+    echo "❌ 错误: 未找到前端仓库: $FRONTEND_DIR"
+    echo "可通过 FRONTEND_DIR 指定前端工作副本路径"
+    exit 1
+fi
 
 echo "✅ 环境检查通过"
 echo
@@ -37,19 +49,16 @@ mkdir -p out/frontend
 
 # 构建前端
 echo "📦 构建前端..."
-cd frontend
-npm install
-npm run build
-cd ..
+(cd "$FRONTEND_DIR" && npm ci && npm run build)
 
-if [ ! -d "frontend/dist" ]; then
+if [ ! -d "$FRONTEND_DIR/dist" ]; then
     echo "❌ 前端构建失败"
     exit 1
 fi
 
 # 复制前端构建产物到 out 目录
 echo "📋 复制前端文件到 out/frontend..."
-cp -r frontend/dist out/frontend/
+cp -r "$FRONTEND_DIR/dist" out/frontend/
 echo "✅ 前端构建成功"
 echo
 
@@ -133,13 +142,13 @@ PID_FILE="$(dirname "$0")/hh_eap_simualator.pid"
 if [ -f "$PID_FILE" ]; then
     PID=$(cat "$PID_FILE")
     if ps -p "$PID" > /dev/null 2>&1; then
-        echo "hh_eap_simualator is already running (PID: $PID)"
+        echo "HH EAP Simulator is already running (PID: $PID)"
         echo "Access: http://localhost:$PORT"
         exit 1
     fi
 fi
 
-echo "Starting hh_eap_simualator on port $PORT..."
+echo "Starting HH EAP Simulator on port $PORT..."
 cd "$(dirname "$0")"
 PORT=":$PORT" DB_KEY="$DB_KEY" nohup ./hh_eap_simualator > hh_eap_simualator.log 2>&1 &
 echo $! > hh_eap_simualator.pid
@@ -156,18 +165,18 @@ set -e
 PID_FILE="$(dirname "$0")/hh_eap_simualator.pid"
 
 if [ ! -f "$PID_FILE" ]; then
-    echo "hh_eap_simualator is not running (PID file not found)"
+    echo "HH EAP Simulator is not running (PID file not found)"
     exit 1
 fi
 
 PID=$(cat "$PID_FILE")
 if ! ps -p "$PID" > /dev/null 2>&1; then
-    echo "hh_eap_simualator is not running"
+    echo "HH EAP Simulator is not running"
     rm -f "$PID_FILE"
     exit 1
 fi
 
-echo "Stopping hh_eap_simualator (PID: $PID)..."
+echo "Stopping HH EAP Simulator (PID: $PID)..."
 kill "$PID"
 rm -f "$PID_FILE"
 echo "Stopped."
@@ -179,7 +188,7 @@ cat > out/restart.sh << 'SCRIPT'
 set -e
 
 DIR="$(dirname "$0")"
-echo "Restarting hh_eap_simualator..."
+echo "Restarting HH EAP Simulator..."
 "$DIR/stop.sh" || true
 sleep 1
 "$DIR/start.sh"
@@ -215,13 +224,13 @@ if exist "hh_eap_simualator.pid" (
     set /p PID=<hh_eap_simualator.pid
     tasklist /FI "PID eq !PID!" 2>nul | findstr "!PID!" >nul
     if !errorlevel! equ 0 (
-        echo hh_eap_simualator is already running (PID: !PID!)
+        echo HH EAP Simulator is already running (PID: !PID!)
         echo Access: http://localhost:!PORT!
         exit /b 1
     )
 )
 
-echo Starting hh_eap_simualator on port !PORT!...
+echo Starting HH EAP Simulator on port !PORT!...
 set "PORT=:!PORT!"
 start /B hh_eap_simualator.exe > hh_eap_simualator.log 2>&1
 for /f "tokens=2" %%a in ('tasklist /FI "IMAGENAME eq hh_eap_simualator.exe" /FO LIST ^| findstr /C:"PID:"') do (
@@ -237,12 +246,12 @@ cat > out/stop.bat << 'BATCH'
 cd /d "%~dp0"
 
 if not exist "hh_eap_simualator.pid" (
-    echo hh_eap_simualator is not running
+    echo HH EAP Simulator is not running
     exit /b 1
 )
 
 set /p PID=<hh_eap_simualator.pid
-echo Stopping hh_eap_simualator (PID: %PID%)...
+echo Stopping HH EAP Simulator (PID: %PID%)...
 taskkill /PID %PID% /F >nul 2>&1
 del hh_eap_simualator.pid
 echo Stopped.
@@ -251,7 +260,7 @@ BATCH
 cat > out/restart.bat << 'BATCH'
 @echo off
 cd /d "%~dp0"
-echo Restarting hh_eap_simualator...
+echo Restarting HH EAP Simulator...
 call stop.bat
 ping -n 2 127.0.0.1 >nul
 call start.bat

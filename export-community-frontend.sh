@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-DESTINATION=${1:-../eap-simulator-community}
+DESTINATION=${1:-../hh-eap-simulator-community}
 
 if [ -e "$DESTINATION" ]; then
     echo "Destination already exists: $DESTINATION"
