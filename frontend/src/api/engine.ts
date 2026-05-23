@@ -1,7 +1,9 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosHeaders } from 'axios'
 
+import { apiBaseURL } from '../utils/runtimeConfig'
+
 const api: AxiosInstance = axios.create({
-  baseURL: 'http://localhost:8080/api',
+  baseURL: apiBaseURL,
   timeout: 10000
 })
 

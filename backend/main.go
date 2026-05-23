@@ -305,8 +305,13 @@ func main() {
 	r.Use(middleware.Logger())
 	r.Use(middleware.ErrorHandler())
 
-	r.Static("/assets", "/home/anders/playground/eap_simulator/out/frontend/dist/assets")
-	r.StaticFile("/", "/home/anders/playground/eap_simulator/out/frontend/dist/index.html")
+	frontendDistDir := os.Getenv("FRONTEND_DIST_DIR")
+	if frontendDistDir == "" {
+		frontendDistDir = "./frontend/dist"
+	}
+	frontendIndexPath := filepath.Join(frontendDistDir, "index.html")
+	r.Static("/assets", filepath.Join(frontendDistDir, "assets"))
+	r.StaticFile("/", frontendIndexPath)
 	r.NoRoute(func(c *gin.Context) {
 		// If it's an API route, return 404 JSON
 		if len(c.Request.URL.Path) >= 4 && c.Request.URL.Path[:4] == "/api" {
@@ -314,7 +319,7 @@ func main() {
 			return
 		}
 		// For frontend routes, serve index.html
-		c.File("./frontend/dist/index.html")
+		c.File(frontendIndexPath)
 	})
 
 	addr := cfg.Server.Port
@@ -550,13 +555,13 @@ func upgradeLegacyPasswords(db *sql.DB, authCfg config.AuthConfig) error {
 
 		password := user.password
 		status := ""
-		if user.username == "admin" && user.password == "Forever211" {
+		if user.id == 1 && user.username == "admin" {
 			if err := validateInitialAdminPassword(authCfg.InitialAdminPassword); err != nil {
 				return fmt.Errorf("existing default admin credential must be replaced: %w", err)
 			}
 			password = authCfg.InitialAdminPassword
 		}
-		if user.username == "PXJ158" && user.password == "eap123" {
+		if user.username == "PXJ158" {
 			status = "disabled"
 		}
 

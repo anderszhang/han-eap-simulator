@@ -1,0 +1,61 @@
+#!/bin/bash
+set -euo pipefail
+
+PUBLIC_MIGRATIONS_DIR=${PUBLIC_MIGRATIONS_DIR:-}
+OUTPUT_DIR=${PUBLIC_OUTPUT_DIR:-out-public}
+
+if [ -z "$PUBLIC_MIGRATIONS_DIR" ]; then
+    echo "PUBLIC_MIGRATIONS_DIR is required."
+    echo "Public release builds must use a reviewed, sanitized migration directory."
+    exit 1
+fi
+
+if [ ! -d "$PUBLIC_MIGRATIONS_DIR" ]; then
+    echo "Sanitized migration directory not found: $PUBLIC_MIGRATIONS_DIR"
+    exit 1
+fi
+
+PRIVATE_MIGRATIONS_DIR="$(readlink -f backend/migrations)"
+RELEASE_MIGRATIONS_DIR="$(readlink -f "$PUBLIC_MIGRATIONS_DIR")"
+if [ "$PRIVATE_MIGRATIONS_DIR" = "$RELEASE_MIGRATIONS_DIR" ]; then
+    echo "Refusing to package backend/migrations in a public release."
+    exit 1
+fi
+
+GO_CMD=${GO_CMD:-go}
+command -v npm >/dev/null 2>&1 || { echo "npm is required."; exit 1; }
+"$GO_CMD" version >/dev/null
+
+rm -rf "$OUTPUT_DIR"
+mkdir -p "$OUTPUT_DIR/frontend" "$OUTPUT_DIR/database"
+
+echo "Building frontend..."
+(cd frontend && npm ci && npm run build)
+cp -r frontend/dist "$OUTPUT_DIR/frontend/"
+
+echo "Building backend binary for the current platform..."
+(cd backend && "$GO_CMD" test ./... && "$GO_CMD" build -o "../$OUTPUT_DIR/eap-simulator" .)
+
+echo "Packaging reviewed public migrations..."
+cp -r "$PUBLIC_MIGRATIONS_DIR" "$OUTPUT_DIR/migrations"
+
+cp .env.example "$OUTPUT_DIR/.env.example"
+cp VERSION "$OUTPUT_DIR/" 2>/dev/null || true
+
+cat > "$OUTPUT_DIR/README.txt" <<'EOF'
+EAP Simulator binary distribution
+
+This package contains a prebuilt backend binary and matching frontend assets.
+Before first start, configure:
+  JWT_SECRET                 required, at least 32 characters
+  INITIAL_ADMIN_PASSWORD     required for new databases, at least 12 characters
+  DB_KEY                     recommended for an encrypted local database
+
+Example:
+  JWT_SECRET='replace-with-a-random-signing-secret-at-least-32-characters' \
+  INITIAL_ADMIN_PASSWORD='replace-with-a-strong-password' \
+  DB_KEY='replace-with-a-database-key' \
+  ./eap-simulator
+EOF
+
+echo "Public release package prepared in $OUTPUT_DIR"

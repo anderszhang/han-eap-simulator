@@ -31,7 +31,7 @@
 #### 生产模式（推荐用于部署）
 
 ```bash
-# 步骤1: 构建前后端
+# 内部完整构建，包含当前私有 migrations 数据
 ./build.sh
 
 # 步骤2: 启动应用（使用编译好的静态文件）
@@ -150,9 +150,20 @@ Content-Type: application/json
 | `DB_PATH` | SQLite 数据库路径 | 可选 |
 | `DB_KEY` | SQLite 加密密钥 | 部署时应显式配置 |
 | `CORS_ALLOWED_ORIGINS` | 跨域允许来源，逗号分隔 | 独立部署前端时配置 |
+| `FRONTEND_DIST_DIR` | 后端托管的前端构建目录 | 可选，默认 `./frontend/dist` |
 
 已有数据库中的明文密码会在服务启动时升级为 bcrypt 哈希。若数据库仍包含历史默认管理员密码，启动时必须传入新的 `INITIAL_ADMIN_PASSWORD`；历史演示用户将被禁用。
 如果已有数据库使用 `DB_KEY` 加密，升级启动时必须继续提供原密钥；启动脚本不再内置数据库密钥。
+
+## 公开发行包
+
+当前 `backend/migrations/` 和 `resource/` 含有暂不可公开的数据，不得复制到 public 仓库或公开 Release。公开发行构建必须提供经过审查和脱敏的迁移目录：
+
+```bash
+PUBLIC_MIGRATIONS_DIR=/path/to/sanitized-migrations ./build-public-release.sh
+```
+
+该脚本会拒绝直接使用 `backend/migrations/`，只打包前端产物、后端二进制、空数据库目录和指定的公开迁移文件。在可公开种子准备完成前，不生成可对外下载的完整运行包。
 
 ## 开发说明
 

@@ -1,6 +1,8 @@
 import { ref, onUnmounted } from 'vue'
 import { ElMessage, ElNotification } from 'element-plus'
 
+import { engineWebSocketURL } from '../utils/runtimeConfig'
+
 export interface EngineConnectionCallbacks {
   onMessage?: (engineId: number, message: string) => void
   onStatus?: (engineId: number, status: string) => void
@@ -41,10 +43,7 @@ export function useWebSocket(callbacks?: EngineConnectionCallbacks) {
     if (connections.value.has(engine.id)) return
 
     try {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const host = import.meta.env.DEV ? 'localhost:8080' : window.location.host
-      const wsUrl = `${protocol}//${host}/api/ws/engine/${engine.id}`
-      const ws = new WebSocket(wsUrl)
+      const ws = new WebSocket(engineWebSocketURL(engine.id))
 
       ws.onopen = () => {
         connections.value.set(engine.id, { ws, engine })

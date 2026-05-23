@@ -53,7 +53,7 @@ func TestConfigureBootstrapAdmin(t *testing.T) {
 
 func TestUpgradeLegacyDefaultPasswords(t *testing.T) {
 	db := openUsersTestDB(t)
-	if _, err := db.Exec("INSERT INTO users VALUES (1, 'admin', 'Forever211', 'enabled'), (61, 'PXJ158', 'eap123', 'enabled')"); err != nil {
+	if _, err := db.Exec("INSERT INTO users VALUES (1, 'admin', 'legacy-admin-password', 'enabled'), (61, 'PXJ158', 'legacy-demo-password', 'enabled')"); err != nil {
 		t.Fatalf("INSERT users error = %v", err)
 	}
 
@@ -72,7 +72,7 @@ func TestUpgradeLegacyDefaultPasswords(t *testing.T) {
 	if !utils.VerifyPassword(adminHash, "replacement-password") {
 		t.Fatal("default admin password was not replaced and hashed")
 	}
-	if !utils.VerifyPassword(demoHash, "eap123") || demoStatus != "disabled" {
+	if !utils.VerifyPassword(demoHash, "legacy-demo-password") || demoStatus != "disabled" {
 		t.Fatalf("demo user was not disabled after hash upgrade, status = %q", demoStatus)
 	}
 }

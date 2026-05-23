@@ -264,6 +264,7 @@ import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
 import { engineApi } from '../api/engine'
 import { flowApi } from '../api/flow'
+import { engineWebSocketURL } from '../utils/runtimeConfig'
 import type { Flow, FlowRunStatus } from '../types'
 import FlowNode from './flow-editor/FlowNode.vue'
 
@@ -549,11 +550,7 @@ function connectWs() {
   const engine = engines.value.find((e: any) => e.id === selectedEngineId.value)
   if (!engine) return
 
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const host = import.meta.env.DEV ? 'localhost:8080' : window.location.host
-  const wsUrl = `${protocol}//${host}/api/ws/engine/${engine.id}`
-
-  ws = new WebSocket(wsUrl)
+  ws = new WebSocket(engineWebSocketURL(engine.id))
   ws.onopen = () => {
     wsConnected.value = true
     addLog(`--- Connected to ${engine.engineName} ---`)

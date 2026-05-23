@@ -1,6 +1,7 @@
 #!/bin/bash
 
-echo "=== hh_eap_simualator 构建和启动脚本 ==="
+echo "=== hh_eap_simualator 内部完整构建脚本 ==="
+echo "注意: 本脚本会复制私有 migrations，仅用于内部构建；公开发行请使用 ./build-public-release.sh"
 echo
 
 # 检查Go是否安装
