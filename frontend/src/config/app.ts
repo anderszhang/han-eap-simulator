@@ -1,5 +1,5 @@
 export const APP_INFO = {
-  name: 'hh_eap_simualator',
+  name: 'EAP Simulator',
   description: 'Semiconductor EAP Simulation System',
   author: 'anderszhang',
   wechat: 'Imanders',

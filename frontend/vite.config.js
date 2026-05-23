@@ -1,9 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import fs from 'fs'
-import path from 'path'
 
-const version = fs.readFileSync(path.resolve(__dirname, '../VERSION'), 'utf-8').trim()
+const version = process.env.npm_package_version || 'dev'
 
 export default defineConfig({
   plugins: [vue()],
@@ -15,7 +13,8 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
-        changeOrigin: true
+        changeOrigin: true,
+        ws: true
       }
     }
   },

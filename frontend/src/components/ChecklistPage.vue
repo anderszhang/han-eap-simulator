@@ -193,6 +193,7 @@ import { vendorApi } from '../api/vendor'
 import { smlApi } from '../api/sml'
 import { userApi } from '../api/user'
 import { useCurrentUser } from '../composables/useCurrentUser'
+import { checklistTemplateURL } from '../utils/runtimeConfig'
 import type { Checklist, Vendor, EquipmentModel } from '../types'
 import type { UploadFile } from 'element-plus'
 
@@ -452,8 +453,12 @@ const handleSubmit = async () => {
 }
 
 const handleDownloadTemplate = () => {
+  if (!checklistTemplateURL) {
+    ElMessage.warning('No public checklist template is currently available')
+    return
+  }
   const link = document.createElement('a')
-  link.href = '/checklist_template.xlsm'
+  link.href = checklistTemplateURL
   link.download = 'checklist_template.xlsm'
   link.click()
 }

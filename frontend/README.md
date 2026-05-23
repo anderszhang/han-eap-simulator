@@ -21,6 +21,7 @@ Copy `.env.example` to an appropriate local environment file and set:
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | REST API base URL | `/api` |
 | `VITE_WS_BASE_URL` | WebSocket base ending in `/api/ws` | same-origin `/api/ws` |
+| `VITE_CHECKLIST_TEMPLATE_URL` | Reviewed public Excel template download URL | unavailable |
 
 For a standalone frontend accessing another origin:
 
@@ -38,3 +39,6 @@ npm run build
 
 The backend implementation and prebuilt application distributions are licensed
 and released separately from this frontend source tree.
+
+The internal checklist Excel template is intentionally excluded until a
+reviewed public template is available.

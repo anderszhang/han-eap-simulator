@@ -32,6 +32,7 @@ mkdir -p "$OUTPUT_DIR/frontend" "$OUTPUT_DIR/database"
 echo "Building frontend..."
 (cd frontend && npm ci && npm run build)
 cp -r frontend/dist "$OUTPUT_DIR/frontend/"
+rm -f "$OUTPUT_DIR/frontend/dist/checklist_template.xlsm"
 
 echo "Building backend binary for the current platform..."
 (cd backend && "$GO_CMD" test ./... && "$GO_CMD" build -o "../$OUTPUT_DIR/eap-simulator" .)

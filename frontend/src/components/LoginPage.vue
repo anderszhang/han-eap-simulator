@@ -2,7 +2,7 @@
   <div class="login-container">
     <div class="login-card">
       <div class="login-header">
-        <h1>hh_eap_simualator</h1>
+        <h1>EAP Simulator</h1>
         <p>Semiconductor EAP Simulation System</p>
       </div>
       
@@ -115,11 +115,6 @@
       </form>
       
       <div class="login-footer">
-        <template v-if="isDev">
-          <p>Test accounts:</p>
-          <p>admin / Forever211 (Admin)</p>
-          <p>PXJ158 / eap123 (User)</p>
-        </template>
         <p class="version">v{{ appVersion }}</p>
       </div>
     </div>
@@ -149,8 +144,6 @@ const registerForm = ref({
 const isRegister = ref(false)
 const loading = ref<boolean>(false)
 const error = ref<string>('')
-const isDev = import.meta.env.DEV
-
 const showLoginPwd = ref(false)
 const showRegPwd = ref(false)
 const showRegConfirm = ref(false)

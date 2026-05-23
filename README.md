@@ -165,6 +165,14 @@ PUBLIC_MIGRATIONS_DIR=/path/to/sanitized-migrations ./build-public-release.sh
 
 该脚本会拒绝直接使用 `backend/migrations/`，只打包前端产物、后端二进制、空数据库目录和指定的公开迁移文件。在可公开种子准备完成前，不生成可对外下载的完整运行包。
 
+公开前端仓库初次生成使用：
+
+```bash
+./export-community-frontend.sh ../eap-simulator-community
+```
+
+导出脚本会创建独立且不继承当前历史的 Git 仓库，并排除内部 Excel 模板及 agent 开发说明。
+
 ## 开发说明
 
 1. 后端运行在 `http://localhost:8080`（从 backend/ 目录启动）

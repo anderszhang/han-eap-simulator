@@ -205,7 +205,7 @@ watch(() => route.path, (path) => {
         '/vendors': 'Vendor & Model',
         '/checklist': 'Checklist'
      }
-   return titles[path] || 'hh_eap_simualator'
+   return titles[path] || 'EAP Simulator'
  }
 
 const showPwdDialog = ref(false)
