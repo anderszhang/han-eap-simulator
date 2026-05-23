@@ -218,6 +218,7 @@
               highlight-current-row
               :row-class-name="getTableRowClassName"
               @row-click="onTableRowClick"
+              @row-dblclick="onTableRowDoubleClick"
               class="node-table"
             >
               <el-table-column type="index" width="32" align="center" />
@@ -261,6 +262,8 @@
           :snap-to-grid="true"
           :snap-grid="[20, 20]"
           :selection-key-code="interactionMode === 'select'"
+          :multi-selection-key-code="['Meta', 'Control']"
+          :delete-key-code="null"
           :pan-on-drag="interactionMode === 'pan'"
           :pan-activation-key-code="null"
           :pan-on-scroll="true"
@@ -270,6 +273,7 @@
           @pane-click="onPaneClick"
           @connect="onConnect"
           @edge-click="onEdgeClick"
+          @node-drag-start="onNodeDragStart"
           @node-drag-stop="onNodeDragStop"
         >
           <template #node-send="props">
@@ -290,7 +294,44 @@
             <template #default>
               <button
                 class="vue-flow__controls-button"
-                :title="interactionMode === 'select' ? 'Switch to Pan' : 'Switch to Select'"
+                title="Undo layout or graph action (Ctrl/Cmd+Z)"
+                :disabled="!canUndoGraph"
+                @click="undoGraph"
+              >
+                <el-icon><RefreshLeft /></el-icon>
+              </button>
+              <button
+                class="vue-flow__controls-button"
+                title="Redo layout or graph action (Ctrl/Cmd+Shift+Z)"
+                :disabled="!canRedoGraph"
+                @click="redoGraph"
+              >
+                <el-icon><RefreshRight /></el-icon>
+              </button>
+              <el-dropdown class="layout-dropdown" trigger="click" placement="top-start" @command="onLayoutCommand">
+                <button
+                  class="vue-flow__controls-button"
+                  title="Arrange nodes"
+                >
+                  <el-icon><Operation /></el-icon>
+                </button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="alignCenter" :disabled="selectedNodes.length < 2">
+                      Align selected centers
+                    </el-dropdown-item>
+                    <el-dropdown-item command="distributeVertical" :disabled="selectedNodes.length < 2">
+                      Distribute selected vertically
+                    </el-dropdown-item>
+                    <el-dropdown-item divided command="arrangeAll" :disabled="nodes.length < 2">
+                      Arrange all nodes
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+              <button
+                class="vue-flow__controls-button"
+                :title="interactionMode === 'select' ? 'Switch to Pan' : 'Select nodes; drag or Ctrl/Cmd-click for multiple'"
                 @click="interactionMode = interactionMode === 'select' ? 'pan' : 'select'"
               >
                 <el-icon v-if="interactionMode === 'select'"><Rank /></el-icon>
@@ -589,7 +630,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ArrowLeft, ArrowRight, Check, Delete, Promotion, Message, Clock,
   Connection, InfoFilled, Plus, VideoPlay, Upload, CircleCheck, MoreFilled,
-  Grid, Tickets, Setting, Rank, View, Hide
+  Grid, Tickets, Setting, Rank, View, Hide, RefreshLeft, RefreshRight, Operation
 } from '@element-plus/icons-vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -626,7 +667,10 @@ const router = useRouter()
 const route = useRoute()
 
 // ===== VueFlow =====
-const { addNodes, addEdges, project, removeNodes, onNodesChange } = useVueFlow()
+const {
+  addNodes, addEdges, project, removeNodes, onNodesChange,
+  findNode, removeSelectedElements, addSelectedNodes, setCenter, getViewport,
+} = useVueFlow()
 const vueFlowRef = ref()
 
 const nodes = ref<Node<{ stepType: string; name: string; config: Record<string, any>; label: string }>[]>([])
@@ -666,9 +710,12 @@ const showMiniMap = ref(true)
 const editorBodyRef = ref<HTMLElement>()
 const leftSidebarWidth = ref(240)
 const rightSidebarWidth = ref(332)
+const isDraggingNodes = ref(false)
 
 const MIN_SIDEBAR_WIDTH = 180
 const MAX_SIDEBAR_RATIO = 0.38
+const LAYOUT_GRID = 20
+const LAYOUT_ROW_GAP = 140
 let flowResizing: 'left' | 'right' | null = null
 let flowResizeStartX = 0
 let flowResizeStartWidth = 0
@@ -858,6 +905,106 @@ const stepTypes = [
 // ===== Selected Node =====
 const selectedNode = ref<GraphNode | null>(null)
 const selectedEdgeId = ref<string | null>(null)
+const selectedNodes = computed(() => nodes.value.filter(n => (n as GraphNode).selected))
+
+type GraphSnapshot = {
+  nodes: Node[]
+  edges: Edge[]
+}
+
+const graphHistoryIndex = ref(-1)
+const graphHistory = ref<GraphSnapshot[]>([])
+const canUndoGraph = computed(() => graphHistoryIndex.value > 0)
+const canRedoGraph = computed(() => graphHistoryIndex.value >= 0 && graphHistoryIndex.value < graphHistory.value.length - 1)
+let restoringGraphSnapshot = false
+let savedEditorSignature = ''
+
+function cloneValue<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value))
+}
+
+function getPersistedNodes(): Node[] {
+  return nodes.value.map(node => ({
+    id: node.id,
+    type: node.type,
+    position: { x: node.position.x, y: node.position.y },
+    data: cloneValue(node.data || {}),
+  }))
+}
+
+function getPersistedEdges(): Edge[] {
+  return edges.value
+    .filter(edge => !edge.id.startsWith('_rule_'))
+    .map(edge => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      animated: true,
+      style: { stroke: '#409eff', strokeWidth: 2 },
+    }))
+}
+
+function captureGraphSnapshot(): GraphSnapshot {
+  return {
+    nodes: getPersistedNodes(),
+    edges: getPersistedEdges(),
+  }
+}
+
+function graphSnapshotKey(snapshot: GraphSnapshot): string {
+  return JSON.stringify(snapshot)
+}
+
+const editorSignature = computed(() => JSON.stringify({
+  name: flowName.value,
+  description: flowDescription.value,
+  stepInterval: stepInterval.value,
+  commMode: commMode.value,
+  graph: captureGraphSnapshot(),
+}))
+const graphSignature = computed(() => graphSnapshotKey(captureGraphSnapshot()))
+
+function resetGraphHistory() {
+  graphHistory.value = [captureGraphSnapshot()]
+  graphHistoryIndex.value = 0
+}
+
+function recordGraphHistory() {
+  if (restoringGraphSnapshot || isLoadingFlow.value || isHydratingFlow.value || isDraggingNodes.value) return
+  const snapshot = captureGraphSnapshot()
+  const activeSnapshot = graphHistory.value[graphHistoryIndex.value]
+  if (activeSnapshot && graphSnapshotKey(activeSnapshot) === graphSnapshotKey(snapshot)) return
+  graphHistory.value = graphHistory.value.slice(0, graphHistoryIndex.value + 1)
+  graphHistory.value.push(snapshot)
+  if (graphHistory.value.length > 60) {
+    graphHistory.value.shift()
+  }
+  graphHistoryIndex.value = graphHistory.value.length - 1
+}
+
+async function restoreGraphSnapshot(snapshot: GraphSnapshot) {
+  restoringGraphSnapshot = true
+  selectedNode.value = null
+  selectedEdgeId.value = null
+  nodes.value = cloneValue(snapshot.nodes)
+  edges.value = cloneValue(snapshot.edges)
+  await nextTick()
+  syncRuleEdges()
+  restoringGraphSnapshot = false
+  updateDirtyState()
+}
+
+async function undoGraph() {
+  if (!canUndoGraph.value) return
+  graphHistoryIndex.value -= 1
+  await restoreGraphSnapshot(graphHistory.value[graphHistoryIndex.value])
+}
+
+async function redoGraph() {
+  if (!canRedoGraph.value) return
+  graphHistoryIndex.value += 1
+  await restoreGraphSnapshot(graphHistory.value[graphHistoryIndex.value])
+}
 
 // Sync selectedNode from VueFlow's internal selection changes.
 // This catches cases where @node-click doesn't fire (e.g., rapid clicks, programmatic selection).
@@ -1017,19 +1164,15 @@ async function finishFlowHydration() {
     }
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
   })
+  savedEditorSignature = editorSignature.value
+  resetGraphHistory()
   isDirty.value = false
   isHydratingFlow.value = false
 }
 
-// Only sync rule edges when config actually changes, not on selection
-watch(nodes, () => {
-  markDirty()
-}, { deep: true })
+watch(editorSignature, () => updateDirtyState())
+watch(graphSignature, () => recordGraphHistory())
 
-watch(edges, () => markDirty(), { deep: true })
-
-watch(stepInterval, () => markDirty())
-watch(flowName, () => markDirty())
 watch(commMode, () => {
   if (runEngineId.value && !filteredEngines.value.some((e: any) => e.id === runEngineId.value)) {
     runEngineId.value = null
@@ -1131,6 +1274,29 @@ function onTableRowClick(row: any) {
   }
 }
 
+async function onTableRowDoubleClick(row: any) {
+  const node = nodes.value.find(n => n.id === row.id)
+  if (!node) return
+
+  selectedNode.value = node as GraphNode
+  clearSelectedEdge()
+
+  const graphNode = findNode(node.id)
+  if (graphNode) {
+    removeSelectedElements()
+    addSelectedNodes([graphNode])
+  }
+
+  const width = graphNode?.dimensions.width || 180
+  const height = graphNode?.dimensions.height || 92
+  const zoom = Math.max(getViewport().zoom, 0.9)
+  await setCenter(
+    node.position.x + width / 2,
+    node.position.y + height / 2,
+    { zoom, duration: 260 },
+  )
+}
+
 function getTableRowClassName({ row }: { row: any }) {
   if (selectedNode.value?.id === row.id) return 'current-row'
   return ''
@@ -1193,6 +1359,7 @@ function addStepNode(type: string, position: { x: number; y: number }) {
   selectedNode.value = node as GraphNode
   rightSidebarExpanded.value = true
   markDirty()
+  nextTick(() => recordGraphHistory())
 }
 
 function addQuickNode(type: string) {
@@ -1265,8 +1432,13 @@ function onPaneClick() {
   clearSelectedEdge()
 }
 
+function onNodeDragStart() {
+  isDraggingNodes.value = true
+}
+
 function onNodeDragStop() {
-  // Positions auto-updated via v-model
+  isDraggingNodes.value = false
+  recordGraphHistory()
 }
 
 function onConnect(params: VFConnection) {
@@ -1278,6 +1450,7 @@ function onConnect(params: VFConnection) {
     animated: true,
     style: { stroke: '#409eff', strokeWidth: 2 },
   }])
+  nextTick(() => recordGraphHistory())
 }
 
 function onEdgeClick({ edge }: { edge: Edge }) {
@@ -1319,26 +1492,114 @@ function deleteSelectedEdge() {
   edges.value = edges.value.filter(e => e.id !== selectedEdgeId.value)
   selectedEdgeId.value = null
   markDirty()
+  recordGraphHistory()
   return true
 }
 
 async function deleteSelectedNode() {
-  if (!selectedNode.value) return
-  const nodeId = selectedNode.value.id
-  const name = selectedNode.value.data?.name || selectedNode.value.data?.stepType || 'selected node'
+  const targets = selectedNodes.value.length > 0
+    ? selectedNodes.value
+    : selectedNode.value ? [selectedNode.value] : []
+  if (targets.length === 0) return
+  const nodeIds = new Set(targets.map(node => node.id))
+  const name = targets.length === 1
+    ? `"${targets[0].data?.name || targets[0].data?.stepType || 'selected node'}"`
+    : `${targets.length} selected nodes`
   try {
     await ElMessageBox.confirm(
-      `Delete "${name}" and its connected edges?`,
-      'Delete Node',
+      `Delete ${name} and connected edges?`,
+      targets.length === 1 ? 'Delete Node' : 'Delete Nodes',
       { confirmButtonText: 'Delete', cancelButtonText: 'Cancel', type: 'warning', confirmButtonClass: 'el-button--danger' }
     )
   } catch {
     return
   }
-  edges.value = edges.value.filter(e => e.source !== nodeId && e.target !== nodeId)
-  removeNodes([nodeId])
+  edges.value = edges.value.filter(e => !nodeIds.has(e.source) && !nodeIds.has(e.target))
+  removeNodes([...nodeIds])
   selectedNode.value = null
   markDirty()
+  await nextTick()
+  recordGraphHistory()
+}
+
+function snapLayoutValue(value: number): number {
+  return Math.round(value / LAYOUT_GRID) * LAYOUT_GRID
+}
+
+function getNodeWidth(node: Node): number {
+  return (node as GraphNode).dimensions?.width || 180
+}
+
+function getStepOrder(sourceNodes: Node[]): string[] {
+  return [...sourceNodes]
+    .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+    .map(node => node.id)
+}
+
+function applyLayoutPositions(positionById: Map<string, { x: number; y: number }>, actionLabel: string) {
+  const originalOrder = getStepOrder(nodes.value).join('|')
+  const arrangedNodes = nodes.value.map(node => {
+    const position = positionById.get(node.id)
+    return position ? { ...node, position } : node
+  })
+  if (getStepOrder(arrangedNodes).join('|') !== originalOrder) {
+    ElMessage.warning(`${actionLabel} would change step order and was not applied`)
+    return
+  }
+  nodes.value = arrangedNodes
+  recordGraphHistory()
+}
+
+function alignSelectedCenters() {
+  if (selectedNodes.value.length < 2) return
+  const centerX = selectedNodes.value.reduce((sum, node) => (
+    sum + node.position.x + getNodeWidth(node) / 2
+  ), 0) / selectedNodes.value.length
+  const positions = new Map<string, { x: number; y: number }>()
+  selectedNodes.value.forEach(node => {
+    positions.set(node.id, {
+      x: snapLayoutValue(centerX - getNodeWidth(node) / 2),
+      y: node.position.y,
+    })
+  })
+  applyLayoutPositions(positions, 'Center alignment')
+}
+
+function distributeSelectedVertically() {
+  if (selectedNodes.value.length < 2) return
+  const selected = [...selectedNodes.value].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+  const startY = snapLayoutValue(selected[0].position.y)
+  const positions = new Map<string, { x: number; y: number }>()
+  selected.forEach((node, idx) => {
+    positions.set(node.id, {
+      x: node.position.x,
+      y: startY + idx * LAYOUT_ROW_GAP,
+    })
+  })
+  applyLayoutPositions(positions, 'Vertical distribution')
+}
+
+function arrangeAllNodes() {
+  if (nodes.value.length < 2) return
+  const arranged = [...nodes.value].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+  const averageCenter = arranged.reduce((sum, node) => (
+    sum + node.position.x + getNodeWidth(node) / 2
+  ), 0) / arranged.length
+  const startY = snapLayoutValue(arranged[0].position.y)
+  const positions = new Map<string, { x: number; y: number }>()
+  arranged.forEach((node, idx) => {
+    positions.set(node.id, {
+      x: snapLayoutValue(averageCenter - getNodeWidth(node) / 2),
+      y: startY + idx * LAYOUT_ROW_GAP,
+    })
+  })
+  applyLayoutPositions(positions, 'Arrange all')
+}
+
+function onLayoutCommand(command: string) {
+  if (command === 'alignCenter') alignSelectedCenters()
+  if (command === 'distributeVertical') distributeSelectedVertically()
+  if (command === 'arrangeAll') arrangeAllNodes()
 }
 
 // ===== Function Library =====
@@ -1851,6 +2112,8 @@ async function handleSave() {
       if (newId) flowId.value = newId
       ElMessage.success('Created')
     }
+    savedEditorSignature = editorSignature.value
+    recordGraphHistory()
     isDirty.value = false
   } catch (e: unknown) {
     const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Save failed'
@@ -1918,6 +2181,7 @@ async function handleSaveTemplate() {
       }),
       steps,
     })
+    recordGraphHistory()
     saveTemplateVisible.value = false
     ElMessage.success('Template saved')
   } catch (e: unknown) {
@@ -1944,9 +2208,12 @@ async function goBack() {
 }
 
 function markDirty() {
-  if (flowId.value && !isLoadingFlow.value && !isHydratingFlow.value) {
-    isDirty.value = true
-  }
+  updateDirtyState()
+}
+
+function updateDirtyState() {
+  if (!flowId.value || isLoadingFlow.value || isHydratingFlow.value) return
+  isDirty.value = editorSignature.value !== savedEditorSignature
 }
 
 async function handlePublish() {
@@ -1970,10 +2237,25 @@ async function handlePublish() {
 
 // ===== Keyboard Shortcuts =====
 function onKeyDown(e: KeyboardEvent) {
+  const target = e.target as HTMLElement
+  const isEditingText = target?.tagName === 'INPUT' ||
+    target?.tagName === 'TEXTAREA' ||
+    target?.tagName === 'SELECT' ||
+    target?.isContentEditable ||
+    !!target?.closest?.('.monaco-editor')
+  const modifier = e.ctrlKey || e.metaKey
+  if (modifier && e.key.toLowerCase() === 'z' && !isEditingText) {
+    e.preventDefault()
+    if (e.shiftKey) {
+      redoGraph()
+    } else {
+      undoGraph()
+    }
+    return
+  }
   if (e.key === 'Delete' || e.key === 'Backspace') {
     // Don't delete if user is typing in an input/textarea
-    const tag = (e.target as HTMLElement)?.tagName
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+    if (isEditingText) return
     if (deleteSelectedEdge()) return
     deleteSelectedNode()
   }
@@ -1994,6 +2276,7 @@ onMounted(async () => {
   } else {
     flowName.value = 'New Flow'
     nodes.value = []
+    resetGraphHistory()
   }
   loadSmlTree()
   loadFlowFunctions()
@@ -2355,6 +2638,10 @@ onUnmounted(() => {
   cursor: not-allowed;
   color: #c0c4cc;
   background: #f5f7fa;
+}
+
+.panel-center :deep(.layout-dropdown) {
+  display: flex;
 }
 
 .empty-canvas {

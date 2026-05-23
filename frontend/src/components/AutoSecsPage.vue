@@ -660,9 +660,14 @@ async function loadFlowVisualization(flowId: number) {
       })
     })
 
-    // Restore persisted edges
+    const validNodeIds = new Set(newNodes.map(node => node.id))
+
+    // Restore user-created edges. Receive routing lines are rebuilt from
+    // step configuration below so this view matches the editor.
     if (savedLayout.edges?.length) {
       savedLayout.edges.forEach((e: any) => {
+        if (typeof e.id === 'string' && e.id.startsWith('_rule_')) return
+        if (!validNodeIds.has(e.source) || !validNodeIds.has(e.target)) return
         newEdges.push({
           id: e.id,
           source: e.source,
@@ -684,6 +689,7 @@ async function loadFlowVisualization(flowId: number) {
         })
       }
     }
+    appendReceiveRoutingEdges(newNodes, newEdges)
 
     flowNodes.value = newNodes
     flowEdges.value = newEdges
@@ -691,6 +697,43 @@ async function loadFlowVisualization(flowId: number) {
   } catch {
     ElMessage.error('Failed to load flow')
   }
+}
+
+function appendReceiveRoutingEdges(nodes: Node[], edges: Edge[]) {
+  const edgeIds = new Set(edges.map(edge => edge.id))
+
+  function addRoutingEdge(source: Node, targetIdx: number | undefined, suffix: string, label: string, color: string) {
+    if (targetIdx === undefined || targetIdx === null) return
+    const target = nodes[targetIdx]
+    if (!target || target.id === source.id) return
+    const id = `_rule_${source.id}_${suffix}`
+    if (edgeIds.has(id)) return
+    edgeIds.add(id)
+    edges.push({
+      id,
+      source: source.id,
+      target: target.id,
+      label,
+      animated: false,
+      style: { stroke: color, strokeWidth: 1.5, strokeDasharray: '5 3' },
+      labelStyle: { fontSize: '11px', fontWeight: '600' },
+      labelBgStyle: { fill: '#fff', fillOpacity: 0.9 },
+    })
+  }
+
+  nodes.forEach(node => {
+    if (node.data?.stepType !== 'receive') return
+    const config = node.data.config || {}
+    if (Array.isArray(config.rules)) {
+      config.rules.forEach((rule: Record<string, any>, index: number) => {
+        const variable = rule.variable || '?'
+        const value = rule.value || '?'
+        const operator = rule.operator === 'equals' ? '=' : 'contains'
+        addRoutingEdge(node, rule.targetStepIdx, `r${index}`, `${variable} ${operator} ${value}`, '#e6a23c')
+      })
+    }
+    addRoutingEdge(node, config.defaultStepIdx, 'def', 'default', '#909399')
+  })
 }
 
 // ===== Flow Execution =====
@@ -777,8 +820,8 @@ function highlightStep(idx: number, done: boolean = false) {
     return {
       ...e,
       style: {
+        ...(e.style || {}),
         stroke: isCompleted || isActive ? '#67c23a' : '#c0c4cc',
-        strokeWidth: 2,
       },
       animated: isActive,
     }

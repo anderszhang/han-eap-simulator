@@ -1137,7 +1137,8 @@ func (e *flowExec) doReceive(m *Manager, ctx context.Context, cfg StepConfig, to
 	select {
 	case msg := <-ch:
 		e.lastRecv = msg.ToSML()
-		m.logAndBroadcast(e.engineID, "receive", fmt.Sprintf("[Flow:%d] Received: %s", e.flowID, e.lastRecv))
+		// The transport trace already records and broadcasts the received
+		// message, including checklist annotations where available.
 	case <-timer.C:
 		return 0, fmt.Errorf("timeout after %ds waiting for %s", cfg.Timeout, cfg.MatchSxFy)
 	case <-ctx.Done():
