@@ -77,8 +77,14 @@ echo "✅ Linux 后端构建成功"
 
 # 构建后端 (Windows)
 echo "🔧 构建后端 (Windows)..."
+if ! command -v x86_64-w64-mingw32-gcc &> /dev/null; then
+    echo "❌ Windows 后端构建失败: 缺少 x86_64-w64-mingw32-gcc"
+    echo "本项目使用 CGO SQLite/SQLCipher 驱动，Windows 版不能用 CGO_ENABLED=0 交叉编译。"
+    echo "请先安装 mingw-w64 后重新运行 ./build.sh。"
+    exit 1
+fi
 cd backend
-GOOS=windows GOARCH=amd64 "$GO_CMD" build -o ../out/hh_eap_simualator.exe .
+CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc GOOS=windows GOARCH=amd64 "$GO_CMD" build -o ../out/hh_eap_simualator.exe .
 cd ..
 
 if [ ! -f "out/hh_eap_simualator.exe" ]; then
