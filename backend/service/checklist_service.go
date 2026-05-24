@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -44,6 +46,7 @@ func (s *ChecklistService) GetByID(id int, userID int) (*models.Checklist, error
 func (s *ChecklistService) Create(req *models.ChecklistRequest, userID int) (int64, error) {
 	c := &models.Checklist{
 		Name:        req.Name,
+		VendorID:    req.VendorID,
 		Vendor:      req.Vendor,
 		Model:       req.Model,
 		Description: req.Description,
@@ -74,6 +77,7 @@ func (s *ChecklistService) Update(id int, req *models.ChecklistRequest, userID i
 		return errors.New("checklist not found")
 	}
 	c.Name = req.Name
+	c.VendorID = req.VendorID
 	c.Vendor = req.Vendor
 	c.Model = req.Model
 	c.Description = req.Description
@@ -419,6 +423,147 @@ func (s *ChecklistService) ImportFromExcel(checklistID int, file io.Reader) erro
 	}
 
 	return nil
+}
+
+func (s *ChecklistService) ExportToExcel(checklistID int, templatePath string) (*bytes.Buffer, string, error) {
+	checklist, err := s.GetByID(checklistID, 0)
+	if err != nil {
+		return nil, "", err
+	}
+
+	f, err := excelize.OpenFile(templatePath)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to open Excel template: %w", err)
+	}
+	defer f.Close()
+
+	if err := s.writeDynamicReportSheet(f, checklistID); err != nil {
+		return nil, "", err
+	}
+	if err := s.writeValueMapSheet(f, checklistID); err != nil {
+		return nil, "", err
+	}
+
+	buf, err := f.WriteToBuffer()
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to write Excel file: %w", err)
+	}
+
+	filename := sanitizeExcelFilename(checklist.Name)
+	if filename == "" {
+		filename = fmt.Sprintf("checklist_%d", checklistID)
+	}
+	return buf, filename + "_checklist.xlsm", nil
+}
+
+func (s *ChecklistService) writeDynamicReportSheet(f *excelize.File, checklistID int) error {
+	const sheetName = "DynamicReportDefine"
+	existingRows, err := f.GetRows(sheetName)
+	if err != nil {
+		return fmt.Errorf("sheet '%s' not found in Excel template", sheetName)
+	}
+
+	vids, err := s.GetVIDs(checklistID)
+	if err != nil {
+		return err
+	}
+	rptids, err := s.GetRPTIDs(checklistID)
+	if err != nil {
+		return err
+	}
+	ceids, err := s.GetCEIDs(checklistID)
+	if err != nil {
+		return err
+	}
+
+	endRow := maxInt(len(existingRows), len(vids)+len(rptids)+len(ceids)+1)
+	clearSheetCells(f, sheetName, 2, endRow, 8)
+
+	row := 2
+	for _, item := range vids {
+		writeChecklistRow(f, sheetName, row, "VID", item.VID, item.Name, item.Value, item.Format, "", item.Require, item.Description)
+		row++
+	}
+	for _, item := range rptids {
+		writeChecklistRow(f, sheetName, row, "RPTID", item.RPTID, item.Name, item.Links, "", "", item.Require, item.Description)
+		row++
+	}
+	for _, item := range ceids {
+		writeChecklistRow(f, sheetName, row, "CEID", item.CEID, item.Name, item.Links, "", item.Handler, item.Require, item.Description)
+		row++
+	}
+	return nil
+}
+
+func (s *ChecklistService) writeValueMapSheet(f *excelize.File, checklistID int) error {
+	const sheetName = "ValueMap"
+	existingRows, err := f.GetRows(sheetName)
+	if err != nil {
+		return nil
+	}
+
+	items, err := s.GetValueMaps(checklistID)
+	if err != nil {
+		return err
+	}
+	endRow := maxInt(len(existingRows), len(items)+1)
+	clearSheetCells(f, sheetName, 2, endRow, 3)
+
+	for i, item := range items {
+		row := i + 2
+		f.SetCellValue(sheetName, cellName(1, row), item.VIDName)
+		f.SetCellValue(sheetName, cellName(2, row), item.Key)
+		f.SetCellValue(sheetName, cellName(3, row), item.Value)
+	}
+	return nil
+}
+
+func writeChecklistRow(f *excelize.File, sheetName string, row int, dataType string, id int, name, links, valueFormat, handler string, require bool, description string) {
+	f.SetCellValue(sheetName, cellName(1, row), dataType)
+	f.SetCellValue(sheetName, cellName(2, row), id)
+	f.SetCellValue(sheetName, cellName(3, row), name)
+	f.SetCellValue(sheetName, cellName(4, row), links)
+	f.SetCellValue(sheetName, cellName(5, row), valueFormat)
+	f.SetCellValue(sheetName, cellName(6, row), handler)
+	if require {
+		f.SetCellValue(sheetName, cellName(7, row), "Y")
+	} else {
+		f.SetCellValue(sheetName, cellName(7, row), "")
+	}
+	f.SetCellValue(sheetName, cellName(8, row), description)
+}
+
+func clearSheetCells(f *excelize.File, sheetName string, startRow, endRow, cols int) {
+	if endRow < startRow {
+		return
+	}
+	for row := startRow; row <= endRow; row++ {
+		for col := 1; col <= cols; col++ {
+			f.SetCellValue(sheetName, cellName(col, row), "")
+		}
+	}
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func cellName(col, row int) string {
+	name, err := excelize.CoordinatesToCellName(col, row)
+	if err != nil {
+		return "A1"
+	}
+	return name
+}
+
+func sanitizeExcelFilename(name string) string {
+	name = strings.TrimSpace(name)
+	name = filepath.Base(name)
+	replacer := strings.NewReplacer("/", "_", "\\", "_", ":", "_", "*", "_", "?", "_", "\"", "_", "<", "_", ">", "_", "|", "_")
+	return strings.TrimSpace(replacer.Replace(name))
 }
 
 func (s *ChecklistService) parseValueMapSheet(f *excelize.File, checklistID int) []models.ChecklistValueMap {

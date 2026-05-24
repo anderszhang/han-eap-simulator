@@ -258,6 +258,7 @@ func main() {
 			apiAuthorized.PUT("/checklist/:id", checklistHandler.Update)
 			apiAuthorized.DELETE("/checklist/:id", checklistHandler.Delete)
 			apiAuthorized.POST("/checklist/:id/import", checklistHandler.Import)
+			apiAuthorized.GET("/checklist/:id/export", checklistHandler.Export)
 			apiAuthorized.GET("/checklist/:id/engines", checklistHandler.GetEngines)
 			apiAuthorized.PUT("/checklist/:id/engines", checklistHandler.SetEngines)
 			apiAuthorized.GET("/checklist/:id/vids", checklistHandler.GetVIDs)

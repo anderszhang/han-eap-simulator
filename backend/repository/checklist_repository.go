@@ -18,7 +18,11 @@ func NewChecklistRepository(db *sql.DB) *ChecklistRepository {
 }
 
 func (r *ChecklistRepository) GetAllNames() ([]models.Checklist, error) {
-	rows, err := r.db.Query("SELECT id, name, vendor, model FROM checklists ORDER BY name")
+	rows, err := r.db.Query(`
+		SELECT c.id, c.name, c.vendor_id, COALESCE(v.name, c.vendor, '') AS vendor, c.model
+		FROM checklists c
+		LEFT JOIN vendors v ON v.id = c.vendor_id
+		ORDER BY c.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -26,9 +30,11 @@ func (r *ChecklistRepository) GetAllNames() ([]models.Checklist, error) {
 	var items []models.Checklist
 	for rows.Next() {
 		var c models.Checklist
-		if err := rows.Scan(&c.ID, &c.Name, &c.Vendor, &c.Model); err != nil {
+		var vendorID sql.NullInt64
+		if err := rows.Scan(&c.ID, &c.Name, &vendorID, &c.Vendor, &c.Model); err != nil {
 			return nil, err
 		}
+		c.VendorID = nullableIntPtr(vendorID)
 		items = append(items, c)
 	}
 	return items, nil
@@ -43,7 +49,7 @@ func (r *ChecklistRepository) GetAll(params models.ChecklistQuery) ([]models.Che
 		args = append(args, "%"+params.Name+"%")
 	}
 	if params.Vendor != "" {
-		whereClause += " AND c.vendor LIKE ?"
+		whereClause += " AND COALESCE(v.name, c.vendor, '') LIKE ?"
 		args = append(args, "%"+params.Vendor+"%")
 	}
 	if params.Model != "" {
@@ -59,7 +65,7 @@ func (r *ChecklistRepository) GetAll(params models.ChecklistQuery) ([]models.Che
 		args = append(args, *params.UserID)
 	}
 
-	countQuery := "SELECT COUNT(*) FROM checklists c " + whereClause
+	countQuery := "SELECT COUNT(*) FROM checklists c LEFT JOIN vendors v ON v.id = c.vendor_id " + whereClause
 	var total int
 	if err := r.db.QueryRow(countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, err
@@ -74,7 +80,7 @@ func (r *ChecklistRepository) GetAll(params models.ChecklistQuery) ([]models.Che
 	offset := (params.Page - 1) * params.PageSize
 
 	dataQuery := fmt.Sprintf(`
-		SELECT c.id, c.name, c.vendor, c.model, c.description, c.user_id, u.username,
+		SELECT c.id, c.name, c.vendor_id, COALESCE(v.name, c.vendor, '') AS vendor, c.model, c.description, c.user_id, u.username,
 		       c.create_time, c.update_time,
 		       COALESCE(c.data_id_type, 'U2') AS data_id_type,
 		       COALESCE(c.vid_type, 'U4') AS vid_type,
@@ -83,10 +89,21 @@ func (r *ChecklistRepository) GetAll(params models.ChecklistQuery) ([]models.Che
 		       COALESCE(c.ecid_type, 'U4') AS ecid_type,
 		       COALESCE(c.alid_type, 'U4') AS alid_type,
 		       COALESCE(c.rsdc_type, 'U12') AS rsdc_type,
-		       COALESCE(em.description, '') AS model_desc
+		       COALESCE((
+		           SELECT em.description
+		           FROM equipment_models em
+		           JOIN vendors ev ON ev.id = em.vendor_id
+		           WHERE em.name = c.model
+		             AND ((c.vendor_id IS NOT NULL AND em.vendor_id = c.vendor_id)
+		                  OR (c.vendor_id IS NULL AND ev.name = c.vendor))
+		           ORDER BY CASE WHEN em.description IS NULL OR em.description = '' THEN 1 ELSE 0 END,
+		                    em.update_time DESC,
+		                    em.id DESC
+		           LIMIT 1
+		       ), '') AS model_desc
 		FROM checklists c
+		LEFT JOIN vendors v ON v.id = c.vendor_id
 		LEFT JOIN users u ON c.user_id = u.id
-		LEFT JOIN equipment_models em ON em.name = c.model AND em.vendor_id = (SELECT id FROM vendors WHERE name = c.vendor LIMIT 1)
 		%s
 		ORDER BY c.create_time DESC
 		LIMIT ? OFFSET ?`, whereClause)
@@ -101,10 +118,12 @@ func (r *ChecklistRepository) GetAll(params models.ChecklistQuery) ([]models.Che
 	var checklists []models.Checklist
 	for rows.Next() {
 		var c models.Checklist
-		if err := rows.Scan(&c.ID, &c.Name, &c.Vendor, &c.Model, &c.Description,
+		var vendorID sql.NullInt64
+		if err := rows.Scan(&c.ID, &c.Name, &vendorID, &c.Vendor, &c.Model, &c.Description,
 			&c.UserID, &c.Username, &c.CreateTime, &c.UpdateTime, &c.DATAIDType, &c.VIDType, &c.RPTIDType, &c.CEIDType, &c.ECIDType, &c.ALIDType, &c.RSDCType, &c.ModelDesc); err != nil {
 			return nil, 0, err
 		}
+		c.VendorID = nullableIntPtr(vendorID)
 		checklists = append(checklists, c)
 	}
 
@@ -139,7 +158,7 @@ func (r *ChecklistRepository) fillChecklistStats(c *models.Checklist) {
 
 func (r *ChecklistRepository) GetByID(id int, userID int) (*models.Checklist, error) {
 	var c models.Checklist
-	query := `SELECT c.id, c.name, c.vendor, c.model, c.description, c.user_id, u.username,
+	query := `SELECT c.id, c.name, c.vendor_id, COALESCE(v.name, c.vendor, '') AS vendor, c.model, c.description, c.user_id, u.username,
 	          c.create_time, c.update_time,
 	          COALESCE(c.data_id_type, 'U2') AS data_id_type,
 	          COALESCE(c.vid_type, 'U4') AS vid_type,
@@ -148,10 +167,21 @@ func (r *ChecklistRepository) GetByID(id int, userID int) (*models.Checklist, er
 	          COALESCE(c.ecid_type, 'U4') AS ecid_type,
 	          COALESCE(c.alid_type, 'U4') AS alid_type,
 	          COALESCE(c.rsdc_type, 'U12') AS rsdc_type,
-	          COALESCE(em.description, '') AS model_desc
+	          COALESCE((
+	              SELECT em.description
+	              FROM equipment_models em
+	              JOIN vendors ev ON ev.id = em.vendor_id
+	              WHERE em.name = c.model
+	                AND ((c.vendor_id IS NOT NULL AND em.vendor_id = c.vendor_id)
+	                     OR (c.vendor_id IS NULL AND ev.name = c.vendor))
+	              ORDER BY CASE WHEN em.description IS NULL OR em.description = '' THEN 1 ELSE 0 END,
+	                       em.update_time DESC,
+	                       em.id DESC
+	              LIMIT 1
+	          ), '') AS model_desc
 	          FROM checklists c
+	          LEFT JOIN vendors v ON v.id = c.vendor_id
 	          LEFT JOIN users u ON c.user_id = u.id
-	          LEFT JOIN equipment_models em ON em.name = c.model AND em.vendor_id = (SELECT id FROM vendors WHERE name = c.vendor LIMIT 1)
 	          WHERE c.id = ?`
 	args := []interface{}{id}
 	if userID > 0 {
@@ -159,7 +189,8 @@ func (r *ChecklistRepository) GetByID(id int, userID int) (*models.Checklist, er
 		args = append(args, userID)
 	}
 
-	err := r.db.QueryRow(query, args...).Scan(&c.ID, &c.Name, &c.Vendor, &c.Model, &c.Description,
+	var vendorID sql.NullInt64
+	err := r.db.QueryRow(query, args...).Scan(&c.ID, &c.Name, &vendorID, &c.Vendor, &c.Model, &c.Description,
 		&c.UserID, &c.Username, &c.CreateTime, &c.UpdateTime, &c.DATAIDType, &c.VIDType, &c.RPTIDType, &c.CEIDType, &c.ECIDType, &c.ALIDType, &c.RSDCType, &c.ModelDesc)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -167,15 +198,16 @@ func (r *ChecklistRepository) GetByID(id int, userID int) (*models.Checklist, er
 		}
 		return nil, err
 	}
+	c.VendorID = nullableIntPtr(vendorID)
 	r.fillChecklistStats(&c)
 	return &c, nil
 }
 
 func (r *ChecklistRepository) Create(c *models.Checklist) (int64, error) {
 	result, err := r.db.Exec(
-		`INSERT INTO checklists (name, vendor, model, description, data_id_type, vid_type, rptid_type, ceid_type, ecid_type, alid_type, rsdc_type, user_id, create_time, update_time)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-		c.Name, c.Vendor, c.Model, c.Description, c.DATAIDType, c.VIDType, c.RPTIDType, c.CEIDType, c.ECIDType, c.ALIDType, c.RSDCType, c.UserID)
+		`INSERT INTO checklists (name, vendor_id, vendor, model, description, data_id_type, vid_type, rptid_type, ceid_type, ecid_type, alid_type, rsdc_type, user_id, create_time, update_time)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		c.Name, nullableIntArg(c.VendorID), c.Vendor, c.Model, c.Description, c.DATAIDType, c.VIDType, c.RPTIDType, c.CEIDType, c.ECIDType, c.ALIDType, c.RSDCType, c.UserID)
 	if err != nil {
 		return 0, err
 	}
@@ -184,8 +216,8 @@ func (r *ChecklistRepository) Create(c *models.Checklist) (int64, error) {
 
 func (r *ChecklistRepository) Update(c *models.Checklist) error {
 	result, err := r.db.Exec(
-		`UPDATE checklists SET name=?, vendor=?, model=?, description=?, data_id_type=?, vid_type=?, rptid_type=?, ceid_type=?, ecid_type=?, alid_type=?, rsdc_type=?, update_time=CURRENT_TIMESTAMP WHERE id=? AND user_id = ?`,
-		c.Name, c.Vendor, c.Model, c.Description, c.DATAIDType, c.VIDType, c.RPTIDType, c.CEIDType, c.ECIDType, c.ALIDType, c.RSDCType, c.ID, c.UserID)
+		`UPDATE checklists SET name=?, vendor_id=?, vendor=?, model=?, description=?, data_id_type=?, vid_type=?, rptid_type=?, ceid_type=?, ecid_type=?, alid_type=?, rsdc_type=?, update_time=CURRENT_TIMESTAMP WHERE id=? AND user_id = ?`,
+		c.Name, nullableIntArg(c.VendorID), c.Vendor, c.Model, c.Description, c.DATAIDType, c.VIDType, c.RPTIDType, c.CEIDType, c.ECIDType, c.ALIDType, c.RSDCType, c.ID, c.UserID)
 	if err != nil {
 		return err
 	}
@@ -558,4 +590,19 @@ func (r *ChecklistRepository) BatchCreateValueMaps(items []models.ChecklistValue
 	}
 	_, err := r.db.Exec(sb.String(), args...)
 	return err
+}
+
+func nullableIntPtr(value sql.NullInt64) *int {
+	if !value.Valid {
+		return nil
+	}
+	v := int(value.Int64)
+	return &v
+}
+
+func nullableIntArg(value *int) interface{} {
+	if value == nil {
+		return nil
+	}
+	return *value
 }

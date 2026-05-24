@@ -312,6 +312,7 @@ type FlowFunctionTestResponse struct {
 type Checklist struct {
 	ID          int    `json:"id"`
 	Name        string `json:"name"`
+	VendorID    *int   `json:"vendorId,omitempty"`
 	Vendor      string `json:"vendor"`
 	Model       string `json:"model"`
 	Description string `json:"description"`
@@ -336,6 +337,7 @@ type Checklist struct {
 
 type ChecklistRequest struct {
 	Name        string `json:"name" binding:"required"`
+	VendorID    *int   `json:"vendorId"`
 	Vendor      string `json:"vendor"`
 	Model       string `json:"model"`
 	Description string `json:"description"`

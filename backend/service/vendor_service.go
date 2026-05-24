@@ -123,13 +123,14 @@ func (s *VendorService) CreateModel(req *models.EquipmentModelRequest, userID in
 }
 
 func (s *VendorService) UpdateModel(id int, req *models.EquipmentModelRequest) error {
-	if _, err := s.repo.GetModelByID(id); err != nil {
+	existing, err := s.repo.GetModelByID(id)
+	if err != nil {
 		return errors.New("equipment model not found")
 	}
 	if _, err := s.repo.GetByID(req.VendorID); err != nil {
 		return errors.New("vendor not found")
 	}
-	if dup, _ := s.repo.ModelNameExists(req.VendorID, req.Name, id); dup {
+	if (existing.VendorID != req.VendorID || existing.Name != req.Name) && s.modelNameExists(req.VendorID, req.Name, id) {
 		return fmt.Errorf("model name '%s' already exists for this vendor", req.Name)
 	}
 	m := &models.EquipmentModel{
@@ -140,6 +141,11 @@ func (s *VendorService) UpdateModel(id int, req *models.EquipmentModelRequest) e
 		Description: req.Description,
 	}
 	return s.repo.UpdateModel(m)
+}
+
+func (s *VendorService) modelNameExists(vendorID int, name string, excludeID int) bool {
+	dup, err := s.repo.ModelNameExists(vendorID, name, excludeID)
+	return err == nil && dup
 }
 
 func (s *VendorService) DeleteModel(id int) error {

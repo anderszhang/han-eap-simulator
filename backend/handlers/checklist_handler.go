@@ -1,7 +1,11 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 
 	"github.com/gin-gonic/gin"
 
@@ -141,6 +145,26 @@ func (h *ChecklistHandler) Import(c *gin.Context) {
 	utils.SuccessResponse(c, http.StatusOK, gin.H{"message": "Import successful"})
 }
 
+func (h *ChecklistHandler) Export(c *gin.Context) {
+	id := utils.ParseInt(c.Param("id"))
+	templatePath := checklistTemplatePath()
+	if _, err := os.Stat(templatePath); err != nil {
+		utils.ErrorResponse(c, http.StatusNotFound, "Checklist template not found")
+		return
+	}
+
+	buf, filename, err := h.checklistService.ExportToExcel(id, templatePath)
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	encodedFilename := url.PathEscape(filename)
+	c.Header("Content-Type", "application/vnd.ms-excel.sheet.macroEnabled.12")
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q; filename*=UTF-8''%s", filename, encodedFilename))
+	c.Data(http.StatusOK, "application/vnd.ms-excel.sheet.macroEnabled.12", buf.Bytes())
+}
+
 func (h *ChecklistHandler) GetEngines(c *gin.Context) {
 	id := utils.ParseInt(c.Param("id"))
 	ids, err := h.checklistService.GetEngines(id)
@@ -152,6 +176,14 @@ func (h *ChecklistHandler) GetEngines(c *gin.Context) {
 		ids = []int{}
 	}
 	utils.SuccessResponse(c, http.StatusOK, gin.H{"engineIds": ids})
+}
+
+func checklistTemplatePath() string {
+	frontendDistDir := os.Getenv("FRONTEND_DIST_DIR")
+	if frontendDistDir == "" {
+		frontendDistDir = "./frontend/dist"
+	}
+	return filepath.Join(frontendDistDir, "checklist_template.xlsm")
 }
 
 func (h *ChecklistHandler) SetEngines(c *gin.Context) {
