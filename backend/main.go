@@ -310,7 +310,17 @@ func main() {
 		frontendDistDir = "./frontend/dist"
 	}
 	frontendIndexPath := filepath.Join(frontendDistDir, "index.html")
+	checklistTemplatePath := filepath.Join(frontendDistDir, "checklist_template.xlsm")
 	r.Static("/assets", filepath.Join(frontendDistDir, "assets"))
+	serveChecklistTemplate := func(c *gin.Context) {
+		if _, err := os.Stat(checklistTemplatePath); err != nil {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		c.File(checklistTemplatePath)
+	}
+	r.GET("/checklist_template.xlsm", serveChecklistTemplate)
+	r.HEAD("/checklist_template.xlsm", serveChecklistTemplate)
 	r.StaticFile("/", frontendIndexPath)
 	r.NoRoute(func(c *gin.Context) {
 		// If it's an API route, return 404 JSON

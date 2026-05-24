@@ -4,6 +4,7 @@ set -e
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FRONTEND_DIR=${FRONTEND_DIR:-"$ROOT_DIR/../hh-eap-simulator-community"}
+CHECKLIST_TEMPLATE_URL=${CHECKLIST_TEMPLATE_URL:-"/checklist_template.xlsm"}
 cd "$ROOT_DIR"
 
 echo "=== HH EAP Simulator 内部完整构建脚本 ==="
@@ -49,7 +50,7 @@ mkdir -p out/frontend
 
 # 构建前端
 echo "📦 构建前端..."
-(cd "$FRONTEND_DIR" && npm ci && npm run build)
+(cd "$FRONTEND_DIR" && npm ci && VITE_CHECKLIST_TEMPLATE_URL="$CHECKLIST_TEMPLATE_URL" npm run build)
 
 if [ ! -d "$FRONTEND_DIR/dist" ]; then
     echo "❌ 前端构建失败"
@@ -59,6 +60,9 @@ fi
 # 复制前端构建产物到 out 目录
 echo "📋 复制前端文件到 out/frontend..."
 cp -r "$FRONTEND_DIR/dist" out/frontend/
+if [ -f "resource/checklist_template.xlsm" ]; then
+    cp resource/checklist_template.xlsm out/frontend/dist/checklist_template.xlsm
+fi
 echo "✅ 前端构建成功"
 echo
 
