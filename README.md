@@ -95,7 +95,7 @@ playground/
     │   ├── hh_eap_simualator # 后端可执行文件
     │   └── frontend/
     │       └── dist/         # 前端构建产物
-    ├── backend/              # Go后端
+    └── backend/              # Go后端
     │   ├── main.go           # Go后端主程序
     │   ├── go.mod            # Go模块配置
     │   ├── go.sum            # Go依赖锁定文件
@@ -109,26 +109,10 @@ playground/
     │   ├── service/          # 业务逻辑层
     │   ├── migrations/       # 数据库迁移
     │   ├── config/           # 配置文件
-    │   └── sml/              # SML相关逻辑
-    └── frontend/             # 迁移前旧副本，不再作为开发/构建源
-        ├── package.json      # 前端依赖配置
-        ├── vite.config.ts    # Vite构建配置
-        ├── tsconfig.json     # TypeScript配置
-        ├── index.html        # HTML入口文件
-        └── src/
-            ├── main.ts       # Vue应用入口
-            └── components/
-                ├── Layout.vue            # 主布局
-                ├── LoginPage.vue         # 登录页面
-                ├── SuccessPage.vue       # 成功页面
-                ├── EnginePage.vue        # 设备配置页面
-                ├── RoleManagement.vue    # 角色管理页面
-                ├── AutoReplayPage.vue    # 自动回放配置
-                ├── SMLPage.vue           # SML编辑器
-                └── CommunicationPage.vue # 通信流程展示
+        └── sml/              # SML相关逻辑
 ```
 
-私有仓库中的 `frontend/` 仅保留为迁移过程中的旧副本；新修改必须提交到 `hh-eap-simulator-community`，避免两份源码漂移。
+私有仓库不再保留前端源码副本；新修改必须提交到 `hh-eap-simulator-community`，避免两份源码漂移。
 
 ## API接口
 
@@ -180,13 +164,6 @@ PUBLIC_MIGRATIONS_DIR=/path/to/sanitized-migrations ./build-public-release.sh
 
 该脚本会拒绝直接使用 `backend/migrations/`，只打包前端产物、后端二进制、空数据库目录和指定的公开迁移文件。在可公开种子准备完成前，不生成可对外下载的完整运行包。
 
-公开前端仓库初次生成使用（仅适用于首次引导，不用于后续同步）：
-
-```bash
-./export-community-frontend.sh ../hh-eap-simulator-community
-```
-
-导出脚本会创建独立且不继承当前历史的 Git 仓库，并排除内部 Excel 模板及 agent 开发说明。
 公开前端源码在导出仓库中采用 MIT License；该许可不覆盖后端二进制、迁移文件、种子数据或下载模板。
 
 ## 开发说明

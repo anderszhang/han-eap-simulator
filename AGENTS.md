@@ -56,27 +56,17 @@ hh_eap_simualator/
 │   ├── config/            # Env-based config loader
 │   ├── migrations/        # SQL migration files (custom runner)
 │   └── database/          # SQLite DB file directory (runtime-created)
-├── frontend/              # Vue 3 + TS + Vite
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.ts     # Path alias @ → src/, proxy /api → localhost:8080
-│   ├── tsconfig.json
-│   └── src/
-│       ├── main.ts        # App bootstrap, global Element Plus, router, icons
-│       ├── App.vue
-│       ├── components/    # Page-level .vue files
-│       ├── composables/   # useEngines, useWebSocket, useMonacoEditor
-│       ├── api/           # Domain API modules (sml, flow, engine, vendor, etc.)
-│       ├── utils/         # Shared axios instance + auth interceptor + SML language
-│       └── types/         # All TypeScript interfaces (single file: index.ts)
 ├── out/                   # Build output (created by build.sh)
 │   ├── hh_eap_simualator      # Compiled Go binary
 │   └── frontend/dist/     # Static frontend assets served by Go
 ├── resource/              # Excel seed data (eqplist.xlsx)
-├── build.sh               # Full build script (frontend + backend → out/)
+├── build.sh               # Full build script (uses ../hh-eap-simulator-community + backend → out/)
 ├── run.sh                 # Multi-mode launcher (prod / dev / migrate)
 └── logs/                  # Runtime log files
 ```
+
+Frontend source is no longer stored in this private repository. The canonical
+frontend checkout is the sibling repository `../hh-eap-simulator-community`.
 
 ## ARCHITECTURE & PATTERNS
 
@@ -304,7 +294,7 @@ PORT=:9090 go run main.go
 DB_PATH=./database/eap.db go run main.go
 
 # Frontend only
-cd frontend
+cd ../hh-eap-simulator-community
 npm install && npm run dev      # Dev server at :3000
 npm run build                   # vue-tsc check + vite build
 npm run type-check              # vue-tsc --noEmit
@@ -329,7 +319,7 @@ Only **one** test file exists:
 No handler tests, service tests, repository tests, integration tests, or auth tests. The project relies on manual/runtime testing via the frontend and seeded demo engines (`Test-Passive` / `Test-Active`).
 
 ### Frontend
-**No frontend tests exist.** No test runner is configured (no Vitest, Jest, Cypress, or Playwright). The `package.json` only defines `dev`, `build`, `preview`, and `type-check`.
+**No frontend tests exist.** No test runner is configured (no Vitest, Jest, Cypress, or Playwright). The sibling frontend repository package scripts define `dev`, `build`, `preview`, and `type-check`.
 
 ### Quality Gates
 - **Frontend:** `npm run build` runs `vue-tsc && vite build`, so TypeScript errors block builds.
@@ -376,4 +366,3 @@ No CI/CD pipelines, Dockerfiles, or orchestration configs exist.
 
 - `/backend/AGENTS.md` — Go backend: handlers, services, repos, DB, migrations
 - `/backend/secs/AGENTS.md` — SECS/GEM protocol engine: manager, annotator, tracing
-- `/frontend/src/AGENTS.md` — Vue 3 frontend: components, composables, API clients

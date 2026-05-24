@@ -1,0 +1,66 @@
+# HH EAP Simulator 本地开发
+
+这个项目采用双仓开发：
+
+- 私有后端仓库：`eap_simulator`
+- 前端仓库：`hh-eap-simulator-community`
+
+默认目录关系如下：
+
+```text
+playground/
+├── eap_simulator/
+└── hh-eap-simulator-community/
+```
+
+## 启动方式
+
+在私有后端仓库根目录执行：
+
+```bash
+./run.sh dev
+```
+
+这会同时启动：
+
+- 后端服务：`http://localhost:8080`
+- 前端开发服务器：`http://localhost:3000`
+
+## 构建方式
+
+在私有后端仓库根目录执行：
+
+```bash
+./build.sh
+```
+
+前端产物会从相邻的 `../hh-eap-simulator-community` 仓库构建并复制到私有仓库的 `out/frontend/`。
+
+## 前端单独开发
+
+在前端仓库根目录执行：
+
+```bash
+npm ci
+npm run dev
+npm run build
+```
+
+## 本地环境变量
+
+可在私有后端仓库根目录创建 `.env.local`：
+
+```bash
+JWT_SECRET=development-signing-secret-at-least-32-characters
+INITIAL_ADMIN_PASSWORD=development-admin-password
+DB_KEY=your-existing-development-database-key
+FRONTEND_DIR=../hh-eap-simulator-community
+```
+
+如果前端仓库不在默认相邻目录，可以通过 `FRONTEND_DIR` 覆盖路径。
+
+## 约定
+
+- 前端修改只提交到 `hh-eap-simulator-community`
+- 私有仓库不再保留前端源码副本
+- `build-public-release.sh` 仍然只用于受控的公开发行流程
