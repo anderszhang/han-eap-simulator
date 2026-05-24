@@ -48,7 +48,7 @@ echo "Building backend binary for the current platform..."
 echo "Packaging reviewed public migrations..."
 cp -r "$PUBLIC_MIGRATIONS_DIR" "$OUTPUT_DIR/migrations"
 
-cp .env.example "$OUTPUT_DIR/.env.example"
+cp config.example.env "$OUTPUT_DIR/config.example.env"
 cp VERSION "$OUTPUT_DIR/" 2>/dev/null || true
 
 cat > "$OUTPUT_DIR/README.txt" <<'EOF'
@@ -58,12 +58,15 @@ This package contains a prebuilt backend binary and matching frontend assets.
 Before first start, configure:
   JWT_SECRET                 required, at least 32 characters
   INITIAL_ADMIN_PASSWORD     required for new databases, at least 12 characters
-  DB_KEY                     recommended for an encrypted local database
+  DB_KEY                     optional, but production should use a unique stable key
+  PORT                       optional, defaults to 8080
+
+Create config.env from config.example.env, or provide the same keys as
+environment variables. Environment variables take precedence over config.env.
+If DB_KEY is omitted or empty, the built-in local default key is used.
 
 Example:
-  JWT_SECRET='replace-with-a-random-signing-secret-at-least-32-characters' \
-  INITIAL_ADMIN_PASSWORD='replace-with-a-strong-password' \
-  DB_KEY='replace-with-a-database-key' \
+  cp config.example.env config.env
   ./eap-simulator
 EOF
 

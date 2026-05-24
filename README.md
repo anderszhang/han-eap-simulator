@@ -56,9 +56,11 @@ INITIAL_ADMIN_PASSWORD='development-admin-password' \
 - 支持 Vue DevTools 调试
 - 代码修改后自动热更新
 
-可在仓库根目录创建不入库的 `.env.local`，避免每次启动重复输入本地配置：
+可在仓库根目录创建不入库的 `config.env`，避免每次启动重复输入本地配置。程序读取优先级为：环境变量 > `config.env` > 程序默认值。
 
 ```bash
+PORT=8080
+DB_PATH=./database/eap.db
 JWT_SECRET=development-signing-secret-at-least-32-characters
 INITIAL_ADMIN_PASSWORD=development-admin-password
 DB_KEY=your-existing-development-database-key
@@ -146,13 +148,13 @@ Content-Type: application/json
 | `INITIAL_ADMIN_USERNAME` | 新数据库的管理员用户名 | 可选，默认 `admin` |
 | `INITIAL_ADMIN_PASSWORD` | 新数据库管理员密码；升级历史默认管理员账号时也需要 | 初始化/升级时必填，至少 12 个字符 |
 | `DB_PATH` | SQLite 数据库路径 | 可选 |
-| `DB_KEY` | SQLite 加密密钥 | 部署时应显式配置 |
+| `DB_KEY` | SQLite 加密密钥 | 可选；为空时使用内置本地默认密钥，生产部署应显式配置 |
 | `CORS_ALLOWED_ORIGINS` | 跨域允许来源，逗号分隔 | 独立部署前端时配置 |
 | `FRONTEND_DIST_DIR` | 后端托管的前端构建目录 | 可选，默认 `./frontend/dist` |
 | `FRONTEND_DIR` | 本地开发/构建使用的前端源码目录 | 可选，默认 `../hh-eap-simulator-community` |
 
 已有数据库中的明文密码会在服务启动时升级为 bcrypt 哈希。若数据库仍包含历史默认管理员密码，启动时必须传入新的 `INITIAL_ADMIN_PASSWORD`；历史演示用户将被禁用。
-如果已有数据库使用 `DB_KEY` 加密，升级启动时必须继续提供原密钥；启动脚本不再内置数据库密钥。
+如果已有数据库使用自定义 `DB_KEY` 加密，升级启动时必须继续提供原密钥。新数据库默认会使用内置本地密钥加密，生产部署应改为自己的稳定密钥。
 
 ## 公开发行包
 

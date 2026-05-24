@@ -48,9 +48,11 @@ npm run build
 
 ## 本地环境变量
 
-可在私有后端仓库根目录创建 `.env.local`：
+可在私有后端仓库根目录创建不入库的 `config.env`。程序读取优先级为：环境变量 > `config.env` > 程序默认值。
 
 ```bash
+PORT=8080
+DB_PATH=./database/eap.db
 JWT_SECRET=development-signing-secret-at-least-32-characters
 INITIAL_ADMIN_PASSWORD=development-admin-password
 DB_KEY=your-existing-development-database-key
@@ -58,6 +60,7 @@ FRONTEND_DIR=../hh-eap-simulator-community
 ```
 
 如果前端仓库不在默认相邻目录，可以通过 `FRONTEND_DIR` 覆盖路径。
+如果不配置 `DB_KEY`，开发数据库会使用内置本地默认密钥加密；已有数据库必须继续使用创建时的密钥。
 
 ## 约定
 

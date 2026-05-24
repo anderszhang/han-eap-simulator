@@ -1,6 +1,24 @@
 #!/bin/bash
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_FILE_VALUE=${CONFIG_FILE:-"$ROOT_DIR/config.env"}
+
+if [ -f "$CONFIG_FILE_VALUE" ]; then
+    while IFS='=' read -r key value; do
+        case "$key" in
+            ''|\#*) continue ;;
+        esac
+        key="${key#export }"
+        value="${value%% \#*}"
+        value="${value%\"}"
+        value="${value#\"}"
+        value="${value%\'}"
+        value="${value#\'}"
+        if [ -z "${!key}" ]; then
+            export "$key=$value"
+        fi
+    done < "$CONFIG_FILE_VALUE"
+fi
 
 if [ -f "$ROOT_DIR/.env.local" ]; then
     set -a
@@ -10,14 +28,7 @@ fi
 
 FRONTEND_DIR=${FRONTEND_DIR:-"$ROOT_DIR/../hh-eap-simulator-community"}
 MODE=${1:-"prod"}
-DB_PATH_VALUE=${DB_PATH:-"./database/eap.db"}
-DB_KEY_VALUE=${DB_KEY:-""}
-
-if [ "$MODE" != "migrate" ] && [ -z "$JWT_SECRET" ]; then
-    echo "错误: 必须设置 JWT_SECRET（至少 32 个字符）"
-    echo "新数据库首次启动还必须设置 INITIAL_ADMIN_PASSWORD（至少 12 个字符）"
-    exit 1
-fi
+CHECKLIST_TEMPLATE_URL=${CHECKLIST_TEMPLATE_URL:-"http://localhost:8080/checklist_template.xlsm"}
 
 GO_CMD="go"
 GO_VERSION_OUTPUT=$($GO_CMD version 2>&1)
@@ -33,7 +44,7 @@ if [ "$MODE" = "migrate" ]; then
     echo "=== HH EAP Simulator 数据库迁移 ==="
     echo
     echo "📦 执行迁移..."
-    echo "数据库: $DB_PATH_VALUE"
+    echo "数据库: ${DB_PATH:-由配置文件或程序默认值决定}"
     echo
     if [ -z "$GO_VERSION_OUTPUT" ] || ! $GO_CMD version >/dev/null 2>&1; then
         echo "❌ Go 工具链不可用，无法执行迁移"
@@ -41,7 +52,7 @@ if [ "$MODE" = "migrate" ]; then
         exit 1
     fi
     cd "$ROOT_DIR/backend"
-    DB_PATH="$DB_PATH_VALUE" DB_KEY="$DB_KEY_VALUE" "$GO_CMD" run main.go migrate up
+    CONFIG_FILE="$CONFIG_FILE_VALUE" "$GO_CMD" run main.go migrate up
     cd "$ROOT_DIR"
 
 elif [ "$MODE" = "dev" ]; then
@@ -62,7 +73,7 @@ elif [ "$MODE" = "dev" ]; then
 
     cd "$ROOT_DIR/backend"
     BACKEND_LOG="/tmp/eap_backend_dev.log"
-    DB_PATH="$DB_PATH_VALUE" DB_KEY="$DB_KEY_VALUE" DEV_MODE=1 LOG_DIR=./logs "$GO_CMD" run main.go > "$BACKEND_LOG" 2>&1 &
+    CONFIG_FILE="$CONFIG_FILE_VALUE" DEV_MODE=1 LOG_DIR=./logs FRONTEND_DIST_DIR="$ROOT_DIR/resource" "$GO_CMD" run main.go > "$BACKEND_LOG" 2>&1 &
     BACKEND_PID=$!
     cd "$ROOT_DIR"
 
@@ -82,7 +93,7 @@ elif [ "$MODE" = "dev" ]; then
     echo "🚀 启动前端开发服务器: $FRONTEND_DIR"
     trap 'kill "$BACKEND_PID" 2>/dev/null' EXIT INT TERM
     cd "$FRONTEND_DIR"
-    npm run dev
+    VITE_CHECKLIST_TEMPLATE_URL="$CHECKLIST_TEMPLATE_URL" npm run dev
     cd "$ROOT_DIR"
 
     kill "$BACKEND_PID" 2>/dev/null
@@ -114,5 +125,5 @@ else
     echo
 
     cd "$ROOT_DIR/out"
-    DB_PATH=./database/eap.db DB_KEY="$DB_KEY_VALUE" ./hh_eap_simualator
+    CONFIG_FILE="$CONFIG_FILE_VALUE" ./hh_eap_simualator
 fi

@@ -43,6 +43,7 @@ func init() {
 
 func main() {
 	secs2.UseHexLiteral()
+	config.LoadEnvFiles()
 
 	logDir := computeLogDir()
 	if logDir != "" {

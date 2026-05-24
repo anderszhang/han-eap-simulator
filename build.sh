@@ -119,10 +119,17 @@ echo
 
 # 生成配置文件
 echo "⚙️  生成配置文件..."
-cat > out/config.json << 'EOF'
-{
-  "port": 8080
-}
+cp config.example.env out/config.example.env
+cat > out/config.env << 'EOF'
+PORT=8080
+DB_PATH=./database/eap.db
+DB_KEY=hh-eap-simulator-default-db-key-change-before-production
+JWT_SECRET=hh-eap-simulator-local-signing-secret-please-change
+INITIAL_ADMIN_USERNAME=admin
+INITIAL_ADMIN_PASSWORD=hh-eap-local-admin
+FRONTEND_DIST_DIR=./frontend/dist
+LOG_DIR=./logs
+CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 EOF
 echo "✅ 配置文件已生成"
 echo
@@ -134,22 +141,14 @@ cat > out/start.sh << 'SCRIPT'
 #!/bin/bash
 set -e
 
-CONFIG_FILE="$(dirname "$0")/config.json"
+DIR="$(cd "$(dirname "$0")" && pwd)"
+CONFIG_FILE="${CONFIG_FILE:-$DIR/config.env}"
 if [ -f "$CONFIG_FILE" ]; then
-    PORT=$(grep -o '"port"[[:space:]]*:[[:space:]]*[0-9]*' "$CONFIG_FILE" | grep -o '[0-9]*' | head -1)
+    PORT=$(grep -E '^PORT=' "$CONFIG_FILE" | tail -1 | cut -d= -f2- | tr -d '"'"'" | sed 's/^://')
 fi
 PORT=${PORT:-8080}
-DB_KEY=${DB_KEY:-""}
-JWT_SECRET=${JWT_SECRET:-"hh-eap-simulator-local-signing-secret-please-change"}
-INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:-"hh-eap-local-admin"}
 
-if [ -z "$JWT_SECRET" ]; then
-    echo "JWT_SECRET is required and must contain at least 32 characters."
-    echo "For a new database, also set INITIAL_ADMIN_PASSWORD (at least 12 characters)."
-    exit 1
-fi
-
-PID_FILE="$(dirname "$0")/hh_eap_simualator.pid"
+PID_FILE="$DIR/hh_eap_simualator.pid"
 
 if [ -f "$PID_FILE" ]; then
     PID=$(cat "$PID_FILE")
@@ -161,8 +160,8 @@ if [ -f "$PID_FILE" ]; then
 fi
 
 echo "Starting HH EAP Simulator on port $PORT..."
-cd "$(dirname "$0")"
-PORT=":$PORT" DB_KEY="$DB_KEY" JWT_SECRET="$JWT_SECRET" INITIAL_ADMIN_PASSWORD="$INITIAL_ADMIN_PASSWORD" nohup ./hh_eap_simualator > hh_eap_simualator.log 2>&1 &
+cd "$DIR"
+CONFIG_FILE="$CONFIG_FILE" nohup ./hh_eap_simualator > hh_eap_simualator.log 2>&1 &
 echo $! > hh_eap_simualator.pid
 echo "Started with PID: $!"
 echo "Access: http://localhost:$PORT"
@@ -220,14 +219,14 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set "PORT=8080"
-if not defined DB_KEY set "DB_KEY="
-if not defined JWT_SECRET set "JWT_SECRET=hh-eap-simulator-local-signing-secret-please-change"
-if not defined INITIAL_ADMIN_PASSWORD set "INITIAL_ADMIN_PASSWORD=hh-eap-local-admin"
-for /f "tokens=2 delims=:," %%a in ('type config.json ^| findstr /C:""port""') do (
-    set "RAW=%%a"
-    set "RAW=!RAW: =!"
+if not defined CONFIG_FILE set "CONFIG_FILE=%~dp0config.env"
+if exist "!CONFIG_FILE!" (
+  for /f "tokens=1,* delims==" %%a in ('type "!CONFIG_FILE!" ^| findstr /B "PORT="') do (
+    set "RAW=%%b"
+    set "RAW=!RAW::=!"
     set "RAW=!RAW:"=!"
     set "PORT=!RAW!"
+  )
 )
 
 if exist "hh_eap_simualator.pid" (
@@ -241,7 +240,6 @@ if exist "hh_eap_simualator.pid" (
 )
 
 echo Starting HH EAP Simulator on port !PORT!...
-set "PORT=:!PORT!"
 start /B hh_eap_simualator.exe > hh_eap_simualator.log 2>&1
 for /f "tokens=2" %%a in ('tasklist /FI "IMAGENAME eq hh_eap_simualator.exe" /FO LIST ^| findstr /C:"PID:"') do (
     echo %%a > hh_eap_simualator.pid
@@ -285,4 +283,4 @@ echo "使用方式:"
 echo "  Linux:   cd out && ./start.sh"
 echo "  Windows: cd out && start.bat"
 echo ""
-echo "端口配置: 修改 out/config.json 中的 port 字段"
+echo "端口和密钥配置: 修改 out/config.env"

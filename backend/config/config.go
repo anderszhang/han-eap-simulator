@@ -5,10 +5,16 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	_ "github.com/mutecomm/go-sqlcipher/v4"
+)
+
+const (
+	defaultConfigFile  = "config.env"
+	defaultDatabaseKey = "hh-eap-simulator-default-db-key-change-before-production"
 )
 
 type Config struct {
@@ -44,15 +50,17 @@ type CORSConfig struct {
 }
 
 func Load() *Config {
+	LoadEnvFiles()
+
 	return &Config{
 		Server: ServerConfig{
-			Port:         getEnv("PORT", ":8080"),
+			Port:         normalizePort(getEnv("PORT", ":8080")),
 			ReadTimeout:  15 * time.Second,
 			WriteTimeout: 15 * time.Second,
 		},
 		Database: DatabaseConfig{
 			DSN:          getEnv("DB_PATH", "./database/eap.db"),
-			DBKey:        getEnv("DB_KEY", ""),
+			DBKey:        getEnv("DB_KEY", defaultDatabaseKey),
 			MaxOpenConns: getEnvInt("MAX_OPEN_CONNS", 25),
 			MaxIdleConns: getEnvInt("MAX_IDLE_CONNS", 10),
 		},
@@ -66,6 +74,12 @@ func Load() *Config {
 			AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 			AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization"},
 		},
+	}
+}
+
+func LoadEnvFiles() {
+	for _, path := range configFileCandidates() {
+		loadEnvFile(path)
 	}
 }
 
@@ -125,4 +139,96 @@ func getEnvList(key string, defaultValue []string) []string {
 		return defaultValue
 	}
 	return values
+}
+
+func configFileCandidates() []string {
+	var candidates []string
+	if path := strings.TrimSpace(os.Getenv("CONFIG_FILE")); path != "" {
+		candidates = append(candidates, path)
+	}
+	candidates = append(candidates, defaultConfigFile)
+
+	if exePath, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exePath), defaultConfigFile))
+	}
+
+	seen := map[string]bool{}
+	var unique []string
+	for _, candidate := range candidates {
+		if candidate == "" || seen[candidate] {
+			continue
+		}
+		seen[candidate] = true
+		unique = append(unique, candidate)
+	}
+	return unique
+}
+
+func loadEnvFile(path string) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		key, value, ok := parseEnvLine(line)
+		if !ok {
+			continue
+		}
+		if os.Getenv(key) != "" {
+			continue
+		}
+		_ = os.Setenv(key, value)
+	}
+}
+
+func parseEnvLine(line string) (string, string, bool) {
+	line = strings.TrimSpace(line)
+	if line == "" || strings.HasPrefix(line, "#") {
+		return "", "", false
+	}
+	line = strings.TrimPrefix(line, "export ")
+	key, value, found := strings.Cut(line, "=")
+	if !found {
+		return "", "", false
+	}
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return "", "", false
+	}
+	value = strings.TrimSpace(stripInlineComment(value))
+	value = strings.Trim(value, `"'`)
+	return key, value, true
+}
+
+func stripInlineComment(value string) string {
+	inSingle := false
+	inDouble := false
+	for i, r := range value {
+		switch r {
+		case '\'':
+			if !inDouble {
+				inSingle = !inSingle
+			}
+		case '"':
+			if !inSingle {
+				inDouble = !inDouble
+			}
+		case '#':
+			if !inSingle && !inDouble && (i == 0 || value[i-1] == ' ' || value[i-1] == '\t') {
+				return value[:i]
+			}
+		}
+	}
+	return value
+}
+
+func normalizePort(port string) string {
+	port = strings.TrimSpace(port)
+	if port == "" {
+		return ":8080"
+	}
+	if strings.HasPrefix(port, ":") {
+		return port
+	}
+	return ":" + port
 }
