@@ -130,6 +130,8 @@ if [ -f "$CONFIG_FILE" ]; then
 fi
 PORT=${PORT:-8080}
 DB_KEY=${DB_KEY:-""}
+JWT_SECRET=${JWT_SECRET:-"hh-eap-simulator-local-signing-secret-please-change"}
+INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:-"hh-eap-local-admin"}
 
 if [ -z "$JWT_SECRET" ]; then
     echo "JWT_SECRET is required and must contain at least 32 characters."
@@ -150,7 +152,7 @@ fi
 
 echo "Starting HH EAP Simulator on port $PORT..."
 cd "$(dirname "$0")"
-PORT=":$PORT" DB_KEY="$DB_KEY" nohup ./hh_eap_simualator > hh_eap_simualator.log 2>&1 &
+PORT=":$PORT" DB_KEY="$DB_KEY" JWT_SECRET="$JWT_SECRET" INITIAL_ADMIN_PASSWORD="$INITIAL_ADMIN_PASSWORD" nohup ./hh_eap_simualator > hh_eap_simualator.log 2>&1 &
 echo $! > hh_eap_simualator.pid
 echo "Started with PID: $!"
 echo "Access: http://localhost:$PORT"
@@ -208,11 +210,9 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set "PORT=8080"
-if not defined JWT_SECRET (
-    echo JWT_SECRET is required and must contain at least 32 characters.
-    echo For a new database, also set INITIAL_ADMIN_PASSWORD with at least 12 characters.
-    exit /b 1
-)
+if not defined DB_KEY set "DB_KEY="
+if not defined JWT_SECRET set "JWT_SECRET=hh-eap-simulator-local-signing-secret-please-change"
+if not defined INITIAL_ADMIN_PASSWORD set "INITIAL_ADMIN_PASSWORD=hh-eap-local-admin"
 for /f "tokens=2 delims=:," %%a in ('type config.json ^| findstr /C:""port""') do (
     set "RAW=%%a"
     set "RAW=!RAW: =!"
