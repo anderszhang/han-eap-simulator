@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/arloliu/go-secs/hsms"
 	"github.com/arloliu/go-secs/secs2"
 )
 
@@ -90,5 +91,38 @@ func TestItemToInt(t *testing.T) {
 	got := itemToInt(val)
 	if got != 10001 {
 		t.Errorf("expected 10001, got %d", got)
+	}
+}
+
+func TestFormatS5F1Alarm(t *testing.T) {
+	item := secs2.L(
+		secs2.B(0x81),
+		secs2.U4(1032),
+		secs2.A("[ERROR]E87CarrierAbsent"),
+	)
+	msg, err := hsms.NewDataMessage(5, 1, true, 1, hsms.ToSystemBytes(12345), item)
+	if err != nil {
+		t.Fatalf("new data message: %v", err)
+	}
+
+	logger := NewTraceLogger(1, "Test")
+	alarm := logger.formatS5F1Alarm(&TraceInfo{
+		Raw:      hsms.MsgHexString(msg.ToBytes()),
+		ID:       "12345",
+		MsgType:  "data.msg",
+		Stream:   "5",
+		Function: "1",
+	})
+
+	for _, want := range []string{
+		"[SB:12345]",
+		"S5F1 Equipment Alarm",
+		"ALCD=0x81",
+		"ALID=1032",
+		"ALTX=[ERROR]E87CarrierAbsent",
+	} {
+		if !strings.Contains(alarm, want) {
+			t.Fatalf("alarm missing %q, got %q", want, alarm)
+		}
 	}
 }

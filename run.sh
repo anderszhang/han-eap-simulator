@@ -102,13 +102,20 @@ else
     echo "=== HH EAP Simulator 启动脚本 (生产模式) ==="
     echo
 
-    if [ ! -f "$ROOT_DIR/out/hh_eap_simualator" ]; then
+    APP_NAME=${APP_NAME:-"hh_eap_simualator"}
+    VERSION_RAW=${VERSION:-$(cat "$ROOT_DIR/VERSION" 2>/dev/null || echo "0.0.0")}
+    VERSION_SLUG=$(printf '%s' "$VERSION_RAW" | tr '[:upper:]' '[:lower:]' | sed -E 's/^[[:space:]]+|[[:space:]]+$//g; s/[^a-z0-9._-]+/-/g; s/^-+|-+$//g')
+    VERSION_LABEL="v${VERSION_SLUG#v}"
+    PROD_DIR="$ROOT_DIR/out/${APP_NAME}-linux-${VERSION_LABEL}-amd64"
+    PROD_CONFIG_FILE=${CONFIG_FILE:-"$PROD_DIR/config.env"}
+
+    if [ ! -f "$PROD_DIR/$APP_NAME" ]; then
         echo "❌ 错误: 未找到编译产物"
         echo "请先运行 ./build.sh 进行编译"
         exit 1
     fi
 
-    if [ ! -d "$ROOT_DIR/out/frontend/dist" ]; then
+    if [ ! -d "$PROD_DIR/frontend/dist" ]; then
         echo "❌ 错误: 未找到前端构建产物"
         echo "请先运行 ./build.sh 进行编译"
         exit 1
@@ -124,6 +131,6 @@ else
     echo "按 Ctrl+C 停止服务"
     echo
 
-    cd "$ROOT_DIR/out"
-    CONFIG_FILE="$CONFIG_FILE_VALUE" ./hh_eap_simualator
+    cd "$PROD_DIR"
+    CONFIG_FILE="$PROD_CONFIG_FILE" "./$APP_NAME"
 fi

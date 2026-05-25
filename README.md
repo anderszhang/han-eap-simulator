@@ -93,10 +93,19 @@ playground/
 └── eap_simulator/            # 私有后端与发行打包仓库
     ├── build.sh              # 从 community 仓库构建内部发行包
     ├── run.sh                # 启动后端及 community 前端开发服务器
-    ├── out/                  # 构建输出目录
-    │   ├── hh_eap_simualator # 后端可执行文件
-    │   └── frontend/
-    │       └── dist/         # 前端构建产物
+    ├── out/                  # 按系统拆分的构建输出目录
+    │   ├── hh_eap_simualator-linux-v0.2.0-beta-amd64/
+    │   │   ├── hh_eap_simualator
+    │   │   ├── start.sh
+    │   │   └── frontend/dist/
+    │   ├── hh_eap_simualator-windows-v0.2.0-beta-amd64/
+    │   │   ├── hh_eap_simualator.exe
+    │   │   ├── start.bat
+    │   │   └── frontend/dist/
+    │   └── hh_eap_simualator-macos-v0.2.0-beta-amd64/
+    │       ├── hh_eap_simualator
+    │       ├── start.sh
+    │       └── frontend/dist/
     └── backend/              # Go后端
     │   ├── main.go           # Go后端主程序
     │   ├── go.mod            # Go模块配置
@@ -115,6 +124,8 @@ playground/
 ```
 
 私有仓库不再保留前端源码副本；新修改必须提交到 `hh-eap-simulator-community`，避免两份源码漂移。
+
+`./build.sh` 默认生成 `linux/amd64`、`windows/amd64`、`macos/amd64` 三套发行目录，目录名格式为 `程序名-系统-v版本号-架构`。因为后端依赖 CGO SQLite/SQLCipher，Windows 交叉编译需要 `x86_64-w64-mingw32-gcc`；在非 macOS 系统构建 macOS 包需要 osxcross，并通过 `MACOS_AMD64_CC` 或 `MACOS_ARM64_CC` 指定编译器。可用 `TARGETS="linux/amd64 linux/arm64 windows/amd64 macos/arm64"` 只构建需要的系统和架构。
 
 ## API接口
 

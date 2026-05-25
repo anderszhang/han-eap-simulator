@@ -113,6 +113,83 @@ func (l *TraceLogger) formatSMLContent(info *TraceInfo) string {
 	return sb.String()
 }
 
+func (l *TraceLogger) formatReceiveMessageIDPrefix(info *TraceInfo) string {
+	if info == nil || info.MsgType != "data.msg" || info.ID == "" {
+		return ""
+	}
+	return fmt.Sprintf("[SB:%s] ", info.ID)
+}
+
+func formatAlarmValue(item hsmsItem) string {
+	if item == nil {
+		return ""
+	}
+
+	switch v := item.Values().(type) {
+	case string:
+		return v
+	case []byte:
+		parts := make([]string, 0, len(v))
+		for _, b := range v {
+			parts = append(parts, fmt.Sprintf("0x%02X", b))
+		}
+		return strings.Join(parts, " ")
+	case []uint64:
+		parts := make([]string, 0, len(v))
+		for _, n := range v {
+			parts = append(parts, fmt.Sprintf("%d", n))
+		}
+		return strings.Join(parts, " ")
+	case []int64:
+		parts := make([]string, 0, len(v))
+		for _, n := range v {
+			parts = append(parts, fmt.Sprintf("%d", n))
+		}
+		return strings.Join(parts, " ")
+	default:
+		return strings.TrimSpace(item.ToSML())
+	}
+}
+
+type hsmsItem interface {
+	Values() any
+	ToSML() string
+}
+
+func (l *TraceLogger) formatS5F1Alarm(info *TraceInfo) string {
+	if info == nil || info.Stream != "5" || info.Function != "1" || info.Raw == "" {
+		return ""
+	}
+
+	cleaned := strings.ReplaceAll(info.Raw, " ", "")
+	data, err := hex.DecodeString(cleaned)
+	if err != nil || len(data) < 14 {
+		return ""
+	}
+
+	msg, err := hsms.DecodeHSMSMessage(data)
+	if err != nil {
+		return ""
+	}
+
+	dm, ok := msg.(*hsms.DataMessage)
+	if !ok || dm.Item() == nil {
+		return ""
+	}
+
+	items, err := dm.Item().ToList()
+	if err != nil || len(items) < 3 {
+		return l.formatReceiveMessageIDPrefix(info) + "S5F1 equipment alarm"
+	}
+
+	return fmt.Sprintf("%sS5F1 Equipment Alarm: ALCD=%s ALID=%s ALTX=%s",
+		l.formatReceiveMessageIDPrefix(info),
+		formatAlarmValue(items[0]),
+		formatAlarmValue(items[1]),
+		formatAlarmValue(items[2]),
+	)
+}
+
 // formatRawContent formats raw hex content for file logging.
 func formatRawContent(info *TraceInfo) string {
 	return formatRawBytes(info.Raw)
@@ -177,12 +254,19 @@ func (l *TraceLogger) logTrace(msg string, keysAndValues ...any) {
 
 	smlContent := l.formatSMLContent(info)
 
+	if direction == "receive" {
+		smlContent = l.formatReceiveMessageIDPrefix(info) + smlContent
+	}
+
 	if info.Stream == "6" && info.Function == "11" {
 		l.mu.Lock()
 		ann := l.annotations
 		l.mu.Unlock()
 		if ann != nil && info.Raw != "" {
 			if annotated := ann.AnnotateS6F11(info.Raw); annotated != "" {
+				if direction == "receive" {
+					annotated = l.formatReceiveMessageIDPrefix(info) + annotated
+				}
 				smlContent = annotated
 			}
 		}
@@ -200,6 +284,11 @@ func (l *TraceLogger) logTrace(msg string, keysAndValues ...any) {
 	}
 
 	broadcast.BroadcastLog(l.engineID, l.engineName, direction, smlContent)
+	if direction == "receive" && info.Stream == "5" && info.Function == "1" {
+		if alarmContent := l.formatS5F1Alarm(info); alarmContent != "" {
+			broadcast.BroadcastAlarm(l.engineID, l.engineName, alarmContent)
+		}
+	}
 }
 
 // Debug 实现 logger.Logger 接口

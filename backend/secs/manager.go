@@ -183,7 +183,12 @@ func (m *Manager) startEngineSync(conn *EngineConnection) error {
 		)
 	}
 
-	connCfg, err := hsmsss.NewConnectionConfig(eng.IP, eng.Port, opts...)
+	ip := eng.IP
+	if eng.Mode == "passive" && ip == "" {
+		ip = "0.0.0.0"
+	}
+
+	connCfg, err := hsmsss.NewConnectionConfig(ip, eng.Port, opts...)
 	if err != nil {
 		log.Printf("Failed to create HSMS connection config for engine %d: %v", eng.ID, err)
 		conn.Status = StatusError
