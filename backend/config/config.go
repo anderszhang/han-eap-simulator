@@ -18,10 +18,11 @@ const (
 )
 
 type Config struct {
-	Server   ServerConfig
-	Database DatabaseConfig
-	Auth     AuthConfig
-	CORS     CORSConfig
+	Server      ServerConfig
+	Database    DatabaseConfig
+	Auth        AuthConfig
+	CORS        CORSConfig
+	SeedProfile string
 }
 
 type ServerConfig struct {
@@ -74,6 +75,16 @@ func Load() *Config {
 			AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 			AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization"},
 		},
+		SeedProfile: normalizeSeedProfile(getEnv("SEED_PROFILE", "community")),
+	}
+}
+
+func normalizeSeedProfile(profile string) string {
+	switch strings.ToLower(strings.TrimSpace(profile)) {
+	case "commercial", "private", "internal":
+		return "commercial"
+	default:
+		return "community"
 	}
 }
 

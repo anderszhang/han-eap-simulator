@@ -3,7 +3,9 @@ package service
 import (
 	"database/sql"
 	"errors"
+	"strings"
 
+	"hh_eap_simualator/config"
 	"hh_eap_simualator/models"
 	"hh_eap_simualator/repository"
 	"hh_eap_simualator/utils"
@@ -11,11 +13,17 @@ import (
 
 type UserService struct {
 	userRepo *repository.UserRepository
+	authCfg  config.AuthConfig
 }
 
-func NewUserService(db *sql.DB) *UserService {
+func NewUserService(db *sql.DB, authCfg ...config.AuthConfig) *UserService {
+	cfg := config.AuthConfig{}
+	if len(authCfg) > 0 {
+		cfg = authCfg[0]
+	}
 	return &UserService{
 		userRepo: repository.NewUserRepository(db),
+		authCfg:  cfg,
 	}
 }
 
@@ -37,6 +45,17 @@ func (s *UserService) Login(username, password string) (*models.User, error) {
 	}
 
 	return user, nil
+}
+
+func (s *UserService) PasswordChangeRequired(user *models.User, loginPassword string) bool {
+	if user == nil || user.RoleID != 1 {
+		return false
+	}
+	if !strings.EqualFold(user.Username, s.authCfg.InitialAdminUsername) && !strings.EqualFold(user.Username, "admin") {
+		return false
+	}
+	initialPassword := strings.TrimSpace(s.authCfg.InitialAdminPassword)
+	return initialPassword != "" && loginPassword == initialPassword
 }
 
 func (s *UserService) ChangePassword(userID int, oldPassword, newPassword string) error {

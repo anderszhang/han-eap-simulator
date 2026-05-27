@@ -43,6 +43,7 @@ func init() {
 
 func main() {
 	secs2.UseHexLiteral()
+	alignWorkingDirectoryWithExecutable()
 	config.LoadEnvFiles()
 
 	logDir := computeLogDir()
@@ -100,7 +101,7 @@ func main() {
 	}
 
 	if !dbExists {
-		if err := initializeNewDatabase(db, cfg.Auth); err != nil {
+		if err := initializeNewDatabase(db, cfg.Auth, cfg.SeedProfile); err != nil {
 			log.Fatalf("Failed to initialize database: %v", err)
 		}
 	}
@@ -132,7 +133,7 @@ func main() {
 		MaxAge:           12 * 60 * 60,
 	}))
 
-	userService := service.NewUserService(db)
+	userService := service.NewUserService(db, cfg.Auth)
 	userHandler := handlers.NewUserHandler(userService)
 
 	engineService := service.NewEngineService(db)
@@ -165,6 +166,9 @@ func main() {
 	vendorService := service.NewVendorService(db)
 	vendorHandler := handlers.NewVendorHandler(vendorService)
 
+	databaseService := service.NewDatabaseService(db)
+	databaseHandler := handlers.NewDatabaseHandler(databaseService)
+
 	secsMgr := secs.GetManager()
 	secsMgr.SetAutoReplyService(autoReplyService)
 	secsMgr.SetFlowFunctionProvider(flowFunctionService)
@@ -177,7 +181,7 @@ func main() {
 	api := r.Group("/api")
 	{
 		api.GET("/version", func(c *gin.Context) {
-			c.JSON(http.StatusOK, gin.H{"message": "Success", "data": gin.H{"version": appVersion}})
+			utils.SuccessResponse(c, http.StatusOK, gin.H{"version": appVersion})
 		})
 		api.POST("/register", userHandler.Register)
 		api.POST("/login", userHandler.Login)
@@ -198,6 +202,10 @@ func main() {
 				adminRoutes.DELETE("/users/:id", roleHandler.DeleteUser)
 				adminRoutes.PUT("/users/:id/status", roleHandler.UpdateUserStatus)
 				adminRoutes.PUT("/users/:id/password", roleHandler.ResetPassword)
+				adminRoutes.GET("/db/tables", databaseHandler.ListTables)
+				adminRoutes.GET("/db/tables/:name", databaseHandler.GetTableDetail)
+				adminRoutes.POST("/db/query", databaseHandler.Query)
+				adminRoutes.POST("/db/execute", databaseHandler.Execute)
 			}
 
 			apiAuthorized.GET("/engine", engineHandler.GetAll)
@@ -314,6 +322,12 @@ func main() {
 	frontendIndexPath := filepath.Join(frontendDistDir, "index.html")
 	checklistTemplatePath := filepath.Join(frontendDistDir, "checklist_template.xlsm")
 	r.Static("/assets", filepath.Join(frontendDistDir, "assets"))
+	for _, fileName := range []string{"favicon.ico", "favicon-32x32.png", "apple-touch-icon.png", "icon.svg"} {
+		filePath := filepath.Join(frontendDistDir, fileName)
+		if _, err := os.Stat(filePath); err == nil {
+			r.StaticFile("/"+fileName, filePath)
+		}
+	}
 	serveChecklistTemplate := func(c *gin.Context) {
 		if _, err := os.Stat(checklistTemplatePath); err != nil {
 			c.Status(http.StatusNotFound)
@@ -348,6 +362,26 @@ func main() {
 	}
 }
 
+func alignWorkingDirectoryWithExecutable() {
+	if os.Getenv("DEV_MODE") != "" {
+		return
+	}
+
+	exePath, err := os.Executable()
+	if err != nil {
+		return
+	}
+	exeDir := filepath.Dir(exePath)
+	cleanExeDir := filepath.Clean(exeDir)
+	cleanTempDir := filepath.Clean(os.TempDir())
+	if strings.Contains(cleanExeDir, "go-build") || strings.HasPrefix(cleanExeDir, cleanTempDir+string(os.PathSeparator)) {
+		return
+	}
+	if err := os.Chdir(exeDir); err != nil {
+		log.Printf("Warning: failed to change working directory to executable directory %s: %v", exeDir, err)
+	}
+}
+
 func openBrowser(url string) {
 	var cmd string
 	var args []string
@@ -366,7 +400,7 @@ func openBrowser(url string) {
 	exec.Command(cmd, args...).Start()
 }
 
-func initializeNewDatabase(db *sql.DB, authCfg config.AuthConfig) error {
+func initializeNewDatabase(db *sql.DB, authCfg config.AuthConfig, seedProfile string) error {
 	if err := migrateUp(db); err != nil {
 		return err
 	}
@@ -374,7 +408,7 @@ func initializeNewDatabase(db *sql.DB, authCfg config.AuthConfig) error {
 	if err := seedBaseData(db, authCfg); err != nil {
 		return err
 	}
-	if err := seedDemoData(db); err != nil {
+	if err := seedDemoData(db, seedProfile); err != nil {
 		return err
 	}
 	return nil
@@ -490,6 +524,14 @@ func seedBaseData(db *sql.DB, authCfg config.AuthConfig) error {
 			return err
 		}
 	}
+	for _, user := range [][]interface{}{
+		{1, "bootstrap_admin", "", 1, "disabled"},
+		{2, "PXJ158", "", 2, "disabled"},
+	} {
+		if _, err := db.Exec("INSERT OR IGNORE INTO users (id, username, password, role_id, status) VALUES (?, ?, ?, ?, ?)", user[0], user[1], user[2], user[3], user[4]); err != nil {
+			return err
+		}
+	}
 	return configureBootstrapAdmin(db, authCfg)
 }
 
@@ -522,7 +564,7 @@ func configureBootstrapAdmin(db *sql.DB, authCfg config.AuthConfig) error {
 	}
 	// Historical demo data owns records through this user ID. Keep the
 	// reference intact, but do not ship a usable second built-in account.
-	if _, err := tx.Exec("UPDATE users SET password = ?, status = 'disabled' WHERE id = 61", adminHash); err != nil {
+	if _, err := tx.Exec("UPDATE users SET password = ?, status = 'disabled' WHERE id = 2", adminHash); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -597,7 +639,7 @@ func upgradeLegacyPasswords(db *sql.DB, authCfg config.AuthConfig) error {
 	return nil
 }
 
-func seedDemoData(db *sql.DB) error {
+func seedDemoData(db *sql.DB, seedProfile string) error {
 	// Seed test engines: one passive (listener) + one active (connector) for local testing
 	var testEngineCount int
 	if err := db.QueryRow("SELECT COUNT(*) FROM engine WHERE engine_name = 'Test-Active'").Scan(&testEngineCount); err != nil {
@@ -627,10 +669,46 @@ func seedDemoData(db *sql.DB) error {
 		log.Printf("SML seed complete: %d total nodes in sml_nodes", totalSML)
 	}
 
-	if err := seedVendorsAndModelsFromExcel(db); err != nil {
-		log.Printf("Vendor/model seed skipped: %v", err)
+	if err := seedCommunityVendorData(db); err != nil {
+		return err
+	}
+
+	if seedProfile == "commercial" {
+		if err := seedVendorsAndModelsFromExcel(db); err != nil {
+			log.Printf("Vendor/model seed skipped: %v", err)
+		}
+	} else {
+		log.Printf("Vendor/model seed profile %q: commercial vendor import disabled", seedProfile)
 	}
 	return nil
+}
+
+func seedCommunityVendorData(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`
+INSERT OR IGNORE INTO vendors
+	(id, name, english_name, full_name, country, website, description, user_id, create_time, update_time)
+VALUES
+	(2, 'TestVendor', '', '', 'Test', '', 'Community demo vendor', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`
+INSERT OR IGNORE INTO equipment_models
+	(id, vendor_id, name, category, description, user_id, create_time, update_time)
+VALUES
+	(2, 2, 'TEST-A', 'Test', 'Community demo model', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+	(3, 2, 'TestModel', 'Test', 'Community demo model', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+`); err != nil {
+		return err
+	}
+
+	return tx.Commit()
 }
 
 func seedFlowFunctions(db *sql.DB) error {

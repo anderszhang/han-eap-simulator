@@ -75,11 +75,12 @@ func (h *UserHandler) Login(c *gin.Context) {
 	}
 
 	utils.SuccessResponse(c, http.StatusOK, gin.H{
-		"id":       user.ID,
-		"username": user.Username,
-		"roleId":   user.RoleID,
-		"roleName": user.RoleName,
-		"token":    token,
+		"id":                     user.ID,
+		"username":               user.Username,
+		"roleId":                 user.RoleID,
+		"roleName":               user.RoleName,
+		"token":                  token,
+		"passwordChangeRequired": h.userService.PasswordChangeRequired(user, loginReq.Password),
 	})
 }
 

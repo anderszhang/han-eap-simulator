@@ -56,14 +56,16 @@ DB_PATH=./database/eap.db
 JWT_SECRET=development-signing-secret-at-least-32-characters
 INITIAL_ADMIN_PASSWORD=development-admin-password
 DB_KEY=your-existing-development-database-key
+SEED_PROFILE=commercial
 FRONTEND_DIR=../hh-eap-simulator-community
 ```
 
 如果前端仓库不在默认相邻目录，可以通过 `FRONTEND_DIR` 覆盖路径。
 如果不配置 `DB_KEY`，开发数据库会使用内置本地默认密钥加密；已有数据库必须继续使用创建时的密钥。
+如果需要验证社区版初始化数据，将 `SEED_PROFILE` 改为 `community`，并使用 `backend/migrations-community/` 构建或启动新库。
 
 ## 约定
 
 - 前端修改只提交到 `hh-eap-simulator-community`
 - 私有仓库不再保留前端源码副本
-- `build-public-release.sh` 仍然只用于受控的公开发行流程
+- `build-public-release.sh` 固定使用社区版 schema 和 `SEED_PROFILE=community`

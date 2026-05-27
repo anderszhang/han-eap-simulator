@@ -160,6 +160,7 @@ Content-Type: application/json
 | `INITIAL_ADMIN_PASSWORD` | 新数据库管理员密码；升级历史默认管理员账号时也需要 | 初始化/升级时必填，至少 12 个字符 |
 | `DB_PATH` | SQLite 数据库路径 | 可选 |
 | `DB_KEY` | SQLite 加密密钥 | 可选；为空时使用内置本地默认密钥，生产部署应显式配置 |
+| `SEED_PROFILE` | 新数据库初始化数据版本：`community` 只包含 TestVendor/TEST-A/TestModel，`commercial` 额外导入私有厂商机型数据 | 可选，默认 `community` |
 | `CORS_ALLOWED_ORIGINS` | 跨域允许来源，逗号分隔 | 独立部署前端时配置 |
 | `FRONTEND_DIST_DIR` | 后端托管的前端构建目录 | 可选，默认 `./frontend/dist` |
 | `FRONTEND_DIR` | 本地开发/构建使用的前端源码目录 | 可选，默认 `../hh-eap-simulator-community` |
@@ -169,10 +170,10 @@ Content-Type: application/json
 
 ## 公开发行包
 
-当前 `backend/migrations/` 和 `resource/` 含有暂不可公开的数据，不得复制到 public 仓库或公开 Release。公开发行构建必须提供经过审查和脱敏的迁移目录：
+当前 `backend/migrations/` 和 `resource/` 含有暂不可公开的数据，不得复制到 public 仓库或公开 Release。公开发行构建默认使用 `backend/migrations-community/`，并固定 `SEED_PROFILE=community`：
 
 ```bash
-PUBLIC_MIGRATIONS_DIR=/path/to/sanitized-migrations ./build-public-release.sh
+./build-public-release.sh
 ```
 
 该脚本会拒绝直接使用 `backend/migrations/`，只打包前端产物、后端二进制、空数据库目录和指定的公开迁移文件。在可公开种子准备完成前，不生成可对外下载的完整运行包。

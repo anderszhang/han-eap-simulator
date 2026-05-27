@@ -1,17 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 
-PUBLIC_MIGRATIONS_DIR=${PUBLIC_MIGRATIONS_DIR:-}
+PUBLIC_MIGRATIONS_DIR=${PUBLIC_MIGRATIONS_DIR:-backend/migrations-community}
+SEED_PROFILE=community
 OUTPUT_DIR=${PUBLIC_OUTPUT_DIR:-out-public}
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FRONTEND_DIR=${FRONTEND_DIR:-"$ROOT_DIR/../hh-eap-simulator-community"}
 cd "$ROOT_DIR"
-
-if [ -z "$PUBLIC_MIGRATIONS_DIR" ]; then
-    echo "PUBLIC_MIGRATIONS_DIR is required."
-    echo "Public release builds must use a reviewed, sanitized migration directory."
-    exit 1
-fi
 
 if [ ! -d "$PUBLIC_MIGRATIONS_DIR" ]; then
     echo "Sanitized migration directory not found: $PUBLIC_MIGRATIONS_DIR"
@@ -49,6 +44,18 @@ echo "Packaging reviewed public migrations..."
 cp -r "$PUBLIC_MIGRATIONS_DIR" "$OUTPUT_DIR/migrations"
 
 cp config.example.env "$OUTPUT_DIR/config.example.env"
+cat > "$OUTPUT_DIR/config.env" <<EOF
+PORT=8080
+DB_PATH=./database/eap.db
+DB_KEY=hh-eap-simulator-default-db-key-change-before-production
+SEED_PROFILE=$SEED_PROFILE
+JWT_SECRET=hh-eap-simulator-local-signing-secret-please-change
+INITIAL_ADMIN_USERNAME=admin
+INITIAL_ADMIN_PASSWORD=hh-eap-local-admin
+FRONTEND_DIST_DIR=./frontend/dist
+LOG_DIR=./logs
+CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+EOF
 cp VERSION "$OUTPUT_DIR/" 2>/dev/null || true
 
 cat > "$OUTPUT_DIR/README.txt" <<'EOF'
@@ -59,6 +66,7 @@ Before first start, configure:
   JWT_SECRET                 required, at least 32 characters
   INITIAL_ADMIN_PASSWORD     required for new databases, at least 12 characters
   DB_KEY                     optional, but production should use a unique stable key
+  SEED_PROFILE               fixed to community for this package
   PORT                       optional, defaults to 8080
 
 Create config.env from config.example.env, or provide the same keys as

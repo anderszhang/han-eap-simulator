@@ -30,7 +30,7 @@ func openUsersTestDB(t *testing.T) *sql.DB {
 
 func TestConfigureBootstrapAdmin(t *testing.T) {
 	db := openUsersTestDB(t)
-	if _, err := db.Exec("INSERT INTO users VALUES (1, 'bootstrap_admin', '', 'disabled'), (61, 'disabled_demo_user', '', 'disabled')"); err != nil {
+	if _, err := db.Exec("INSERT INTO users VALUES (1, 'bootstrap_admin', '', 'disabled'), (2, 'PXJ158', '', 'disabled')"); err != nil {
 		t.Fatalf("INSERT users error = %v", err)
 	}
 
@@ -53,7 +53,7 @@ func TestConfigureBootstrapAdmin(t *testing.T) {
 
 func TestUpgradeLegacyDefaultPasswords(t *testing.T) {
 	db := openUsersTestDB(t)
-	if _, err := db.Exec("INSERT INTO users VALUES (1, 'admin', 'legacy-admin-password', 'enabled'), (61, 'PXJ158', 'legacy-demo-password', 'enabled')"); err != nil {
+	if _, err := db.Exec("INSERT INTO users VALUES (1, 'admin', 'legacy-admin-password', 'enabled'), (2, 'PXJ158', 'legacy-demo-password', 'enabled')"); err != nil {
 		t.Fatalf("INSERT users error = %v", err)
 	}
 
@@ -66,7 +66,7 @@ func TestUpgradeLegacyDefaultPasswords(t *testing.T) {
 	if err := db.QueryRow("SELECT password FROM users WHERE id = 1").Scan(&adminHash); err != nil {
 		t.Fatalf("SELECT admin error = %v", err)
 	}
-	if err := db.QueryRow("SELECT password, status FROM users WHERE id = 61").Scan(&demoHash, &demoStatus); err != nil {
+	if err := db.QueryRow("SELECT password, status FROM users WHERE id = 2").Scan(&demoHash, &demoStatus); err != nil {
 		t.Fatalf("SELECT demo user error = %v", err)
 	}
 	if !utils.VerifyPassword(adminHash, "replacement-password") {

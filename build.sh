@@ -11,14 +11,25 @@ VERSION_RAW=${VERSION:-$(cat "$ROOT_DIR/VERSION" 2>/dev/null || echo "0.0.0")}
 VERSION_SLUG=$(printf '%s' "$VERSION_RAW" | tr '[:upper:]' '[:lower:]' | sed -E 's/^[[:space:]]+|[[:space:]]+$//g; s/[^a-z0-9._-]+/-/g; s/^-+|-+$//g')
 VERSION_LABEL="v${VERSION_SLUG#v}"
 TARGETS=${TARGETS:-"linux/amd64 windows/amd64 macos/amd64"}
+SEED_PROFILE=${SEED_PROFILE:-commercial}
+case "$SEED_PROFILE" in
+    community|commercial) ;;
+    private|internal) SEED_PROFILE=commercial ;;
+    *)
+        echo "❌ 不支持的数据版本: $SEED_PROFILE"
+        echo "支持: community, commercial"
+        exit 1
+        ;;
+esac
 cd "$ROOT_DIR"
 
 echo "=== HH EAP Simulator 内部完整构建脚本 ==="
-echo "注意: 本脚本会复制私有 migrations，仅用于内部构建；公开发行请使用 ./build-public-release.sh"
+echo "注意: commercial 数据版本会复制私有 migrations；公开发行请使用 ./build-public-release.sh"
 echo "前端源码: $FRONTEND_DIR"
 echo "输出目录: $OUTPUT_DIR"
 echo "版本号: $VERSION_LABEL"
 echo "目标系统: $TARGETS"
+echo "数据版本: $SEED_PROFILE"
 echo
 
 GO_CMD=${GO_CMD:-go}
@@ -68,10 +79,11 @@ write_config_files() {
     local target_dir="$1"
 
     cp config.example.env "$target_dir/config.example.env"
-    cat > "$target_dir/config.env" <<'EOF'
+    cat > "$target_dir/config.env" <<EOF
 PORT=8080
 DB_PATH=./database/eap.db
 DB_KEY=hh-eap-simulator-default-db-key-change-before-production
+SEED_PROFILE=$SEED_PROFILE
 JWT_SECRET=hh-eap-simulator-local-signing-secret-please-change
 INITIAL_ADMIN_USERNAME=admin
 INITIAL_ADMIN_PASSWORD=hh-eap-local-admin
@@ -230,7 +242,15 @@ package_common_files() {
     if [ -f "resource/checklist_template.xlsm" ]; then
         cp resource/checklist_template.xlsm "$target_dir/frontend/dist/checklist_template.xlsm"
     fi
-    cp -r backend/migrations "$target_dir/" 2>/dev/null || true
+    if [ "$SEED_PROFILE" = "community" ]; then
+        cp -r backend/migrations-community "$target_dir/migrations"
+    else
+        cp -r backend/migrations "$target_dir/" 2>/dev/null || true
+        if [ -f "resource/eqplist.xlsx" ]; then
+            mkdir -p "$target_dir/resource"
+            cp resource/eqplist.xlsx "$target_dir/resource/eqplist.xlsx"
+        fi
+    fi
     cp VERSION "$target_dir/" 2>/dev/null || true
     write_config_files "$target_dir"
 }
@@ -367,6 +387,12 @@ build_macos() {
         (cd backend && CGO_ENABLED=1 GOOS=darwin GOARCH="$arch" "$GO_CMD" build -o "$target_dir/$APP_NAME" .)
     else
         if ! command -v "$cc" >/dev/null 2>&1; then
+            if [ "${REQUIRE_ALL_TARGETS:-0}" != "1" ]; then
+                echo "⚠️  跳过 macOS/$arch: 当前系统不是 macOS，且未找到 $cc"
+                echo "如需强制所有目标必须成功，设置 REQUIRE_ALL_TARGETS=1。"
+                echo
+                return 0
+            fi
             echo "❌ macOS/$arch 构建失败: 当前系统不是 macOS，且未找到 $cc"
             echo "本项目使用 CGO SQLite/SQLCipher 驱动，macOS 版不能用 CGO_ENABLED=0 交叉编译。"
             echo "请安装 osxcross 后提供 MACOS_AMD64_CC/MACOS_ARM64_CC，例如: MACOS_ARM64_CC=oa64-clang ./build.sh"
@@ -420,7 +446,11 @@ echo "🎉 构建完成！编译产物已按系统保存到 $OUTPUT_DIR/"
 echo ""
 echo "使用方式:"
 echo "  Linux:   cd $OUTPUT_DIR/${APP_NAME}-linux-${VERSION_LABEL}-amd64 && ./start.sh"
-echo "  Windows: cd $OUTPUT_DIR/${APP_NAME}-windows-${VERSION_LABEL}-amd64 && start.bat"
-echo "  macOS:   cd $OUTPUT_DIR/${APP_NAME}-macos-${VERSION_LABEL}-amd64 && ./start.sh"
+echo "  Windows: 打开 $OUTPUT_DIR/${APP_NAME}-windows-${VERSION_LABEL}-amd64/${APP_NAME}.exe"
+if compgen -G "$OUTPUT_DIR/${APP_NAME}-macos-${VERSION_LABEL}-*" > /dev/null; then
+    echo "  macOS:   cd $OUTPUT_DIR/${APP_NAME}-macos-${VERSION_LABEL}-amd64 && ./start.sh"
+else
+    echo "  macOS:   本次未生成（缺少 macOS CGO 交叉编译器时会跳过）"
+fi
 echo ""
 echo "端口和密钥配置: 修改对应系统目录下的 config.env"

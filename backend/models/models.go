@@ -551,3 +551,74 @@ type EquipmentModelListResponse struct {
 	PageSize   int              `json:"pageSize"`
 	TotalPages int              `json:"totalPages"`
 }
+
+// Database admin models
+
+type DatabaseTable struct {
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	SQL      string `json:"sql"`
+	RootPage int    `json:"rootPage"`
+	RowCount int    `json:"rowCount"`
+}
+
+type DatabaseColumn struct {
+	CID          int     `json:"cid"`
+	Name         string  `json:"name"`
+	Type         string  `json:"type"`
+	NotNull      bool    `json:"notNull"`
+	DefaultValue *string `json:"defaultValue,omitempty"`
+	PrimaryKey   bool    `json:"primaryKey"`
+}
+
+type DatabaseForeignKey struct {
+	ID       int    `json:"id"`
+	Seq      int    `json:"seq"`
+	Table    string `json:"table"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	OnUpdate string `json:"onUpdate"`
+	OnDelete string `json:"onDelete"`
+	Match    string `json:"match"`
+}
+
+type DatabaseIndex struct {
+	Seq     int      `json:"seq"`
+	Name    string   `json:"name"`
+	Unique  bool     `json:"unique"`
+	Origin  string   `json:"origin"`
+	Partial bool     `json:"partial"`
+	Columns []string `json:"columns"`
+}
+
+type DatabaseTableDetail struct {
+	Name        string                   `json:"name"`
+	Type        string                   `json:"type"`
+	SQL         string                   `json:"sql"`
+	RowCount    int                      `json:"rowCount"`
+	Columns     []DatabaseColumn         `json:"columns"`
+	ForeignKeys []DatabaseForeignKey     `json:"foreignKeys"`
+	Indexes     []DatabaseIndex          `json:"indexes"`
+	SampleRows  []map[string]interface{} `json:"sampleRows"`
+}
+
+type DatabaseQueryRequest struct {
+	SQL   string `json:"sql" binding:"required"`
+	Limit int    `json:"limit"`
+}
+
+type DatabaseExecuteRequest struct {
+	SQL string `json:"sql" binding:"required"`
+}
+
+type DatabaseQueryResult struct {
+	Columns  []string                 `json:"columns"`
+	Rows     []map[string]interface{} `json:"rows"`
+	RowCount int                      `json:"rowCount"`
+	HasMore  bool                     `json:"hasMore"`
+}
+
+type DatabaseExecuteResult struct {
+	RowsAffected int64 `json:"rowsAffected"`
+	LastInsertID int64 `json:"lastInsertId"`
+}
