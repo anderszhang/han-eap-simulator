@@ -148,3 +148,91 @@ func TestQueryVIDBindingInfersKnownVIDFromStepName(t *testing.T) {
 		t.Fatalf("sml mismatch\nwant:\n%s\ngot:\n%s", wantSML, config["sml"])
 	}
 }
+
+func TestEventBindingBuildsS6F11FromChecklistLinks(t *testing.T) {
+	step := models.FlowStepRequest{
+		Type:   "send",
+		Name:   "Carrier Arrived",
+		Config: `{"binding":{"kind":"event","ceid":"CarrierArrived"}}`,
+	}
+	ctx := checklistFlowBindingContext{
+		DATAIDType: "U2",
+		CEIDType:   "U4",
+		RPTIDType:  "U2",
+		CEIDs: []models.ChecklistCEID{
+			{Name: "CarrierArrived", CEID: 20029, Links: "CarrierInfo"},
+		},
+		RPTIDs: []models.ChecklistRPTID{
+			{Name: "CarrierInfo", RPTID: 8702, Links: "CarrierID,PortID"},
+		},
+		VIDs: []models.ChecklistVID{
+			{Name: "CarrierID", VID: 3001, Format: "A", Value: ""},
+			{Name: "PortID", VID: 3002, Format: "U1", Value: "3"},
+		},
+	}
+
+	resolved, matched, err := resolveChecklistFlowStep(step, ctx)
+	if err != nil {
+		t.Fatalf("resolveChecklistFlowStep returned error: %v", err)
+	}
+	if !matched {
+		t.Fatal("matched = false, want true")
+	}
+
+	config := map[string]any{}
+	if err := json.Unmarshal([]byte(resolved.Config), &config); err != nil {
+		t.Fatalf("invalid resolved config: %v", err)
+	}
+	wantSML := "S6F11 W\n<L\n\t<U2 0>\n\t<U4 20029>\n\t<L\n\t\t<L\n\t\t\t<U2 8702>\n\t\t\t<L\n\t\t\t\t<A \"{CarrierID}\">\n\t\t\t\t<U1 3>\n\t\t\t>\n\t\t>\n\t>\n>."
+	if config["sml"] != wantSML {
+		t.Fatalf("sml mismatch\nwant:\n%s\ngot:\n%s", wantSML, config["sml"])
+	}
+}
+
+func TestReceiveEventBindingBuildsCEIDRuleAndVIDPaths(t *testing.T) {
+	step := models.FlowStepRequest{
+		Type:   "receive",
+		Name:   "Wait Carrier Arrived",
+		Config: `{"binding":{"kind":"receiveEvent","ceid":"CarrierArrived","extractVids":["CarrierID"]}}`,
+	}
+	ctx := checklistFlowBindingContext{
+		StepIndex:  2,
+		TotalSteps: 5,
+		CEIDs: []models.ChecklistCEID{
+			{Name: "CarrierArrived", CEID: 20029, Links: "CarrierInfo"},
+		},
+		RPTIDs: []models.ChecklistRPTID{
+			{Name: "CarrierInfo", RPTID: 8702, Links: "CarrierID,PortID"},
+		},
+		VIDs: []models.ChecklistVID{
+			{Name: "CarrierID", VID: 3001, Format: "A"},
+			{Name: "PortID", VID: 3002, Format: "U1"},
+		},
+	}
+
+	resolved, matched, err := resolveChecklistFlowStep(step, ctx)
+	if err != nil {
+		t.Fatalf("resolveChecklistFlowStep returned error: %v", err)
+	}
+	if !matched {
+		t.Fatal("matched = false, want true")
+	}
+
+	config := map[string]any{}
+	if err := json.Unmarshal([]byte(resolved.Config), &config); err != nil {
+		t.Fatalf("invalid resolved config: %v", err)
+	}
+	if config["matchSxFy"] != "S6F11" {
+		t.Fatalf("matchSxFy = %q, want S6F11", config["matchSxFy"])
+	}
+	rules := config["rules"].([]any)
+	rule := rules[0].(map[string]any)
+	if rule["value"] != "20029" || int(rule["targetStepIdx"].(float64)) != 3 {
+		t.Fatalf("unexpected rule: %#v", rule)
+	}
+	flowVars := config["flowVariables"].([]any)
+	flowVar := flowVars[0].(map[string]any)
+	if flowVar["name"] != "CarrierID" || flowVar["indexPath"] != "2,0,1,0" {
+		t.Fatalf("unexpected flow variable: %#v", flowVar)
+	}
+}

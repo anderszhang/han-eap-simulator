@@ -82,6 +82,14 @@ func (g *ChecklistFlowGenerator) Generate(checklistID int, req *models.Checklist
 	if err != nil {
 		return nil, fmt.Errorf("load VIDs: %w", err)
 	}
+	rptids, err := g.checklistRepo.GetRPTIDs(checklistID)
+	if err != nil {
+		return nil, fmt.Errorf("load RPTIDs: %w", err)
+	}
+	ceids, err := g.checklistRepo.GetCEIDs(checklistID)
+	if err != nil {
+		return nil, fmt.Errorf("load CEIDs: %w", err)
+	}
 
 	folderID, err := g.resolveSMLFolder(checklistID, req, userID, smlMode)
 	if err != nil {
@@ -103,12 +111,19 @@ func (g *ChecklistFlowGenerator) Generate(checklistID int, req *models.Checklist
 		FolderName: req.FolderName,
 		SMLFiles:   smlFiles,
 		VIDs:       vids,
+		RPTIDs:     rptids,
+		CEIDs:      ceids,
+		TotalSteps: len(templateSteps),
+		DATAIDType: ifEmpty(checklist.DATAIDType, "U4"),
 		VIDType:    ifEmpty(checklist.VIDType, "U4"),
+		RPTIDType:  ifEmpty(checklist.RPTIDType, "U4"),
+		CEIDType:   ifEmpty(checklist.CEIDType, "U4"),
 	}
 
 	for idx, step := range templateSteps {
 		step.Name = replacePlaceholders(step.Name, replacements)
 		step.Config = replacePlaceholders(step.Config, replacements)
+		bindingCtx.StepIndex = idx
 
 		resolvedStep, matched, err := resolveChecklistFlowStep(step, bindingCtx)
 		if err != nil {
