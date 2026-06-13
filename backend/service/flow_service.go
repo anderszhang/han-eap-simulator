@@ -34,6 +34,16 @@ type FlowService struct {
 	executors map[int]time.Time
 }
 
+type flowConstantVariable struct {
+	Name         string `json:"name"`
+	Type         string `json:"type"`
+	Required     bool   `json:"required"`
+	DefaultValue string `json:"defaultValue"`
+	Value        string `json:"value,omitempty"`
+	Overridable  bool   `json:"overridable"`
+	Description  string `json:"description,omitempty"`
+}
+
 func NewFlowService(db *sql.DB) *FlowService {
 	return &FlowService{
 		repo:      repository.NewFlowRepository(db),
@@ -63,6 +73,11 @@ func (s *FlowService) GetByID(id int, userID int) (*models.Flow, error) {
 }
 
 func (s *FlowService) Create(req *models.FlowRequest, userID int) (int64, error) {
+	constantVariables, err := normalizeConstantVariables(req.ConstantVariables)
+	if err != nil {
+		return 0, err
+	}
+
 	steps := make([]models.FlowStep, 0, len(req.Steps))
 	for _, sr := range req.Steps {
 		steps = append(steps, models.FlowStep{
@@ -72,17 +87,23 @@ func (s *FlowService) Create(req *models.FlowRequest, userID int) (int64, error)
 		})
 	}
 	flow := &models.Flow{
-		Name:         req.Name,
-		Description:  req.Description,
-		StepInterval: req.StepInterval,
-		CommMode:     req.CommMode,
-		Edges:        req.Edges,
-		UserID:       userID,
+		Name:              req.Name,
+		Description:       req.Description,
+		StepInterval:      req.StepInterval,
+		CommMode:          req.CommMode,
+		Edges:             req.Edges,
+		ConstantVariables: constantVariables,
+		UserID:            userID,
 	}
 	return s.repo.Create(flow, steps)
 }
 
 func (s *FlowService) Update(id int, req *models.FlowRequest, userID int) error {
+	constantVariables, err := normalizeConstantVariables(req.ConstantVariables)
+	if err != nil {
+		return err
+	}
+
 	steps := make([]models.FlowStep, 0, len(req.Steps))
 	for _, sr := range req.Steps {
 		steps = append(steps, models.FlowStep{
@@ -92,13 +113,14 @@ func (s *FlowService) Update(id int, req *models.FlowRequest, userID int) error 
 		})
 	}
 	flow := &models.Flow{
-		ID:           id,
-		Name:         req.Name,
-		Description:  req.Description,
-		StepInterval: req.StepInterval,
-		CommMode:     req.CommMode,
-		Edges:        req.Edges,
-		UserID:       userID,
+		ID:                id,
+		Name:              req.Name,
+		Description:       req.Description,
+		StepInterval:      req.StepInterval,
+		CommMode:          req.CommMode,
+		Edges:             req.Edges,
+		ConstantVariables: constantVariables,
+		UserID:            userID,
 	}
 	return s.repo.Update(flow, steps)
 }
@@ -131,14 +153,83 @@ func (s *FlowService) RunFlow(flowID int, engineID int, startStepID string, init
 		return fmt.Errorf("engine %d is not running", engineID)
 	}
 
+	runVariables, err := mergeConstantVariables(flow.ConstantVariables, initialVariables)
+	if err != nil {
+		return err
+	}
+
 	s.executors[flowID] = time.Now()
-	go mgr.ExecuteFlow(flowID, engineID, flow.Steps, flow.StepInterval, flow.Edges, startIdx, initialVariables, func() {
+	go mgr.ExecuteFlow(flowID, engineID, flow.Steps, flow.StepInterval, flow.Edges, startIdx, runVariables, func() {
 		s.mu.Lock()
 		delete(s.executors, flowID)
 		s.mu.Unlock()
 	})
 
 	return nil
+}
+
+func normalizeConstantVariables(raw string) (string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return "[]", nil
+	}
+	var vars []flowConstantVariable
+	if err := json.Unmarshal([]byte(raw), &vars); err != nil {
+		return "", fmt.Errorf("invalid constantVariables: %w", err)
+	}
+	seen := make(map[string]bool, len(vars))
+	for i := range vars {
+		vars[i].Name = strings.TrimSpace(vars[i].Name)
+		vars[i].Type = strings.TrimSpace(vars[i].Type)
+		if vars[i].Name == "" {
+			return "", fmt.Errorf("constant variable name is required")
+		}
+		if seen[vars[i].Name] {
+			return "", fmt.Errorf("duplicate constant variable: %s", vars[i].Name)
+		}
+		seen[vars[i].Name] = true
+		if vars[i].Type == "" {
+			vars[i].Type = "string"
+		}
+		switch vars[i].Type {
+		case "string", "number", "boolean", "json":
+		default:
+			return "", fmt.Errorf("constant variable %s has invalid type: %s", vars[i].Name, vars[i].Type)
+		}
+		if vars[i].DefaultValue == "" && vars[i].Value != "" {
+			vars[i].DefaultValue = vars[i].Value
+			vars[i].Value = ""
+		}
+	}
+	b, err := json.Marshal(vars)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func mergeConstantVariables(raw string, initialVariables map[string]string) (map[string]string, error) {
+	result := make(map[string]string)
+	if strings.TrimSpace(raw) != "" {
+		var vars []flowConstantVariable
+		if err := json.Unmarshal([]byte(raw), &vars); err != nil {
+			return nil, fmt.Errorf("invalid constantVariables: %w", err)
+		}
+		for _, v := range vars {
+			name := strings.TrimSpace(v.Name)
+			if name == "" {
+				continue
+			}
+			if v.DefaultValue != "" {
+				result[name] = v.DefaultValue
+			} else {
+				result[name] = v.Value
+			}
+		}
+	}
+	for name, value := range initialVariables {
+		result[name] = value
+	}
+	return result, nil
 }
 
 func parseStartStepIndex(startStepID string, stepCount int) (int, error) {

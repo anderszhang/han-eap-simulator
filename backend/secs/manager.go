@@ -20,6 +20,7 @@ import (
 
 	"hh_eap_simualator/broadcast"
 	"hh_eap_simualator/models"
+	"hh_eap_simualator/smlutil"
 )
 
 type EngineStatus string
@@ -340,7 +341,7 @@ func (m *Manager) tryAutoReply(engineID int, msg *hsms.DataMessage, session hsms
 		return
 	}
 
-	messages, err := sml.ParseHSMS(replySML)
+	messages, err := sml.ParseHSMS(smlutil.NormalizeCompat(replySML))
 	if err != nil || len(messages) == 0 {
 		log.Printf("Auto-reply SML parse error for engine %d: %v", engineID, err)
 		if msg.WaitBit() {
@@ -509,7 +510,7 @@ func (m *Manager) SendSML(engineID int, smlContent string, userVars map[string]s
 		smlContent = replaceVariables(smlContent, mergedVars)
 	}
 
-	messages, err := sml.ParseHSMS(smlContent)
+	messages, err := sml.ParseHSMS(smlutil.NormalizeCompat(smlContent))
 	if err != nil {
 		return fmt.Errorf("SML parse error: %v", err)
 	}
@@ -650,7 +651,15 @@ type flowExec struct {
 	lastRecv        string
 	vars            map[string]string
 	functionScripts map[int]string
+	pendingReceive  *pendingFlowReceive
 	cancel          func()
+}
+
+type pendingFlowReceive struct {
+	stepIdx   int
+	matchSxFy string
+	ch        chan *hsms.DataMessage
+	handlerID int
 }
 
 var flowExecs sync.Map
@@ -783,9 +792,13 @@ func (m *Manager) ExecuteFlow(flowID int, engineID int, steps []models.FlowStep,
 			var err error
 			switch step.Type {
 			case "send":
+				pending := exec.prepareNextReceive(m)
 				err = exec.doSend(m, ctx, cfg)
 				if err == nil {
+					exec.pendingReceive = pending
 					exec.advance()
+				} else if pending != nil {
+					m.UnregisterTempHandler(engineID, pending.handlerID)
 				}
 			case "receive":
 				nextIdx, recvErr := exec.doReceive(m, ctx, cfg, len(exec.steps))
@@ -920,10 +933,44 @@ type VariableDef struct {
 }
 
 func (e *flowExec) advance() {
-	if next, ok := e.edgeNext[e.curIdx]; ok {
+	if next, ok := e.nextStepIndex(); ok {
 		e.curIdx = next
 	} else {
 		e.curIdx = len(e.steps)
+	}
+}
+
+func (e *flowExec) nextStepIndex() (int, bool) {
+	next, ok := e.edgeNext[e.curIdx]
+	return next, ok
+}
+
+func (e *flowExec) prepareNextReceive(m *Manager) *pendingFlowReceive {
+	nextIdx, ok := e.nextStepIndex()
+	if !ok || nextIdx < 0 || nextIdx >= len(e.steps) || e.steps[nextIdx].Type != "receive" {
+		return nil
+	}
+
+	var cfg StepConfig
+	if err := json.Unmarshal([]byte(e.steps[nextIdx].Config), &cfg); err != nil {
+		return nil
+	}
+	cfg = e.applyVars(cfg)
+	if cfg.MatchSxFy == "" {
+		return nil
+	}
+
+	ch := make(chan *hsms.DataMessage, 1)
+	handlerID := m.RegisterTempHandler(e.engineID, cfg.MatchSxFy, ch)
+	if handlerID < 0 {
+		return nil
+	}
+
+	return &pendingFlowReceive{
+		stepIdx:   nextIdx,
+		matchSxFy: cfg.MatchSxFy,
+		ch:        ch,
+		handlerID: handlerID,
 	}
 }
 
@@ -1107,7 +1154,7 @@ func (e *flowExec) doSend(m *Manager, ctx context.Context, cfg StepConfig) error
 		return fmt.Errorf("no SML content")
 	}
 	smlContent := e.replaceVars(cfg.Sml)
-	messages, err := sml.ParseHSMS(smlContent)
+	messages, err := sml.ParseHSMS(smlutil.NormalizeCompat(smlContent))
 	if err != nil {
 		return fmt.Errorf("SML parse error: %v", err)
 	}
@@ -1128,8 +1175,16 @@ func (e *flowExec) doReceive(m *Manager, ctx context.Context, cfg StepConfig, to
 	if cfg.MatchSxFy == "" {
 		return 0, fmt.Errorf("no matchSxFy")
 	}
+
 	ch := make(chan *hsms.DataMessage, 1)
-	handlerID := m.RegisterTempHandler(e.engineID, cfg.MatchSxFy, ch)
+	handlerID := -1
+	if e.pendingReceive != nil && e.pendingReceive.stepIdx == e.curIdx && e.pendingReceive.matchSxFy == cfg.MatchSxFy {
+		ch = e.pendingReceive.ch
+		handlerID = e.pendingReceive.handlerID
+		e.pendingReceive = nil
+	} else {
+		handlerID = m.RegisterTempHandler(e.engineID, cfg.MatchSxFy, ch)
+	}
 	defer m.UnregisterTempHandler(e.engineID, handlerID)
 
 	timeout := time.Duration(cfg.Timeout) * time.Second
@@ -1150,18 +1205,7 @@ func (e *flowExec) doReceive(m *Manager, ctx context.Context, cfg StepConfig, to
 		return 0, ctx.Err()
 	}
 
-	nodeVars := make(map[string]string)
-	for _, v := range cfg.NodeVariables {
-		if v.Name != "" && v.IndexPath != "" {
-			nodeVars[v.Name] = extractSMLValue(e.lastRecv, v.IndexPath)
-		}
-	}
-
-	for _, v := range cfg.FlowVariables {
-		if v.Name != "" && v.IndexPath != "" {
-			e.vars[v.Name] = extractSMLValue(e.lastRecv, v.IndexPath)
-		}
-	}
+	nodeVars := e.extractReceiveVariables(cfg)
 
 	for _, cv := range cfg.ComputedVariables {
 		if cv.Name == "" || cv.FunctionID == 0 {
@@ -1183,42 +1227,88 @@ func (e *flowExec) doReceive(m *Manager, ctx context.Context, cfg StepConfig, to
 	}
 
 	if len(cfg.Rules) > 0 {
-		for _, rule := range cfg.Rules {
-			var target string
-			if rule.Variable != "" {
-				if val, ok := nodeVars[rule.Variable]; ok {
-					target = val
-				} else if val, ok := e.vars[rule.Variable]; ok {
-					target = val
-				} else {
-					continue
-				}
-			} else {
-				target = e.lastRecv
-			}
-			matched := false
-			if rule.Operator == "equals" {
-				matched = strings.TrimSpace(target) == strings.TrimSpace(rule.Value)
-			} else {
-				matched = strings.Contains(
-					strings.ToLower(target),
-					strings.ToLower(rule.Value),
-				)
-			}
-			if matched {
-				if rule.TargetStepIdx < 0 || rule.TargetStepIdx >= totalSteps {
-					return 0, fmt.Errorf("rule matched but targetStepIdx %d is out of range (0-%d)", rule.TargetStepIdx, totalSteps-1)
-				}
-				return rule.TargetStepIdx, nil
-			}
+		nextIdx, matched, err := e.nextIdxByRules(cfg, nodeVars, totalSteps)
+		if err != nil {
+			return 0, err
 		}
-
-		if cfg.DefaultStepIdx > 0 && cfg.DefaultStepIdx < totalSteps {
-			return cfg.DefaultStepIdx, nil
+		if matched {
+			return nextIdx, nil
 		}
+		return 0, fmt.Errorf("no receive rule matched for %s", cfg.MatchSxFy)
 	}
 
 	return e.curIdx + 1, nil
+}
+
+func (e *flowExec) extractReceiveVariables(cfg StepConfig) map[string]string {
+	nodeVars := make(map[string]string)
+	for _, v := range cfg.NodeVariables {
+		if v.Name != "" {
+			nodeVars[v.Name] = extractSMLValue(e.lastRecv, v.IndexPath)
+		}
+	}
+
+	for _, v := range cfg.FlowVariables {
+		if v.Name != "" {
+			e.vars[v.Name] = extractSMLValue(e.lastRecv, v.IndexPath)
+		}
+	}
+	return nodeVars
+}
+
+func (e *flowExec) nextIdxByRules(cfg StepConfig, nodeVars map[string]string, totalSteps int) (int, bool, error) {
+	for _, rule := range cfg.Rules {
+		var target string
+		if rule.Variable != "" {
+			if val, ok := nodeVars[rule.Variable]; ok {
+				target = val
+			} else if val, ok := e.vars[rule.Variable]; ok {
+				target = val
+			} else {
+				continue
+			}
+		} else {
+			target = e.lastRecv
+		}
+		matched := ruleMatches(rule.Operator, target, rule.Value)
+		if matched {
+			if rule.TargetStepIdx < 0 || rule.TargetStepIdx >= totalSteps {
+				return 0, false, fmt.Errorf("rule matched but targetStepIdx %d is out of range (0-%d)", rule.TargetStepIdx, totalSteps-1)
+			}
+			return rule.TargetStepIdx, true, nil
+		}
+	}
+
+	if cfg.DefaultStepIdx > 0 && cfg.DefaultStepIdx < totalSteps {
+		return cfg.DefaultStepIdx, true, nil
+	}
+	return 0, false, nil
+}
+
+func ruleMatches(operator string, target string, expected string) bool {
+	target = strings.TrimSpace(target)
+	expected = strings.TrimSpace(expected)
+	if operator == "equals" {
+		if target == expected {
+			return true
+		}
+		targetInt, targetErr := parseRuleInt(target)
+		expectedInt, expectedErr := parseRuleInt(expected)
+		return targetErr == nil && expectedErr == nil && targetInt == expectedInt
+	}
+	return strings.Contains(strings.ToLower(target), strings.ToLower(expected))
+}
+
+func parseRuleInt(value string) (int64, error) {
+	value = strings.TrimSpace(value)
+	value = strings.Trim(value, `"`)
+	if strings.HasPrefix(strings.ToLower(value), "0x") {
+		return strconv.ParseInt(value[2:], 16, 64)
+	}
+	if strings.HasPrefix(strings.ToLower(value), "0b") {
+		return strconv.ParseInt(value[2:], 2, 64)
+	}
+	return strconv.ParseInt(value, 10, 64)
 }
 
 func (e *flowExec) replaceVars(template string) string {
@@ -1263,6 +1353,9 @@ func extractSMLValue(smlText string, indexPath string) string {
 	if len(indexPathInts) == 0 {
 		return formatItemValue(root)
 	}
+	if len(indexPathInts) == 1 && indexPathInts[0] == 0 && !root.IsList() {
+		return formatItemValue(root)
+	}
 
 	parentIndices := indexPathInts[:len(indexPathInts)-1]
 	lastIdx := indexPathInts[len(indexPathInts)-1]
@@ -1288,7 +1381,7 @@ func extractSMLValue(smlText string, indexPath string) string {
 
 func formatItemValue(item secs2.Item) string {
 	val := item.ToSML()
-	re := regexp.MustCompile(`^<[A-Z]\d*(\[\d+\])?\s+`)
+	re := regexp.MustCompile(`^<[A-Z]\d*(\s*\[\d+\])?\s+`)
 	val = re.ReplaceAllString(val, "")
 	val = strings.TrimSuffix(val, ">")
 	val = strings.TrimPrefix(val, `"`)

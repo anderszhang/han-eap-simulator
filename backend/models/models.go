@@ -156,18 +156,19 @@ type AutoReplyQuery struct {
 }
 
 type Flow struct {
-	ID           int        `json:"id"`
-	Name         string     `json:"name"`
-	Description  string     `json:"description"`
-	StepInterval int        `json:"stepInterval"`
-	CommMode     string     `json:"commMode"`
-	Published    bool       `json:"published"`
-	Edges        string     `json:"edges"`
-	UserID       int        `json:"userId"`
-	Username     string     `json:"username"`
-	CreateTime   string     `json:"createTime"`
-	UpdateTime   string     `json:"updateTime"`
-	Steps        []FlowStep `json:"steps,omitempty"`
+	ID                int        `json:"id"`
+	Name              string     `json:"name"`
+	Description       string     `json:"description"`
+	StepInterval      int        `json:"stepInterval"`
+	CommMode          string     `json:"commMode"`
+	Published         bool       `json:"published"`
+	Edges             string     `json:"edges"`
+	ConstantVariables string     `json:"constantVariables"`
+	UserID            int        `json:"userId"`
+	Username          string     `json:"username"`
+	CreateTime        string     `json:"createTime"`
+	UpdateTime        string     `json:"updateTime"`
+	Steps             []FlowStep `json:"steps,omitempty"`
 }
 
 type FlowStep struct {
@@ -180,12 +181,13 @@ type FlowStep struct {
 }
 
 type FlowRequest struct {
-	Name         string            `json:"name" binding:"required,max=100"`
-	Description  string            `json:"description"`
-	StepInterval int               `json:"stepInterval"`
-	CommMode     string            `json:"commMode" binding:"required,oneof=active passive"`
-	Edges        string            `json:"edges"`
-	Steps        []FlowStepRequest `json:"steps" binding:"required,min=1"`
+	Name              string            `json:"name" binding:"required,max=100"`
+	Description       string            `json:"description"`
+	StepInterval      int               `json:"stepInterval"`
+	CommMode          string            `json:"commMode" binding:"required,oneof=active passive"`
+	Edges             string            `json:"edges"`
+	ConstantVariables string            `json:"constantVariables"`
+	Steps             []FlowStepRequest `json:"steps" binding:"required,min=1"`
 }
 
 type FlowStepRequest struct {
@@ -252,6 +254,7 @@ type ChecklistGenerateFlowRequest struct {
 	FlowName     string `json:"flowName" binding:"required,max=100"`
 	FolderName   string `json:"folderName"`
 	SourceFolder string `json:"sourceFolder"`
+	SMLMode      string `json:"smlMode"`
 	Force        bool   `json:"force"`
 	Publish      bool   `json:"publish"`
 }
@@ -265,6 +268,7 @@ type ChecklistGenerateFlowResponse struct {
 	Published   bool     `json:"published"`
 	FlowName    string   `json:"flowName"`
 	FolderName  string   `json:"folderName"`
+	SMLMode     string   `json:"smlMode"`
 	TemplateID  int      `json:"templateId"`
 	ChecklistID int      `json:"checklistId"`
 }

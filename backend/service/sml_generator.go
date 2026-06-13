@@ -87,6 +87,9 @@ func (g *SMLGenerator) Generate(checklistID int, folderName string, sourceFolder
 	if err := g.smlRepo.CopyFolderTree(sourceID, targetRoot, "Recipe", userID); err != nil {
 		return 0, fmt.Errorf("copy source tree: %w", err)
 	}
+	if err := g.updateCommonVIDSML(targetRoot, vids, vidType, userID); err != nil {
+		return 0, fmt.Errorf("update common VID SML: %w", err)
+	}
 
 	drID, found, err := g.smlRepo.FindChildFolder(targetRoot, "DynamicReport")
 	if err != nil {
@@ -95,6 +98,9 @@ func (g *SMLGenerator) Generate(checklistID int, folderName string, sourceFolder
 	if !found {
 		return 0, fmt.Errorf("DynamicReport folder not found in source tree")
 	}
+	if err := g.smlRepo.DeleteFolderContents(drID); err != nil {
+		return 0, fmt.Errorf("clear DynamicReport folder: %w", err)
+	}
 
 	type fileDef struct {
 		name    string
@@ -102,9 +108,9 @@ func (g *SMLGenerator) Generate(checklistID int, folderName string, sourceFolder
 	}
 	files := []fileDef{
 		{"S2F37 Enable Event", buildS2F37Enable(ceids, ceidType)},
-		{"S2F37 Enable All Event", buildS2F37Enable(ceids, ceidType)},
+		{"S2F37 Enable All Event", buildS2F37(true)},
 		{"S2F37 Disable Event", buildS2F37Disable(ceids, ceidType)},
-		{"S2F37 Disable All Event", buildS2F37Disable(ceids, ceidType)},
+		{"S2F37 Disable All Event", buildS2F37(false)},
 		{"S2F33 Define Report", buildS2F33(rptids, vidByName, rptidType, vidType, true)},
 		{"S2F33 Undefine Report", buildS2F33(rptids, vidByName, rptidType, vidType, false)},
 		{"S2F35 Link Report", buildS2F35(ceids, rptidByName, ceidType, rptidType, true)},
@@ -124,6 +130,31 @@ func (g *SMLGenerator) Generate(checklistID int, folderName string, sourceFolder
 	}
 
 	return rootID, nil
+}
+
+func (g *SMLGenerator) updateCommonVIDSML(rootID int, vids []models.ChecklistVID, vidType string, userID int) error {
+	files, err := g.smlRepo.GetDescendantSMLFiles(rootID)
+	if err != nil {
+		return err
+	}
+
+	defs := map[string]string{
+		"S1F3 W Accessmode":    buildS1F3(filterVIDsByName(vids, "accessmode", "accesmode"), vidType),
+		"S1F3 W CJAvailable":   buildS1F3(filterVIDsByName(vids, "cjavailable"), vidType),
+		"S1F3 W Controlstate":  buildS1F3(filterVIDsByName(vids, "controlstate"), vidType),
+		"S1F3 W Transferstate": buildS1F3(filterVIDsByName(vids, "transferstate"), vidType),
+	}
+	for _, node := range files {
+		for name, content := range defs {
+			if strings.HasSuffix(node.Name, "/"+name) || node.Name == name {
+				if err := g.smlRepo.UpdateContent(node.ID, userID, content); err != nil {
+					return fmt.Errorf("update %s: %w", name, err)
+				}
+				break
+			}
+		}
+	}
+	return nil
 }
 
 func indent(n int) string { return strings.Repeat("\t", n) }
@@ -157,6 +188,52 @@ func buildS2F37Disable(ceids []models.ChecklistCEID, ceidType string) string {
 	}
 	b.WriteString(indent(1) + ">\n")
 	b.WriteString(">.")
+	return b.String()
+}
+
+func buildS2F37(enable bool) string {
+	value := "False"
+	if enable {
+		value = "True"
+	}
+	return "S2F37 W\n<L\n" +
+		indent(1) + "<Bool " + value + ">\n" +
+		indent(1) + "<L\n" +
+		indent(1) + ">\n" +
+		">."
+}
+
+func buildS1F3(vids []models.ChecklistVID, vidType string) string {
+	var b strings.Builder
+	b.WriteString("S1F3 W\n<L\n")
+	for _, v := range vids {
+		b.WriteString(fmt.Sprintf(indent(1)+"<"+vidType+" %d>\n", v.VID))
+	}
+	b.WriteString(">\n.")
+	return b.String()
+}
+
+func filterVIDsByName(vids []models.ChecklistVID, keywords ...string) []models.ChecklistVID {
+	var result []models.ChecklistVID
+	for _, v := range vids {
+		name := normalizeName(v.Name)
+		for _, keyword := range keywords {
+			if strings.Contains(name, keyword) {
+				result = append(result, v)
+				break
+			}
+		}
+	}
+	return result
+}
+
+func normalizeName(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
 	return b.String()
 }
 

@@ -205,6 +205,25 @@ func (r *SMLRepository) Update(id, userID int, req *models.SMLNodeRequest) error
 	return nil
 }
 
+func (r *SMLRepository) UpdateContent(id, userID int, content string) error {
+	updateTime := time.Now().Format("2006-01-02 15:04:05")
+	result, err := r.Exec(
+		"UPDATE sml_nodes SET content = ?, update_time = ? WHERE id = ? AND user_id = ? AND type = 'sml'",
+		content, updateTime, id, userID,
+	)
+	if err != nil {
+		return err
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rowsAffected == 0 {
+		return fmt.Errorf("sml node not found")
+	}
+	return nil
+}
+
 func (r *SMLRepository) Delete(id, userID int) error {
 	var template bool
 	if err := r.QueryRow("SELECT template FROM sml_nodes WHERE id = ?", id).Scan(&template); err != nil {
@@ -304,6 +323,33 @@ func (r *SMLRepository) DeleteFolderTree(folderID int) error {
 	}
 	_, err := r.Exec("DELETE FROM sml_nodes WHERE id = ?", folderID)
 	return err
+}
+
+func (r *SMLRepository) DeleteFolderContents(folderID int) error {
+	rows, err := r.Query("SELECT id FROM sml_nodes WHERE parent_id = ?", folderID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	var childIDs []int
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		childIDs = append(childIDs, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for _, id := range childIDs {
+		if err := r.DeleteFolderTree(id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *SMLRepository) GetDescendantSMLFiles(folderID int) ([]models.SMLNode, error) {

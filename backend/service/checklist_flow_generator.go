@@ -50,6 +50,13 @@ func (g *ChecklistFlowGenerator) Generate(checklistID int, req *models.Checklist
 	if req.SourceFolder == "" {
 		req.SourceFolder = "SML demo"
 	}
+	smlMode := strings.TrimSpace(strings.ToLower(req.SMLMode))
+	if smlMode == "" {
+		smlMode = "generate"
+	}
+	if smlMode != "generate" && smlMode != "existing" {
+		return nil, fmt.Errorf("invalid smlMode: %s", req.SMLMode)
+	}
 
 	checklist, err := g.checklistRepo.GetByID(checklistID, userID)
 	if err != nil {
@@ -72,7 +79,7 @@ func (g *ChecklistFlowGenerator) Generate(checklistID int, req *models.Checklist
 		return nil, fmt.Errorf("template has no steps")
 	}
 
-	folderID, err := g.smlGenerator.Generate(checklistID, req.FolderName, req.SourceFolder, req.Force, userID)
+	folderID, err := g.resolveSMLFolder(checklistID, req, userID, smlMode)
 	if err != nil {
 		return nil, err
 	}
@@ -139,9 +146,25 @@ func (g *ChecklistFlowGenerator) Generate(checklistID int, req *models.Checklist
 		Published:   published,
 		FlowName:    req.FlowName,
 		FolderName:  req.FolderName,
+		SMLMode:     smlMode,
 		TemplateID:  req.TemplateID,
 		ChecklistID: checklistID,
 	}, nil
+}
+
+func (g *ChecklistFlowGenerator) resolveSMLFolder(checklistID int, req *models.ChecklistGenerateFlowRequest, userID int, smlMode string) (int64, error) {
+	if smlMode == "existing" {
+		folderID, exists, err := g.smlRepo.FindRootFolder(req.FolderName)
+		if err != nil {
+			return 0, fmt.Errorf("find SML folder: %w", err)
+		}
+		if !exists {
+			return 0, fmt.Errorf("SML folder '%s' not found", req.FolderName)
+		}
+		return int64(folderID), nil
+	}
+
+	return g.smlGenerator.Generate(checklistID, req.FolderName, req.SourceFolder, req.Force, userID)
 }
 
 func (g *ChecklistFlowGenerator) loadGeneratedSMLFiles(folderID int) ([]generatedSMLFile, error) {
@@ -174,20 +197,12 @@ func (g *ChecklistFlowGenerator) bindSendStepConfig(step models.FlowStepRequest,
 	var typed sendStepConfig
 	_ = json.Unmarshal([]byte(step.Config), &typed)
 
-	candidates := []string{
-		typed.SMLRef.Path,
-		typed.SMLRef.Name,
-		typed.SMLName,
-		step.Name,
-	}
-	for _, candidate := range candidates {
-		if file, ok := matchGeneratedSML(candidate, files); ok {
-			config["sml"] = file.Content
-			config["smlId"] = file.ID
-			config["smlName"] = file.Base
-			delete(config, "smlRef")
-			return config, true, nil
-		}
+	if file, ok := matchGeneratedSML(candidatesForSendStep(step, typed), files); ok {
+		config["sml"] = file.Content
+		config["smlId"] = file.ID
+		config["smlName"] = file.Base
+		delete(config, "smlRef")
+		return config, true, nil
 	}
 
 	if strings.TrimSpace(typed.SML) == "" {
@@ -196,33 +211,89 @@ func (g *ChecklistFlowGenerator) bindSendStepConfig(step models.FlowStepRequest,
 	return config, false, nil
 }
 
-func matchGeneratedSML(candidate string, files []generatedSMLFile) (generatedSMLFile, bool) {
-	candidate = normalizeSMLName(candidate)
-	if candidate == "" {
-		return generatedSMLFile{}, false
-	}
+func candidatesForSendStep(step models.FlowStepRequest, typed sendStepConfig) []string {
+	return compactStrings(
+		typed.SMLRef.Name,
+		path.Base(typed.SMLRef.Path),
+		typed.SMLName,
+		path.Base(typed.SMLName),
+		step.Name,
+		path.Base(step.Name),
+	)
+}
 
-	for _, file := range files {
-		if normalizeSMLName(file.Name) == candidate || normalizeSMLName(file.Base) == candidate {
-			return file, true
+func compactStrings(values ...string) []string {
+	result := make([]string, 0, len(values))
+	seen := make(map[string]bool, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" || value == "." {
+			continue
+		}
+		key := strings.ToLower(value)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		result = append(result, value)
+	}
+	return result
+}
+
+func matchGeneratedSML(candidates []string, files []generatedSMLFile) (generatedSMLFile, bool) {
+	for _, candidate := range candidates {
+		candidateName := normalizeSMLFileName(candidate)
+		if candidateName == "" {
+			continue
+		}
+		for _, file := range files {
+			if normalizeSMLFileName(file.Base) == candidateName || normalizeSMLFileName(file.Name) == candidateName {
+				return file, true
+			}
 		}
 	}
-	for _, file := range files {
-		fileName := normalizeSMLName(file.Name)
-		fileBase := normalizeSMLName(file.Base)
-		if strings.HasSuffix(fileName, candidate) || strings.Contains(candidate, fileBase) || strings.Contains(fileName, candidate) {
-			return file, true
+
+	for _, candidate := range candidates {
+		candidatePath := normalizeSMLPath(candidate)
+		if candidatePath == "" {
+			continue
+		}
+		for _, file := range files {
+			filePath := normalizeSMLPath(file.Name)
+			fileBase := normalizeSMLFileName(file.Base)
+			if strings.HasSuffix(filePath, candidatePath) || strings.HasSuffix(filePath, "/"+candidatePath) || strings.Contains(candidatePath, fileBase) {
+				return file, true
+			}
 		}
 	}
 	return generatedSMLFile{}, false
 }
 
-func normalizeSMLName(s string) string {
+func normalizeSMLPath(s string) string {
 	s = strings.TrimSpace(strings.ToLower(s))
-	s = strings.TrimSuffix(s, ".sml")
+	s = trimSMLNameExt(s)
 	s = strings.ReplaceAll(s, "\\", "/")
 	for strings.Contains(s, "//") {
 		s = strings.ReplaceAll(s, "//", "/")
+	}
+	return s
+}
+
+func normalizeSMLFileName(s string) string {
+	s = strings.TrimSpace(strings.ToLower(path.Base(strings.ReplaceAll(s, "\\", "/"))))
+	s = trimSMLNameExt(s)
+	s = strings.ReplaceAll(s, "_", " ")
+	s = strings.ReplaceAll(s, "-", " ")
+	fields := strings.Fields(s)
+	if len(fields) >= 2 && strings.HasPrefix(fields[0], "s") && strings.Contains(fields[0], "f") && fields[1] == "w" {
+		fields = append(fields[:1], fields[2:]...)
+	}
+	return strings.Join(fields, " ")
+}
+
+func trimSMLNameExt(s string) string {
+	for _, ext := range []string{".sml", ".txt"} {
+		s = strings.TrimSuffix(s, ext)
 	}
 	return s
 }

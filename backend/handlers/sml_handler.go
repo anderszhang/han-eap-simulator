@@ -9,6 +9,7 @@ import (
 
 	"hh_eap_simualator/models"
 	"hh_eap_simualator/service"
+	"hh_eap_simualator/smlutil"
 	"hh_eap_simualator/utils"
 
 	"github.com/arloliu/go-secs/sml"
@@ -60,7 +61,7 @@ func validateSML(content string) (string, bool) {
 	if macroRe.MatchString(content) {
 		return "", true
 	}
-	msgs, errs := sml.ParseHSMSSlow(content)
+	msgs, errs := sml.ParseHSMSSlow(smlutil.NormalizeCompat(content))
 	if len(errs) > 0 || len(msgs) == 0 {
 		detail := ""
 		for _, e := range errs {

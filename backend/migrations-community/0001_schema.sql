@@ -125,7 +125,7 @@ CREATE TABLE flow (
 			"published" INTEGER NOT NULL DEFAULT 0,
 			"user_id" INTEGER NOT NULL DEFAULT 1,
 			"create_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			"update_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, edges TEXT DEFAULT '', comm_mode TEXT NOT NULL DEFAULT 'active',
+			"update_time" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, edges TEXT DEFAULT '', comm_mode TEXT NOT NULL DEFAULT 'active', constant_variables TEXT DEFAULT '[]',
 			FOREIGN KEY (user_id) REFERENCES users (id)
 		);
 
