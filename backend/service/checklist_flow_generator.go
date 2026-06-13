@@ -78,6 +78,10 @@ func (g *ChecklistFlowGenerator) Generate(checklistID int, req *models.Checklist
 	if len(templateSteps) == 0 {
 		return nil, fmt.Errorf("template has no steps")
 	}
+	vids, err := g.checklistRepo.GetVIDs(checklistID)
+	if err != nil {
+		return nil, fmt.Errorf("load VIDs: %w", err)
+	}
 
 	folderID, err := g.resolveSMLFolder(checklistID, req, userID, smlMode)
 	if err != nil {
@@ -93,23 +97,28 @@ func (g *ChecklistFlowGenerator) Generate(checklistID int, req *models.Checklist
 	boundSteps := 0
 	steps := make([]models.FlowStepRequest, 0, len(templateSteps))
 	replacements := checklistPlaceholders(checklist, req.FolderName, tpl.Name)
+	bindingCtx := checklistFlowBindingContext{
+		Checklist:  checklist,
+		Template:   tpl,
+		FolderName: req.FolderName,
+		SMLFiles:   smlFiles,
+		VIDs:       vids,
+		VIDType:    ifEmpty(checklist.VIDType, "U4"),
+	}
 
 	for idx, step := range templateSteps {
 		step.Name = replacePlaceholders(step.Name, replacements)
 		step.Config = replacePlaceholders(step.Config, replacements)
 
-		if step.Type == "send" {
-			config, matched, err := g.bindSendStepConfig(step, smlFiles)
-			if err != nil {
-				return nil, fmt.Errorf("step %d (%s): %w", idx+1, step.Name, err)
-			}
-			if matched {
-				boundSteps++
-				configBytes, _ := json.Marshal(config)
-				step.Config = string(configBytes)
-			} else {
-				warnings = append(warnings, fmt.Sprintf("step %d (%s): no generated SML match; kept template SML", idx+1, step.Name))
-			}
+		resolvedStep, matched, err := resolveChecklistFlowStep(step, bindingCtx)
+		if err != nil {
+			return nil, fmt.Errorf("step %d (%s): %w", idx+1, step.Name, err)
+		}
+		if matched {
+			boundSteps++
+			step = resolvedStep
+		} else if step.Type == "send" {
+			warnings = append(warnings, fmt.Sprintf("step %d (%s): no generated SML match; kept template SML", idx+1, step.Name))
 		}
 
 		steps = append(steps, step)
@@ -187,28 +196,18 @@ func (g *ChecklistFlowGenerator) loadGeneratedSMLFiles(folderID int) ([]generate
 }
 
 func (g *ChecklistFlowGenerator) bindSendStepConfig(step models.FlowStepRequest, files []generatedSMLFile) (map[string]interface{}, bool, error) {
-	config := map[string]interface{}{}
-	if strings.TrimSpace(step.Config) != "" {
-		if err := json.Unmarshal([]byte(step.Config), &config); err != nil {
-			return nil, false, fmt.Errorf("invalid send config: %w", err)
-		}
+	resolved, matched, err := (sendSMLByNameBindingResolver{}).Resolve(step, flowStepBinding{}, checklistFlowBindingContext{SMLFiles: files})
+	if err != nil {
+		return nil, false, err
 	}
-
-	var typed sendStepConfig
-	_ = json.Unmarshal([]byte(step.Config), &typed)
-
-	if file, ok := matchGeneratedSML(candidatesForSendStep(step, typed), files); ok {
-		config["sml"] = file.Content
-		config["smlId"] = file.ID
-		config["smlName"] = file.Base
-		delete(config, "smlRef")
-		return config, true, nil
+	config, err := flowStepConfigMap(resolved)
+	if err != nil {
+		return nil, false, err
 	}
-
-	if strings.TrimSpace(typed.SML) == "" {
-		return config, false, fmt.Errorf("send step has no SML and no generated SML match")
+	if id, ok := config["smlId"].(float64); ok {
+		config["smlId"] = int(id)
 	}
-	return config, false, nil
+	return config, matched, nil
 }
 
 func candidatesForSendStep(step models.FlowStepRequest, typed sendStepConfig) []string {

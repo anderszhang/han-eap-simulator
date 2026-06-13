@@ -73,3 +73,78 @@ func TestBindSendStepConfigKeepsTemplateWhenNoCurrentFolderMatch(t *testing.T) {
 		t.Fatalf("template config changed unexpectedly: %#v", config)
 	}
 }
+
+func TestQueryVIDBindingBuildsS1F3FromChecklistVIDs(t *testing.T) {
+	step := models.FlowStepRequest{
+		Type: "send",
+		Name: "S1F3 W Accessmode",
+		Config: `{
+			"sml": "template-content",
+			"binding": {
+				"kind": "queryVid",
+				"keywords": ["accessmode", "accesmode"]
+			}
+		}`,
+	}
+	ctx := checklistFlowBindingContext{
+		VIDType: "U4",
+		VIDs: []models.ChecklistVID{
+			{Name: "LP1Accessmode", VID: 1500},
+			{Name: "LP2Accesmode", VID: 1501},
+			{Name: "Controlstate", VID: 1600},
+		},
+	}
+
+	resolved, matched, err := resolveChecklistFlowStep(step, ctx)
+	if err != nil {
+		t.Fatalf("resolveChecklistFlowStep returned error: %v", err)
+	}
+	if !matched {
+		t.Fatal("matched = false, want true")
+	}
+
+	config := map[string]any{}
+	if err := json.Unmarshal([]byte(resolved.Config), &config); err != nil {
+		t.Fatalf("invalid resolved config: %v", err)
+	}
+
+	wantSML := "S1F3 W\n<L\n\t<U4 1500>\n\t<U4 1501>\n>\n."
+	if config["sml"] != wantSML {
+		t.Fatalf("sml mismatch\nwant:\n%s\ngot:\n%s", wantSML, config["sml"])
+	}
+	if config["smlName"] != "S1F3 W Accessmode" {
+		t.Fatalf("smlName = %q, want S1F3 W Accessmode", config["smlName"])
+	}
+}
+
+func TestQueryVIDBindingInfersKnownVIDFromStepName(t *testing.T) {
+	step := models.FlowStepRequest{
+		Type:   "send",
+		Name:   "S1F3 W Controlstate",
+		Config: `{"binding":{"kind":"queryVid"}}`,
+	}
+	ctx := checklistFlowBindingContext{
+		VIDType: "U2",
+		VIDs: []models.ChecklistVID{
+			{Name: "Controlstate", VID: 2000},
+			{Name: "Transferstate", VID: 2001},
+		},
+	}
+
+	resolved, matched, err := resolveChecklistFlowStep(step, ctx)
+	if err != nil {
+		t.Fatalf("resolveChecklistFlowStep returned error: %v", err)
+	}
+	if !matched {
+		t.Fatal("matched = false, want true")
+	}
+
+	config := map[string]any{}
+	if err := json.Unmarshal([]byte(resolved.Config), &config); err != nil {
+		t.Fatalf("invalid resolved config: %v", err)
+	}
+	wantSML := "S1F3 W\n<L\n\t<U2 2000>\n>\n."
+	if config["sml"] != wantSML {
+		t.Fatalf("sml mismatch\nwant:\n%s\ngot:\n%s", wantSML, config["sml"])
+	}
+}
