@@ -1288,13 +1288,16 @@ func (e *flowExec) nextIdxByRules(cfg StepConfig, nodeVars map[string]string, to
 func ruleMatches(operator string, target string, expected string) bool {
 	target = strings.TrimSpace(target)
 	expected = strings.TrimSpace(expected)
-	if operator == "equals" {
+	if operator == "equals" || operator == "not_equals" {
+		matched := false
 		if target == expected {
-			return true
+			matched = true
+		} else {
+			targetInt, targetErr := parseRuleInt(target)
+			expectedInt, expectedErr := parseRuleInt(expected)
+			matched = targetErr == nil && expectedErr == nil && targetInt == expectedInt
 		}
-		targetInt, targetErr := parseRuleInt(target)
-		expectedInt, expectedErr := parseRuleInt(expected)
-		return targetErr == nil && expectedErr == nil && targetInt == expectedInt
+		return operator == "equals" && matched || operator == "not_equals" && !matched
 	}
 	return strings.Contains(strings.ToLower(target), strings.ToLower(expected))
 }

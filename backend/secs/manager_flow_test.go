@@ -111,6 +111,45 @@ func TestNextIdxByRulesMatchesEquals(t *testing.T) {
 	}
 }
 
+func TestNextIdxByRulesMatchesNotEquals(t *testing.T) {
+	exec := &flowExec{vars: map[string]string{}}
+	cfg := StepConfig{
+		MatchSxFy: "S2F36",
+		Rules: []MatchRule{
+			{Operator: "not_equals", Variable: "ack", Value: "4", TargetStepIdx: 5},
+		},
+	}
+
+	nextIdx, matched, err := exec.nextIdxByRules(cfg, map[string]string{"ack": "0"}, 8)
+	if err != nil {
+		t.Fatalf("nextIdxByRules returned error: %v", err)
+	}
+	if !matched {
+		t.Fatal("matched = false, want true")
+	}
+	if nextIdx != 5 {
+		t.Fatalf("nextIdx = %d, want 5", nextIdx)
+	}
+}
+
+func TestNextIdxByRulesNotEqualsUsesNumericComparison(t *testing.T) {
+	exec := &flowExec{vars: map[string]string{}}
+	cfg := StepConfig{
+		MatchSxFy: "S2F36",
+		Rules: []MatchRule{
+			{Operator: "not_equals", Variable: "ack", Value: "4", TargetStepIdx: 5},
+		},
+	}
+
+	nextIdx, matched, err := exec.nextIdxByRules(cfg, map[string]string{"ack": "0x04"}, 8)
+	if err != nil {
+		t.Fatalf("nextIdxByRules returned error: %v", err)
+	}
+	if matched {
+		t.Fatalf("matched = true, want false with nextIdx %d ignored", nextIdx)
+	}
+}
+
 func TestNextIdxByRulesMatchesHexAckAsDecimal(t *testing.T) {
 	exec := &flowExec{vars: map[string]string{}}
 	cfg := StepConfig{

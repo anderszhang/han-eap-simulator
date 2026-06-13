@@ -74,8 +74,8 @@ func (h *FlowTemplateHandler) Create(c *gin.Context) {
 		return
 	}
 
-	roleID, _ := c.Get("roleID")
-	userID := roleID.(int)
+	userIDValue, _ := c.Get("userID")
+	userID := userIDValue.(int)
 
 	id, err := h.service.Create(&req, userID)
 	if err != nil {
