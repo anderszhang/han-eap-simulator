@@ -114,7 +114,7 @@ func (eventBindingResolver) Resolve(step models.FlowStepRequest, binding flowSte
 		return step, false, fmt.Errorf("invalid event config: %w", err)
 	}
 
-	ceid, reports, err := eventBindingReports(binding, ctx)
+	ceid, reports, err := eventBindingReports(step, config, binding, ctx)
 	if err != nil {
 		return step, false, err
 	}
@@ -138,7 +138,7 @@ func (receiveEventBindingResolver) Resolve(step models.FlowStepRequest, binding 
 		return step, false, fmt.Errorf("invalid receiveEvent config: %w", err)
 	}
 
-	ceid, reports, err := eventBindingReports(binding, ctx)
+	ceid, reports, err := eventBindingReports(step, config, binding, ctx)
 	if err != nil {
 		return step, false, err
 	}
@@ -284,14 +284,14 @@ type eventReport struct {
 	VIDs  []models.ChecklistVID
 }
 
-func eventBindingReports(binding flowStepBinding, ctx checklistFlowBindingContext) (models.ChecklistCEID, []eventReport, error) {
-	ceidName := firstNonEmpty(binding.CEID, binding.CEIDName, binding.Name)
-	if ceidName == "" {
+func eventBindingReports(step models.FlowStepRequest, config map[string]interface{}, binding flowStepBinding, ctx checklistFlowBindingContext) (models.ChecklistCEID, []eventReport, error) {
+	ceidCandidates := eventCEIDCandidates(step, config, binding)
+	if len(ceidCandidates) == 0 {
 		return models.ChecklistCEID{}, nil, fmt.Errorf("%s binding requires ceid", binding.Kind)
 	}
-	ceid, ok := findCEID(ctx.CEIDs, ceidName)
+	ceid, ok := findCEIDByCandidates(ctx.CEIDs, ceidCandidates)
 	if !ok {
-		return models.ChecklistCEID{}, nil, fmt.Errorf("CEID %q not found in checklist", ceidName)
+		return models.ChecklistCEID{}, nil, fmt.Errorf("CEID %q not found in checklist", strings.Join(ceidCandidates, ", "))
 	}
 
 	reportNames := parseNames(ceid.Links)
@@ -318,6 +318,101 @@ func eventBindingReports(binding flowStepBinding, ctx checklistFlowBindingContex
 		return models.ChecklistCEID{}, nil, fmt.Errorf("CEID %s has no linked RPTIDs", ceid.Name)
 	}
 	return ceid, reports, nil
+}
+
+func eventCEIDCandidates(step models.FlowStepRequest, config map[string]interface{}, binding flowStepBinding) []string {
+	values := []string{
+		binding.CEID,
+		binding.CEIDName,
+		binding.Name,
+		step.Name,
+		stringConfig(config, "smlName"),
+	}
+	return compactStrings(values...)
+}
+
+func findCEIDByCandidates(items []models.ChecklistCEID, candidates []string) (models.ChecklistCEID, bool) {
+	var numericCandidates []string
+	var nameCandidates []string
+	for _, candidate := range candidates {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "" {
+			continue
+		}
+		if isDigits(candidate) {
+			numericCandidates = append(numericCandidates, candidate)
+			continue
+		}
+		nameCandidates = append(nameCandidates, candidate)
+	}
+
+	for _, candidate := range append(numericCandidates, nameCandidates...) {
+		if ceid, ok := findCEID(items, candidate); ok {
+			return ceid, true
+		}
+	}
+
+	for _, candidate := range nameCandidates {
+		key := normalizeName(candidate)
+		expandedKey := normalizeEventAlias(key)
+		for _, item := range items {
+			itemKey := normalizeEventAlias(normalizeName(item.Name))
+			if eventNameMatches(expandedKey, itemKey) {
+				return item, true
+			}
+		}
+	}
+
+	return models.ChecklistCEID{}, false
+}
+
+func eventNameMatches(candidate, item string) bool {
+	if candidate == "" || item == "" {
+		return false
+	}
+	return strings.HasSuffix(candidate, item) ||
+		strings.HasSuffix(item, candidate) ||
+		strings.Contains(candidate, item) ||
+		strings.Contains(item, candidate)
+}
+
+func normalizeEventAlias(value string) string {
+	replacements := []struct {
+		old string
+		new string
+	}{
+		{"wfh", "waitingforhost"},
+		{"verifyok", "verificationok"},
+		{"verifyfailed", "verificationfailed"},
+		{"verifyfail", "verificationfailed"},
+	}
+	for _, replacement := range replacements {
+		value = strings.ReplaceAll(value, replacement.old, replacement.new)
+	}
+	return value
+}
+
+func stringConfig(config map[string]interface{}, key string) string {
+	if config == nil {
+		return ""
+	}
+	value, ok := config[key]
+	if !ok || value == nil {
+		return ""
+	}
+	return strings.TrimSpace(fmt.Sprint(value))
+}
+
+func isDigits(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, r := range value {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func buildS6F11Event(binding flowStepBinding, ctx checklistFlowBindingContext, ceid models.ChecklistCEID, reports []eventReport) string {

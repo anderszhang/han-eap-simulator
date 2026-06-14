@@ -236,3 +236,139 @@ func TestReceiveEventBindingBuildsCEIDRuleAndVIDPaths(t *testing.T) {
 		t.Fatalf("unexpected flow variable: %#v", flowVar)
 	}
 }
+
+func TestReceiveEventBindingFallsBackToStepNameWhenTemplateCEIDIsOldNumber(t *testing.T) {
+	step := models.FlowStepRequest{
+		Type: "receive",
+		Name: "E87_Carrier_03_WaitingForHost",
+		Config: `{
+			"matchSxFy":"S6F11",
+			"rules":[{"operator":"equals","variable":"Action","value":"20029","targetStepIdx":1}],
+			"nodeVariables":[{"name":"Action","indexPath":"1"}],
+			"flowVariables":[{"name":"CarrierID","indexPath":"2,2,1,0"}],
+			"binding":{"kind":"receiveEvent","ceid":"20029","ceidVariable":"Action","targetStepIdx":1,"extractVids":["CarrierID"]}
+		}`,
+	}
+	ctx := checklistFlowBindingContext{
+		StepIndex:  0,
+		TotalSteps: 3,
+		CEIDs: []models.ChecklistCEID{
+			{Name: "E87_Carrier_03_WaitingForHost", CEID: 100060, Links: "Report_Carrier"},
+		},
+		RPTIDs: []models.ChecklistRPTID{
+			{Name: "Report_Carrier", RPTID: 87002, Links: "CarrierID"},
+		},
+		VIDs: []models.ChecklistVID{
+			{Name: "CarrierID", VID: 3001, Format: "A"},
+		},
+	}
+
+	resolved, matched, err := resolveChecklistFlowStep(step, ctx)
+	if err != nil {
+		t.Fatalf("resolveChecklistFlowStep returned error: %v", err)
+	}
+	if !matched {
+		t.Fatal("matched = false, want true")
+	}
+
+	config := map[string]any{}
+	if err := json.Unmarshal([]byte(resolved.Config), &config); err != nil {
+		t.Fatalf("invalid resolved config: %v", err)
+	}
+	rules := config["rules"].([]any)
+	rule := rules[0].(map[string]any)
+	if rule["value"] != "100060" {
+		t.Fatalf("rule value = %q, want 100060", rule["value"])
+	}
+}
+
+func TestReceiveEventBindingInfersCEIDFromStepNameWhenBindingCEIDIsEmpty(t *testing.T) {
+	step := models.FlowStepRequest{
+		Type: "receive",
+		Name: " E87_Carrier_03_WaitingForHost",
+		Config: `{
+			"matchSxFy":"S6F11",
+			"rules":[{"operator":"equals","variable":"Action","value":"20029","targetStepIdx":1}],
+			"nodeVariables":[{"name":"Action","indexPath":"1"}],
+			"flowVariables":[{"name":"CarrierID","indexPath":"2,2,1,0"}],
+			"smlName":"02_E87_Carrier_03_WaitingForHost",
+			"binding":{"kind":"receiveEvent","ceidVariable":"Action","targetStepIdx":1,"extractVids":["CarrierID"]}
+		}`,
+	}
+	ctx := checklistFlowBindingContext{
+		StepIndex:  0,
+		TotalSteps: 3,
+		CEIDs: []models.ChecklistCEID{
+			{Name: "E87_Carrier_03_WaitingForHost", CEID: 100060, Links: "Report_Carrier"},
+		},
+		RPTIDs: []models.ChecklistRPTID{
+			{Name: "Report_Carrier", RPTID: 87002, Links: "CarrierID"},
+		},
+		VIDs: []models.ChecklistVID{
+			{Name: "CarrierID", VID: 3001, Format: "A"},
+		},
+	}
+
+	resolved, matched, err := resolveChecklistFlowStep(step, ctx)
+	if err != nil {
+		t.Fatalf("resolveChecklistFlowStep returned error: %v", err)
+	}
+	if !matched {
+		t.Fatal("matched = false, want true")
+	}
+
+	config := map[string]any{}
+	if err := json.Unmarshal([]byte(resolved.Config), &config); err != nil {
+		t.Fatalf("invalid resolved config: %v", err)
+	}
+	rules := config["rules"].([]any)
+	rule := rules[0].(map[string]any)
+	if rule["value"] != "100060" {
+		t.Fatalf("rule value = %q, want 100060", rule["value"])
+	}
+}
+
+func TestReceiveEventBindingMatchesWFHAliasFromSMLName(t *testing.T) {
+	step := models.FlowStepRequest{
+		Type: "receive",
+		Name: "ReceiveSlotMapWFH",
+		Config: `{
+			"matchSxFy":"S6F11",
+			"rules":[{"operator":"equals","variable":"Action","value":"20033","targetStepIdx":3}],
+			"nodeVariables":[{"name":"Action","indexPath":"1"}],
+			"smlName":"04_E87_Carrier_14_SlotMapNotReadToWFH",
+			"binding":{"kind":"receiveEvent","ceid":"20033","ceidVariable":"Action","targetStepIdx":3}
+		}`,
+	}
+	ctx := checklistFlowBindingContext{
+		StepIndex:  2,
+		TotalSteps: 5,
+		CEIDs: []models.ChecklistCEID{
+			{Name: "E87_Carrier_14_SlotMapNotReadToWaitingForHost", CEID: 100070, Links: "Report_Carrier"},
+		},
+		RPTIDs: []models.ChecklistRPTID{
+			{Name: "Report_Carrier", RPTID: 87002, Links: "CarrierID"},
+		},
+		VIDs: []models.ChecklistVID{
+			{Name: "CarrierID", VID: 3001, Format: "A"},
+		},
+	}
+
+	resolved, matched, err := resolveChecklistFlowStep(step, ctx)
+	if err != nil {
+		t.Fatalf("resolveChecklistFlowStep returned error: %v", err)
+	}
+	if !matched {
+		t.Fatal("matched = false, want true")
+	}
+
+	config := map[string]any{}
+	if err := json.Unmarshal([]byte(resolved.Config), &config); err != nil {
+		t.Fatalf("invalid resolved config: %v", err)
+	}
+	rules := config["rules"].([]any)
+	rule := rules[0].(map[string]any)
+	if rule["value"] != "100070" {
+		t.Fatalf("rule value = %q, want 100070", rule["value"])
+	}
+}
