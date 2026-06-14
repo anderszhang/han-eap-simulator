@@ -1,5 +1,5 @@
 -- Generated from the current application database on 2026-06-14.
--- Baseline schema for a fresh hh_eap_simulator database.
+-- Baseline schema for a fresh han-eap-simulator database.
 
 PRAGMA foreign_keys = ON;
 

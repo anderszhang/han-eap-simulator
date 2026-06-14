@@ -41,6 +41,7 @@ Thumbs.db
 .agents/
 .codex/
 .playwright-mcp/
+.tools/
 
 # Office 临时文件
 .~lock.*

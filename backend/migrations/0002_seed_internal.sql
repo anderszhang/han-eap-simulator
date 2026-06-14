@@ -2,13 +2,12 @@
 -- Internal seed data preserving the current complete database content.
 
 PRAGMA foreign_keys = OFF;
-BEGIN TRANSACTION;
 
 INSERT OR IGNORE INTO "roles" ("id", "name", "description", "create_time") VALUES (1, 'admin', 'Administrator role with full access', '2026-04-25 14:47:34');
 INSERT OR IGNORE INTO "roles" ("id", "name", "description", "create_time") VALUES (2, 'user', 'User role', '2026-04-25 14:47:34');
 
-INSERT OR IGNORE INTO "users" ("id", "username", "password", "role_id", "status") VALUES (1, 'admin', '$2a$10$0q2AlvzNpesjwcvlle8vMuHd8ITmeW/97zcMGNcM6ZNZvqssoUoWO', 1, 'enabled');
-INSERT OR IGNORE INTO "users" ("id", "username", "password", "role_id", "status") VALUES (2, 'PXJ158', '$2a$10$sp8.nn8uBbPWvqRkBzqeZes56vYMSgqU95.0PPqPegmnsoQXErBta', 2, 'disabled');
+INSERT OR IGNORE INTO "users" ("id", "username", "password", "role_id", "status") VALUES (1, 'bootstrap_admin', '', 1, 'disabled');
+INSERT OR IGNORE INTO "users" ("id", "username", "password", "role_id", "status") VALUES (2, 'PXJ158', '', 2, 'disabled');
 
 INSERT OR IGNORE INTO "vendors" ("id", "name", "country", "website", "description", "user_id", "create_time", "update_time", "english_name", "full_name") VALUES (2, 'TestVendor', 'China', '', '', 1, '2026-04-26 01:59:48', '2026-04-26 01:59:48', '', '');
 INSERT OR IGNORE INTO "vendors" ("id", "name", "country", "website", "description", "user_id", "create_time", "update_time", "english_name", "full_name") VALUES (3, 'NAURA', '', '', '', 1, '2026-04-26 03:29:57', '2026-05-24 12:41:33', 'NAURA', '');
@@ -21402,5 +21401,4 @@ INSERT OR IGNORE INTO "checklist_value_maps" ("id", "checklist_id", "vid_name", 
 INSERT OR IGNORE INTO "checklist_value_maps" ("id", "checklist_id", "vid_name", "key", "value", "sort_order") VALUES (262, 7, 'LP4TransferState', '4', 'TRANSFER READY', 68);
 INSERT OR IGNORE INTO "checklist_value_maps" ("id", "checklist_id", "vid_name", "key", "value", "sort_order") VALUES (263, 7, 'LP4TransferState', '5', 'IN SERVICE', 69);
 
-COMMIT;
 PRAGMA foreign_keys = ON;

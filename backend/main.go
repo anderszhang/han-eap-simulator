@@ -102,6 +102,10 @@ func main() {
 
 	if !dbExists {
 		if err := initializeNewDatabase(db, cfg.Auth, cfg.SeedProfile); err != nil {
+			_ = db.Close()
+			if cleanupErr := removeDatabaseFiles(cfg.Database.DSN); cleanupErr != nil {
+				log.Printf("Warning: failed to remove incomplete database files: %v", cleanupErr)
+			}
 			log.Fatalf("Failed to initialize database: %v", err)
 		}
 	}
@@ -183,6 +187,8 @@ func main() {
 		api.GET("/version", func(c *gin.Context) {
 			utils.SuccessResponse(c, http.StatusOK, gin.H{"version": appVersion})
 		})
+		api.GET("/setup/status", userHandler.SetupStatus)
+		api.POST("/setup/admin-password", userHandler.SetupAdminPassword)
 		api.POST("/register", userHandler.Register)
 		api.POST("/login", userHandler.Login)
 
@@ -543,6 +549,10 @@ func configureBootstrapAdmin(db *sql.DB, authCfg config.AuthConfig) error {
 	if pending == 0 {
 		return nil
 	}
+	if strings.TrimSpace(authCfg.InitialAdminPassword) == "" {
+		log.Printf("Initial administrator is pending setup. Open the web UI to set the admin password.")
+		return nil
+	}
 	if err := validateInitialAdminPassword(authCfg.InitialAdminPassword); err != nil {
 		return err
 	}
@@ -571,8 +581,8 @@ func configureBootstrapAdmin(db *sql.DB, authCfg config.AuthConfig) error {
 }
 
 func validateInitialAdminPassword(password string) error {
-	if len(strings.TrimSpace(password)) < 12 {
-		return errors.New("INITIAL_ADMIN_PASSWORD must be set to at least 12 characters after trimming when initializing or upgrading the default admin account")
+	if len(strings.TrimSpace(password)) <= 6 {
+		return errors.New("initial admin password must be longer than 6 characters after trimming")
 	}
 	return nil
 }
@@ -603,6 +613,9 @@ func upgradeLegacyPasswords(db *sql.DB, authCfg config.AuthConfig) error {
 
 	upgraded := 0
 	for _, user := range users {
+		if user.id == 1 && user.username == "bootstrap_admin" && user.password == "" {
+			continue
+		}
 		if utils.IsHashedPassword(user.password) {
 			continue
 		}
@@ -610,10 +623,12 @@ func upgradeLegacyPasswords(db *sql.DB, authCfg config.AuthConfig) error {
 		password := user.password
 		status := ""
 		if user.id == 1 && user.username == "admin" {
-			if err := validateInitialAdminPassword(authCfg.InitialAdminPassword); err != nil {
-				return fmt.Errorf("existing default admin credential must be replaced: %w", err)
+			if strings.TrimSpace(authCfg.InitialAdminPassword) != "" {
+				if err := validateInitialAdminPassword(authCfg.InitialAdminPassword); err != nil {
+					return fmt.Errorf("existing default admin credential must be replaced: %w", err)
+				}
+				password = authCfg.InitialAdminPassword
 			}
-			password = authCfg.InitialAdminPassword
 		}
 		if user.username == "PXJ158" {
 			status = "disabled"
@@ -773,6 +788,19 @@ func ensureDatabaseDir(dsn string) error {
 		return nil
 	}
 	return os.MkdirAll(dir, 0o755)
+}
+
+func removeDatabaseFiles(dsn string) error {
+	if dsn == ":memory:" {
+		return nil
+	}
+	var errs []error
+	for _, path := range []string{dsn, dsn + "-wal", dsn + "-shm"} {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func seedVendorsAndModelsFromExcel(db *sql.DB) error {

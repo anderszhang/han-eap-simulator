@@ -1,4 +1,4 @@
-# HH EAP Simulator - 半导体设备自动化仿真系统
+# Han Eap Simulator - 半导体设备自动化仿真系统
 
 一个基于 Go + Vue + SQLite 的半导体EAP（Equipment Automation Programming）仿真系统。
 
@@ -31,13 +31,12 @@
 #### 生产模式（推荐用于部署）
 
 ```bash
-# 内部完整构建，前端默认取自相邻的 ../hh-eap-simulator-community，
+# 内部完整构建，前端默认取自相邻的 ../han-eap-simulator-community，
 # 并包含当前私有 migrations 数据
 ./build.sh
 
 # 步骤2: 启动应用（使用编译好的静态文件）
 JWT_SECRET='replace-with-at-least-32-random-characters' \
-INITIAL_ADMIN_PASSWORD='replace-with-a-strong-password' \
 ./run.sh
 ```
 
@@ -46,13 +45,12 @@ INITIAL_ADMIN_PASSWORD='replace-with-a-strong-password' \
 ```bash
 # 启动开发模式（支持热更新和调试）
 JWT_SECRET='development-signing-secret-at-least-32-characters' \
-INITIAL_ADMIN_PASSWORD='development-admin-password' \
 ./run.sh dev
 ```
 
 开发模式下：
 - 后端运行在 `http://localhost:8080`
-- 前端开发服务器由相邻的 `../hh-eap-simulator-community` 仓库运行在 `http://localhost:3000`
+- 前端开发服务器由相邻的 `../han-eap-simulator-community` 仓库运行在 `http://localhost:3000`
 - 支持 Vue DevTools 调试
 - 代码修改后自动热更新
 
@@ -62,10 +60,10 @@ INITIAL_ADMIN_PASSWORD='development-admin-password' \
 PORT=8080
 DB_PATH=./database/eap.db
 JWT_SECRET=development-signing-secret-at-least-32-characters
-INITIAL_ADMIN_PASSWORD=development-admin-password
-DB_KEY=your-existing-development-database-key
-FRONTEND_DIR=../hh-eap-simulator-community
+FRONTEND_DIR=../han-eap-simulator-community
 ```
+
+新数据库首次打开 Web UI 时会进入初始化页面，请在页面中设置 `admin` 密码。管理员密码不会写入 `config.env`。
 
 ### 2. 开发前端
 
@@ -73,7 +71,7 @@ FRONTEND_DIR=../hh-eap-simulator-community
 
 ```bash
 # 进入相邻前端仓库
-cd ../hh-eap-simulator-community
+cd ../han-eap-simulator-community
 
 # 安装依赖
 npm ci
@@ -89,21 +87,21 @@ npm run build
 
 ```
 playground/
-├── hh-eap-simulator-community/ # 前端源码唯一开发仓库
+├── han-eap-simulator-community/ # 前端源码唯一开发仓库
 └── eap_simulator/            # 私有后端与发行打包仓库
     ├── build.sh              # 从 community 仓库构建内部发行包
     ├── run.sh                # 启动后端及 community 前端开发服务器
     ├── out/                  # 按系统拆分的构建输出目录
-    │   ├── hh_eap_simualator-linux-v0.2.0-beta-amd64/
-    │   │   ├── hh_eap_simualator
+    │   ├── han_eap_simulator-linux-v0.2.0-beta-amd64/
+    │   │   ├── han_eap_simulator
     │   │   ├── start.sh
     │   │   └── frontend/dist/
-    │   ├── hh_eap_simualator-windows-v0.2.0-beta-amd64/
-    │   │   ├── hh_eap_simualator.exe
+    │   ├── han_eap_simulator-windows-v0.2.0-beta-amd64/
+    │   │   ├── han_eap_simulator.exe
     │   │   ├── start.bat
     │   │   └── frontend/dist/
-    │   └── hh_eap_simualator-macos-v0.2.0-beta-amd64/
-    │       ├── hh_eap_simualator
+    │   └── han_eap_simulator-macos-v0.2.0-beta-amd64/
+    │       ├── han_eap_simulator
     │       ├── start.sh
     │       └── frontend/dist/
     └── backend/              # Go后端
@@ -123,9 +121,26 @@ playground/
         └── sml/              # SML相关逻辑
 ```
 
-私有仓库不再保留前端源码副本；新修改必须提交到 `hh-eap-simulator-community`，避免两份源码漂移。
+私有仓库不再保留前端源码副本；新修改必须提交到 `han-eap-simulator-community`，避免两份源码漂移。
 
 `./build.sh` 默认生成 `linux/amd64`、`windows/amd64`、`macos/amd64` 三套发行目录，目录名格式为 `程序名-系统-v版本号-架构`。因为后端依赖 CGO SQLite/SQLCipher，Windows 交叉编译需要 `x86_64-w64-mingw32-gcc`；在非 macOS 系统构建 macOS 包需要 osxcross，并通过 `MACOS_AMD64_CC` 或 `MACOS_ARM64_CC` 指定编译器。可用 `TARGETS="linux/amd64 linux/arm64 windows/amd64 macos/arm64"` 只构建需要的系统和架构。
+
+macOS 构建依赖：
+
+```bash
+# macOS 本机
+xcode-select --install
+
+# Linux 交叉编译 macOS
+sudo apt-get install -y clang cmake make patch libssl-dev lzma-dev libxml2-dev xar
+git clone https://github.com/tpoechtrager/osxcross.git
+# 将合法取得的 MacOSX*.sdk.tar.xz 放到 osxcross/tarballs/
+cd osxcross && UNATTENDED=1 ./build.sh
+export PATH="$PWD/target/bin:$PATH"
+
+cd /path/to/han_eap_simulator
+MACOS_AMD64_CC=o64-clang MACOS_ARM64_CC=oa64-clang TARGETS="macos/amd64" ./build.sh
+```
 
 ## API接口
 
@@ -136,7 +151,7 @@ Content-Type: application/json
 
 {
   "username": "admin",
-  "password": "<INITIAL_ADMIN_PASSWORD>"
+  "password": "<password-created-in-first-run-setup>"
 }
 ```
 
@@ -156,17 +171,13 @@ Content-Type: application/json
 | 环境变量 | 用途 | 要求 |
 | --- | --- | --- |
 | `JWT_SECRET` | JWT 签名密钥 | 服务启动必填，至少 32 个字符 |
-| `INITIAL_ADMIN_USERNAME` | 新数据库的管理员用户名 | 可选，默认 `admin` |
-| `INITIAL_ADMIN_PASSWORD` | 新数据库管理员密码；升级历史默认管理员账号时也需要 | 初始化/升级时必填，至少 12 个字符 |
 | `DB_PATH` | SQLite 数据库路径 | 可选 |
-| `DB_KEY` | SQLite 加密密钥 | 可选；为空时使用内置本地默认密钥，生产部署应显式配置 |
 | `SEED_PROFILE` | 新数据库初始化数据版本：`community` 只包含 TestVendor/TEST-A/TestModel，`commercial` 额外导入私有厂商机型数据 | 可选，默认 `community` |
 | `CORS_ALLOWED_ORIGINS` | 跨域允许来源，逗号分隔 | 独立部署前端时配置 |
 | `FRONTEND_DIST_DIR` | 后端托管的前端构建目录 | 可选，默认 `./frontend/dist` |
-| `FRONTEND_DIR` | 本地开发/构建使用的前端源码目录 | 可选，默认 `../hh-eap-simulator-community` |
+| `FRONTEND_DIR` | 本地开发/构建使用的前端源码目录 | 可选，默认 `../han-eap-simulator-community` |
 
-已有数据库中的明文密码会在服务启动时升级为 bcrypt 哈希。若数据库仍包含历史默认管理员密码，启动时必须传入新的 `INITIAL_ADMIN_PASSWORD`；历史演示用户将被禁用。
-如果已有数据库使用自定义 `DB_KEY` 加密，升级启动时必须继续提供原密钥。新数据库默认会使用内置本地密钥加密，生产部署应改为自己的稳定密钥。
+已有数据库中的明文密码会在服务启动时升级为 bcrypt 哈希；历史演示用户将被禁用。数据库加密 key 由程序内置，不写入配置文件。
 
 ## 公开发行包
 
@@ -183,7 +194,7 @@ Content-Type: application/json
 ## 开发说明
 
 1. 后端代码在本私有仓库中运行于 `http://localhost:8080`
-2. 前端代码在相邻 `hh-eap-simulator-community` 仓库中运行于 `http://localhost:3000`
+2. 前端代码在相邻 `han-eap-simulator-community` 仓库中运行于 `http://localhost:3000`
 3. 生产环境下前端静态文件由Go服务器提供
 4. 数据库文件会在首次运行时自动创建并初始化（backend/eap.db）
 

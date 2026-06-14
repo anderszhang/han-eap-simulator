@@ -48,14 +48,37 @@ func (s *UserService) Login(username, password string) (*models.User, error) {
 }
 
 func (s *UserService) PasswordChangeRequired(user *models.User, loginPassword string) bool {
-	if user == nil || user.RoleID != 1 {
-		return false
-	}
-	if !strings.EqualFold(user.Username, s.authCfg.InitialAdminUsername) && !strings.EqualFold(user.Username, "admin") {
-		return false
-	}
 	initialPassword := strings.TrimSpace(s.authCfg.InitialAdminPassword)
-	return initialPassword != "" && loginPassword == initialPassword
+	return user != nil && user.RoleID == 1 && initialPassword != "" && loginPassword == initialPassword
+}
+
+func (s *UserService) AdminSetupPending() (bool, error) {
+	return s.userRepo.IsAdminSetupPending()
+}
+
+func (s *UserService) SetupInitialAdmin(password string) (*models.User, error) {
+	password = strings.TrimSpace(password)
+	if len(password) <= 6 {
+		return nil, errors.New("admin password must be longer than 6 characters")
+	}
+	pending, err := s.userRepo.IsAdminSetupPending()
+	if err != nil {
+		return nil, err
+	}
+	if !pending {
+		return nil, errors.New("admin setup is not available")
+	}
+	hash, err := utils.HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.userRepo.SetupInitialAdmin("admin", hash); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, errors.New("admin setup is not available")
+		}
+		return nil, err
+	}
+	return s.userRepo.GetByUsername("admin")
 }
 
 func (s *UserService) ChangePassword(userID int, oldPassword, newPassword string) error {

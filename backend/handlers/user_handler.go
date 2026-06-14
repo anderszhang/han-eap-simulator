@@ -84,6 +84,46 @@ func (h *UserHandler) Login(c *gin.Context) {
 	})
 }
 
+func (h *UserHandler) SetupStatus(c *gin.Context) {
+	pending, err := h.userService.AdminSetupPending()
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "Failed to check setup status")
+		return
+	}
+	utils.SuccessResponse(c, http.StatusOK, gin.H{"setupRequired": pending})
+}
+
+func (h *UserHandler) SetupAdminPassword(c *gin.Context) {
+	var req struct {
+		Password string `json:"password" binding:"required,min=7,max=128"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	user, err := h.userService.SetupInitialAdmin(req.Password)
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	token, err := utils.GenerateToken(user.ID, user.RoleID, user.Username)
+	if err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "Failed to generate token")
+		return
+	}
+
+	utils.SuccessResponse(c, http.StatusOK, gin.H{
+		"id":                     user.ID,
+		"username":               user.Username,
+		"roleId":                 user.RoleID,
+		"roleName":               user.RoleName,
+		"token":                  token,
+		"passwordChangeRequired": false,
+	})
+}
+
 func (h *UserHandler) ChangePassword(c *gin.Context) {
 	var req models.ChangePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

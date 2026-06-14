@@ -14,7 +14,7 @@ import (
 
 const (
 	defaultConfigFile  = "config.env"
-	defaultDatabaseKey = "hh-eap-simulator-default-db-key-change-before-production"
+	defaultDatabaseKey = "eap-simulator-2026"
 )
 
 type Config struct {
@@ -61,14 +61,14 @@ func Load() *Config {
 		},
 		Database: DatabaseConfig{
 			DSN:          getEnv("DB_PATH", "./database/eap.db"),
-			DBKey:        getEnv("DB_KEY", defaultDatabaseKey),
+			DBKey:        defaultDatabaseKey,
 			MaxOpenConns: getEnvInt("MAX_OPEN_CONNS", 25),
 			MaxIdleConns: getEnvInt("MAX_IDLE_CONNS", 10),
 		},
 		Auth: AuthConfig{
 			JWTSecret:            os.Getenv("JWT_SECRET"),
-			InitialAdminUsername: getEnv("INITIAL_ADMIN_USERNAME", "admin"),
-			InitialAdminPassword: os.Getenv("INITIAL_ADMIN_PASSWORD"),
+			InitialAdminUsername: "admin",
+			InitialAdminPassword: "",
 		},
 		CORS: CORSConfig{
 			AllowOrigins: getEnvList("CORS_ALLOWED_ORIGINS", []string{"http://localhost:3000", "http://127.0.0.1:3000"}),

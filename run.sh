@@ -1,6 +1,10 @@
 #!/bin/bash
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEFAULT_FRONTEND_DIR="$ROOT_DIR/../han-eap-simulator-community"
+if [ ! -d "$DEFAULT_FRONTEND_DIR" ] && [ -d "$ROOT_DIR/../hh-eap-simulator-community" ]; then
+    DEFAULT_FRONTEND_DIR="$ROOT_DIR/../hh-eap-simulator-community"
+fi
 CONFIG_FILE_VALUE=${CONFIG_FILE:-"$ROOT_DIR/config.env"}
 
 if [ -f "$CONFIG_FILE_VALUE" ]; then
@@ -26,7 +30,7 @@ if [ -f "$ROOT_DIR/.env.local" ]; then
     set +a
 fi
 
-FRONTEND_DIR=${FRONTEND_DIR:-"$ROOT_DIR/../hh-eap-simulator-community"}
+FRONTEND_DIR=${FRONTEND_DIR:-"$DEFAULT_FRONTEND_DIR"}
 MODE=${1:-"prod"}
 CHECKLIST_TEMPLATE_URL=${CHECKLIST_TEMPLATE_URL:-"http://localhost:8080/checklist_template.xlsm"}
 
@@ -41,7 +45,7 @@ if [ $? -ne 0 ] && [ -x "/snap/go/current/bin/go" ]; then
 fi
 
 if [ "$MODE" = "migrate" ]; then
-    echo "=== HH EAP Simulator 数据库迁移 ==="
+    echo "=== Han Eap Simulator 数据库迁移 ==="
     echo
     echo "📦 执行迁移..."
     echo "数据库: ${DB_PATH:-由配置文件或程序默认值决定}"
@@ -56,7 +60,7 @@ if [ "$MODE" = "migrate" ]; then
     cd "$ROOT_DIR"
 
 elif [ "$MODE" = "dev" ]; then
-    echo "=== HH EAP Simulator 启动脚本 (Dev 模式) ==="
+    echo "=== Han Eap Simulator 启动脚本 (Dev 模式) ==="
     echo
 
     echo "🚀 启动后端开发服务器..."
@@ -99,10 +103,10 @@ elif [ "$MODE" = "dev" ]; then
     kill "$BACKEND_PID" 2>/dev/null
 
 else
-    echo "=== HH EAP Simulator 启动脚本 (生产模式) ==="
+    echo "=== Han Eap Simulator 启动脚本 (生产模式) ==="
     echo
 
-    APP_NAME=${APP_NAME:-"hh_eap_simualator"}
+    APP_NAME=${APP_NAME:-"han_eap_simulator"}
     VERSION_RAW=${VERSION:-$(cat "$ROOT_DIR/VERSION" 2>/dev/null || echo "0.0.0")}
     VERSION_SLUG=$(printf '%s' "$VERSION_RAW" | tr '[:upper:]' '[:lower:]' | sed -E 's/^[[:space:]]+|[[:space:]]+$//g; s/[^a-z0-9._-]+/-/g; s/^-+|-+$//g')
     VERSION_LABEL="v${VERSION_SLUG#v}"
@@ -123,9 +127,9 @@ else
 
     echo "✅ 检查通过，开始启动..."
     echo
-    echo "🚀 启动 HH EAP Simulator..."
+    echo "🚀 启动 Han Eap Simulator..."
     echo "访问地址: http://localhost:8080"
-    echo "管理员账号: ${INITIAL_ADMIN_USERNAME:-admin}（密码由 INITIAL_ADMIN_PASSWORD 在首次初始化时设置）"
+    echo "管理员账号: admin（新数据库首次打开 Web UI 时设置密码）"
     echo
     echo "💡 提示: 如果看到404错误，请检查assets文件是否正确加载"
     echo "按 Ctrl+C 停止服务"
