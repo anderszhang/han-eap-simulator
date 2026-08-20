@@ -7,6 +7,7 @@ dist/
 frontend/dist/
 out/
 out-public/
+*.zip
 
 # 数据库文件
 *.db
@@ -45,6 +46,7 @@ Thumbs.db
 
 # Office 临时文件
 .~lock.*
+.~*
 ~$*
 
 # 其他

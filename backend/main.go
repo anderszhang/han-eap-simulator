@@ -328,6 +328,7 @@ func main() {
 	frontendIndexPath := filepath.Join(frontendDistDir, "index.html")
 	checklistTemplatePath := filepath.Join(frontendDistDir, "checklist_template.xlsm")
 	r.Static("/assets", filepath.Join(frontendDistDir, "assets"))
+	r.Static("/help", filepath.Join(frontendDistDir, "help"))
 	for _, fileName := range []string{"favicon.ico", "favicon-32x32.png", "apple-touch-icon.png", "icon.svg"} {
 		filePath := filepath.Join(frontendDistDir, fileName)
 		if _, err := os.Stat(filePath); err == nil {

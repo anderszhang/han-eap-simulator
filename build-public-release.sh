@@ -47,7 +47,7 @@ rm -rf "$OUTPUT_DIR"
 mkdir -p "$OUTPUT_DIR"
 
 echo "Building frontend..."
-(cd "$FRONTEND_DIR" && npm ci && npm run build)
+(cd "$FRONTEND_DIR" && npm ci && VITE_CHECKLIST_TEMPLATE_URL="/checklist_template.xlsm" npm run build)
 
 echo "Running backend tests..."
 (cd backend && "$GO_CMD" test ./...)
